@@ -59,6 +59,8 @@ Production startup intentionally fails when `PUBLIC_ORIGIN`, a credentialed Post
 
 ## 3. Database privileges
 
+For a new database on the existing shared cluster, use the staged [private provisioning runbook](SPORT-PRIVATE-PROVISIONING.md). Do not create another PostgreSQL service.
+
 The runtime role should own or have only the privileges required on the Sport database/schema. It must not have privileges on Masters Diagnostics, Grilling or other application databases and must not be a PostgreSQL superuser.
 
 For production environments that separate runtime and migration privileges, execute `npm run migrate` through a dedicated migration/operator role and run the application through `sport_athlete_app`. Keep both credentials in the deployment secret store.

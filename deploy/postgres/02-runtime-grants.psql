@@ -1,0 +1,39 @@
+\set ON_ERROR_STOP on
+DO $guard$
+DECLARE owner_name text;
+BEGIN
+ SELECT pg_get_userbyid(datdba) INTO owner_name FROM pg_database WHERE datname=current_database();
+ IF current_database()<>'sport_athlete' OR owner_name<>'sport_athlete_migrator'
+ OR current_setting('server_version_num')::int NOT BETWEEN 180000 AND 189999
+ OR pg_is_in_recovery()
+ OR NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper)
+ THEN RAISE EXCEPTION 'TARGET_NOT_APPROVED_SPORT_DBA'; END IF;
+ IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('sport_athlete_app','sport_athlete_migrator') AND NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls OR rolinherit))<>2
+ OR EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member OR r.oid=m.roleid WHERE r.rolname IN ('sport_athlete_app','sport_athlete_migrator'))
+ THEN RAISE EXCEPTION 'ROLE_PRIVILEGE_REVIEW_REQUIRED'; END IF;
+ IF EXISTS(SELECT 1 FROM pg_database d CROSS JOIN (VALUES ('sport_athlete_app'),('sport_athlete_migrator')) r(name)
+ WHERE NOT d.datistemplate AND d.datallowconn AND d.datname NOT IN ('postgres','sport_athlete')
+ AND has_database_privilege(r.name,d.oid,'CONNECT'))
+ THEN RAISE EXCEPTION 'SIBLING_CONNECT_REVIEW_REQUIRED'; END IF;
+ IF (SELECT count(*) FROM public.schema_migrations)<>12 OR NOT EXISTS(SELECT 1 FROM public.schema_migrations WHERE migration_name='012_garmin_sync_control.sql')
+ OR (SELECT count(*) FROM pg_tables WHERE schemaname='public')<>27
+ OR EXISTS(SELECT 1 FROM pg_tables WHERE schemaname='public' AND tableowner<>'sport_athlete_migrator')
+ THEN RAISE EXCEPTION 'MIGRATION_OR_OWNER_REVIEW_REQUIRED'; END IF;
+END
+$guard$;
+
+BEGIN;
+DO $guard$
+BEGIN
+ IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='sport_athlete_app' AND rolcanlogin)
+ THEN RAISE EXCEPTION 'RUNTIME_MUST_BE_NOLOGIN'; END IF;
+END
+$guard$;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
+GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO sport_athlete_app;
+REVOKE INSERT,UPDATE,DELETE ON public.schema_migrations FROM sport_athlete_app;
+GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO sport_athlete_app;
+-- No default privileges: newly introduced objects need explicit reviewed grants.
+COMMIT;
+SELECT 'SPORT_DB_RUNTIME_GRANTS=PASS';

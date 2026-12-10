@@ -1,0 +1,45 @@
+\set ON_ERROR_STOP on
+DO $guard$
+DECLARE owner_name text;
+BEGIN
+ SELECT pg_get_userbyid(datdba) INTO owner_name FROM pg_database WHERE datname=current_database();
+ IF current_database()<>'sport_athlete' OR owner_name<>'sport_athlete_migrator'
+ OR current_setting('server_version_num')::int NOT BETWEEN 180000 AND 189999
+ OR pg_is_in_recovery()
+ OR NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper)
+ THEN RAISE EXCEPTION 'TARGET_NOT_APPROVED_SPORT_DBA'; END IF;
+ IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('sport_athlete_app','sport_athlete_migrator') AND NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls OR rolinherit))<>2
+ OR EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member OR r.oid=m.roleid WHERE r.rolname IN ('sport_athlete_app','sport_athlete_migrator'))
+ THEN RAISE EXCEPTION 'ROLE_PRIVILEGE_REVIEW_REQUIRED'; END IF;
+ IF EXISTS(SELECT 1 FROM pg_database d CROSS JOIN (VALUES ('sport_athlete_app'),('sport_athlete_migrator')) r(name)
+ WHERE NOT d.datistemplate AND d.datallowconn AND d.datname NOT IN ('postgres','sport_athlete')
+ AND has_database_privilege(r.name,d.oid,'CONNECT'))
+ THEN RAISE EXCEPTION 'SIBLING_CONNECT_REVIEW_REQUIRED'; END IF;
+ IF (SELECT count(*) FROM public.schema_migrations)<>12 OR NOT EXISTS(SELECT 1 FROM public.schema_migrations WHERE migration_name='012_garmin_sync_control.sql')
+ OR (SELECT count(*) FROM pg_tables WHERE schemaname='public')<>27
+ OR EXISTS(SELECT 1 FROM pg_tables WHERE schemaname='public' AND tableowner<>'sport_athlete_migrator')
+ THEN RAISE EXCEPTION 'MIGRATION_OR_OWNER_REVIEW_REQUIRED'; END IF;
+END
+$guard$;
+
+DO $guard$
+BEGIN
+ IF NOT has_database_privilege('sport_athlete_app','sport_athlete','CONNECT')
+ OR has_database_privilege('sport_athlete_app','sport_athlete','CREATE')
+ OR NOT has_schema_privilege('sport_athlete_app','public','USAGE')
+ OR has_schema_privilege('sport_athlete_app','public','CREATE')
+ OR NOT has_table_privilege('sport_athlete_app','public.schema_migrations','SELECT')
+ OR has_table_privilege('sport_athlete_app','public.schema_migrations','INSERT,UPDATE,DELETE,TRUNCATE')
+ OR EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND c.relname<>'schema_migrations'
+ AND NOT (has_table_privilege('sport_athlete_app',c.oid,'SELECT')
+ AND has_table_privilege('sport_athlete_app',c.oid,'INSERT')
+ AND has_table_privilege('sport_athlete_app',c.oid,'UPDATE')
+ AND has_table_privilege('sport_athlete_app',c.oid,'DELETE')))
+ OR EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p')
+ AND has_table_privilege('sport_athlete_app',c.oid,'TRUNCATE,TRIGGER,REFERENCES'))
+ THEN RAISE EXCEPTION 'RUNTIME_ACL_INVALID'; END IF;
+END
+$guard$;
+SELECT 'SPORT_DB_RUNTIME_ACL=PASS';
+SELECT 'SPORT_DB_RUNTIME_LOGIN=' || CASE WHEN rolcanlogin THEN 'ENABLED' ELSE 'DISABLED' END FROM pg_roles WHERE rolname='sport_athlete_app';
+SELECT 'SPORT_DB_MIGRATOR_LOGIN=' || CASE WHEN rolcanlogin THEN 'ENABLED' ELSE 'DISABLED' END FROM pg_roles WHERE rolname='sport_athlete_migrator';
