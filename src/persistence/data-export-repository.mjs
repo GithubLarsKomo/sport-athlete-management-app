@@ -74,7 +74,7 @@ export function createDataExportRepository(db) {
         [athleteId]
       );
       const garminBindings = await db.query(
-        'SELECT profile_fingerprint, bound_at FROM garmin_personal_bindings WHERE athlete_id=?',
+        'SELECT profile_fingerprint, bound_at, sync_state, sync_hold_reason, sync_state_changed_at FROM garmin_personal_bindings WHERE athlete_id=?',
         [athleteId]
       );
       const garminWindows = await db.query(
