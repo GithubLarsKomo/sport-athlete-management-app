@@ -7,8 +7,10 @@ cd "$(dirname "$0")/.."
 mode=check
 if [[ $# == 2 && "$1" == --apply-fresh && "$2" == --legacy-disposition-reviewed ]]; then
   mode=apply
+elif [[ $# == 2 && "$1" == --retire-legacy-role && "$2" == --legacy-disposition-reviewed ]]; then
+  mode=retire
 elif [[ $# != 0 ]]; then
-  echo 'USAGE: sport-provision-db.sh [--apply-fresh --legacy-disposition-reviewed]' >&2; exit 2
+  echo 'USAGE: sport-provision-db.sh [--apply-fresh|--retire-legacy-role --legacy-disposition-reviewed]' >&2; exit 2
 fi
 [[ "$EUID" == 0 ]]
 docker=(docker -H unix:///var/run/docker.sock)
@@ -30,16 +32,34 @@ PY
 psql_ro() {
   "${docker[@]}" exec -i "$pg" sh -ec 'PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=10000" exec psql -X -w -qAt -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d postgres' < deploy/postgres/00-fresh-preflight.psql
 }
-if ! grep -qx 'GARMIN_G2A3_TARGET=NOT_PROVISIONED' <<<"$discovery"; then
+collision_review() {
   "${docker[@]}" exec -i "$pg" sh -ec 'PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=10000" exec psql -X -w -qAt -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d postgres' < deploy/postgres/00-collision-review.psql
+}
+backup_lock() {
+  exec 9>/run/lock/hetzner-postgres-offsite.lock
+  flock -n 9
+  if systemctl is-active --quiet hetzner-postgres-offsite.service; then echo SPORT_DB_PROVISION=BACKUP_BUSY; exit 2; fi
+}
+if [[ "$mode" == retire ]]; then
+  grep -qx 'GARMIN_G2A3_TARGET=LEGACY_ROLE_ONLY' <<<"$discovery"
+  collision_review
+  backup_lock
+  "${docker[@]}" exec -i "$pg" sh -ec 'exec psql -X -w -qAt -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d postgres' < deploy/postgres/00-retire-legacy-role.psql
+  # Recheck committed role state, including new sessions/dependencies.
+  psql_ro
+  echo SPORT_DB_PROVISION=NOT_RUN
+  exit 0
+fi
+if grep -qx 'GARMIN_G2A3_TARGET=LEGACY_ROLE_ONLY' <<<"$discovery"; then
+  collision_review
+elif ! grep -qx 'GARMIN_G2A3_TARGET=NOT_PROVISIONED' <<<"$discovery"; then
+  collision_review
   echo SPORT_DB_PROVISION=HOLD
   exit 2
 fi
 psql_ro
 if [[ "$mode" == check ]]; then echo SPORT_DB_PROVISION_PREFLIGHT=PASS; exit 0; fi
-exec 9>/run/lock/hetzner-postgres-offsite.lock
-flock -n 9
-if systemctl is-active --quiet hetzner-postgres-offsite.service; then echo SPORT_DB_PROVISION=BACKUP_BUSY; exit 2; fi
+backup_lock
 psql_ro
 "${docker[@]}" exec -i "$pg" sh -ec 'exec psql -X -w -qAt -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d postgres' < deploy/postgres/01-provision-fresh.psql
 echo SPORT_DB_PROVISION=PASS

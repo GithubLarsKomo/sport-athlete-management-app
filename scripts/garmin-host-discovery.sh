@@ -39,6 +39,8 @@ fi
 # Absence is an inventory finding, not proof there is no legacy/external data.
 if [[ "$n" == 0 ]] && grep -qx 'SPORT_ATHLETE_DB=ABSENT' <<<"$result" && grep -qx 'SPORT_JOURNAL_LEGACY_DB=ABSENT' <<<"$result" && grep -qx 'SPORT_ATHLETE_ROLE=ABSENT' <<<"$result" && grep -qx 'SPORT_ATHLETE_MIGRATOR_ROLE=ABSENT' <<<"$result" && grep -qx 'SPORT_JOURNAL_APP_ROLE=ABSENT' <<<"$result" && grep -qx 'SPORT_JOURNAL_MIGRATOR_ROLE=ABSENT' <<<"$result"; then
   echo GARMIN_G2A3_TARGET=NOT_PROVISIONED
+elif [[ "$n" == 0 ]] && grep -qx 'SPORT_ATHLETE_DB=ABSENT' <<<"$result" && grep -qx 'SPORT_JOURNAL_LEGACY_DB=ABSENT' <<<"$result" && grep -qx 'SPORT_ATHLETE_ROLE=ABSENT' <<<"$result" && grep -qx 'SPORT_ATHLETE_MIGRATOR_ROLE=ABSENT' <<<"$result" && grep -qx 'SPORT_JOURNAL_APP_ROLE=PRESENT' <<<"$result" && grep -qx 'SPORT_JOURNAL_MIGRATOR_ROLE=ABSENT' <<<"$result"; then
+  echo GARMIN_G2A3_TARGET=LEGACY_ROLE_ONLY
 else
   echo GARMIN_G2A3_TARGET=REVIEW_REQUIRED
 fi

@@ -30,22 +30,33 @@ if sql -d postgres < deploy/postgres/01-provision-fresh.psql; then exit 1; fi
 sql -d postgres -c 'REVOKE CONNECT ON DATABASE sibling_fixture FROM PUBLIC'
 # Simulate leftover legacy role without either Sport database. Review must find
 # it, report shared dependencies, and preserve the original fail-closed guard.
-sql -d postgres -c 'CREATE ROLE sport_journal_app NOLOGIN'
+sql -d postgres -c 'CREATE ROLE sport_journal_app LOGIN'
 sql -d postgres -c 'GRANT CONNECT ON DATABASE sibling_fixture TO sport_journal_app'
 review="$(sql -d postgres < deploy/postgres/00-collision-review.psql)"
 printf '%s\n' "$review"
-grep -Eq '^SPORT_ROLE=sport_journal_app present=yes login=false privileged=false memberships=0 dependencies=[1-9][0-9]* owned=0 sessions=0 sibling_connect=1$' <<<"$review"
+grep -Eq '^SPORT_ROLE=sport_journal_app present=yes login=true privileged=false memberships=0 dependencies=[1-9][0-9]* owned=0 sessions=0 sibling_connect=1$' <<<"$review"
 grep -Fq 'SPORT_ROLE=sport_journal_migrator present=no' <<<"$review"
 grep -qx 'SPORT_DB_COLLISION_REVIEW=PASS' <<<"$review"
 if sql -d postgres < deploy/postgres/00-fresh-preflight.psql; then exit 1; fi
 if sql -d postgres < deploy/postgres/01-provision-fresh.psql; then exit 1; fi
 [[ "$(sql -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname LIKE 'sport_athlete%'")" == 0 ]]
 [[ "$(sql -d postgres -c "SELECT has_database_privilege('sport_journal_app','sibling_fixture','CONNECT')")" == t ]]
-# Synthetic fixture teardown only, never live cleanup.
+# Role with grant cannot be retired; original login state remains unchanged.
+if sql -d postgres < deploy/postgres/00-retire-legacy-role.psql; then exit 1; fi
+[[ "$(sql -d postgres -c "SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_journal_app'")" == t ]]
+# Synthetic fixture only: remove grant and ensure role is kept rather than dropped.
 sql -d postgres -c 'REVOKE CONNECT ON DATABASE sibling_fixture FROM sport_journal_app'
-sql -d postgres -c 'DROP ROLE sport_journal_app'
+if sql -d postgres < deploy/postgres/00-fresh-preflight.psql; then exit 1; fi
+sql -d postgres < deploy/postgres/00-retire-legacy-role.psql
+[[ "$(sql -d postgres -c "SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_journal_app'")" == f ]]
+# A detached disabled role may remain; any later dependency blocks fresh.
+sql -d postgres -c 'GRANT CONNECT ON DATABASE sibling_fixture TO sport_journal_app'
+if sql -d postgres < deploy/postgres/00-fresh-preflight.psql; then exit 1; fi
+if sql -d postgres < deploy/postgres/01-provision-fresh.psql; then exit 1; fi
+sql -d postgres -c 'REVOKE CONNECT ON DATABASE sibling_fixture FROM sport_journal_app'
 sql -d postgres < deploy/postgres/00-fresh-preflight.psql
 sql -d postgres < deploy/postgres/01-provision-fresh.psql
+[[ "$(sql -d postgres -c "SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_journal_app'")" == f ]]
 if sql -d postgres < deploy/postgres/01-provision-fresh.psql; then exit 1; fi
 sql -d postgres -c "ALTER ROLE sport_athlete_migrator LOGIN PASSWORD 'synthetic-migrator-test-only'"
 docker run --rm --network "$net" --log-driver none \

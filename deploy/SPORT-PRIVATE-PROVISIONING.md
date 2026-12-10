@@ -10,6 +10,16 @@ bash scripts/sport-provision-db.sh
 ```
 Read-only checks: current live discovery, timer, private Coolify network and no externally published PG ports, PG18 DBA, absence of target/legacy objects, no PUBLIC CONNECT on existing non-template application databases. The default postgres maintenance DB and templates are explicitly not part of this sibling application ACL check; their network/HBA policy remains infrastructure-owned. Discovery checks both DB names and all four current/legacy role names. If any collision exists, the wrapper runs 00-collision-review.psql read-only and returns HOLD: role existence/login/privileged flags, membership counts, shared dependency and ownership counts, session counts and sibling CONNECT, plus sibling PUBLIC CONNECT database names. No passwords, query text or data are returned. Counts of zero do not prove an external credential or historical backup is unused. Do not drop, rename, reset, grant, or adopt an old role without reviewed disposition. A sibling PUBLIC CONNECT is HOLD, not permission to change it. Review with infrastructure owner; no blanket revoke or changes to another application. No server-wide HBA/role/ACL edits.
 
+### Retain and retire the observed legacy login
+
+Operator review confirmed the sole remaining Sport object was sport_journal_app (LOGIN, nonprivileged, zero memberships/dependencies/owned objects/sessions/sibling CONNECT; neither database exists). This does not exclude external clients or old backups. After independently reviewing Coolify/external/legacy use and confirming no consumer needs this login, preserve the role and disable login only (no DROP, rename, password reset, grant, or data deletion). Stop concurrent admin/deployment changes. Explicit operator approval by running:
+
+```bash
+bash scripts/sport-provision-db.sh --retire-legacy-role --legacy-disposition-reviewed
+```
+
+The wrapper requires sole legacy role discovery, network and backup checks. Retirement SQL rechecks PG18 DBA, exact names, no privileged flags, memberships/dependencies/settings/sessions/prepared transactions/sibling CONNECT, and expected LOGIN. It changes only NOLOGIN, then rechecks the committed state. Expected SPORT_LEGACY_ROLE_RETIRED=PASS, SPORT_DB_FRESH_PREFLIGHT=PASS, SPORT_DB_PROVISION=NOT_RUN. Failure is HOLD; do not terminate sessions or retry blindly. An already disabled role can proceed through read-only preflight if detached. The fresh guard permits only this exact retained NOLOGIN role with zero dependencies, memberships, role settings, sessions, prepared transactions, elevated privileges and sibling CONNECT; other collisions remain blocked. Never reenable it for production; recovery is a separately reviewed operation and may use isolated restore.
+
 Only after the owner has reviewed historical/external data and explicitly chooses a fresh canonical installation (old backups remain untouched):
 ```bash
 bash scripts/sport-provision-db.sh --apply-fresh --legacy-disposition-reviewed
