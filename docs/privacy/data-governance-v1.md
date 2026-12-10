@@ -14,7 +14,7 @@ Authenticated Athletes can create a structured JSON self-export. An actively ass
 
 The export contains the longitudinal application record: account metadata, profile history, goals, competitions, plan structures and revisions, journal/completions, canonical activity summaries, check-ins, performance testing, adaptation history, specialist artifacts and relevant athlete-scoped audit events.
 
-Provider source data is represented by provenance references only. The export includes provider, external activity identifier where available, source timestamps, SHA-256 raw hash, normalized summary and import timestamp. It does **not** embed provider raw payloads, sample streams or interval payloads.
+Provider source data is represented by provenance references only. The export includes provider, external activity identifier and, where linked, Garmin Connect activity ID, source timestamps, SHA-256 raw hash, normalized summary and import timestamp. It does **not** embed provider raw payloads, sample streams or interval payloads.
 
 The export contract recursively removes credential/secret-shaped fields. The authenticated export action itself is audited as `data.exported`.
 
