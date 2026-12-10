@@ -103,6 +103,34 @@ export function createDatabase(config) {
       const sql = await pool();
       return sql.begin(async tx => fn(queryClient(tx)));
     },
+    // Dedicated CLI session lock, held across provider I/O without an open SQL
+    // transaction. The caller needs a second pooled connection for repository work.
+    async withAdvisoryLock(key, fn) {
+      if (config.db.poolMax < 2) throw new Error('advisory_lock_requires_two_connections');
+      const sql = await pool();
+      const session = await sql.reserve();
+      const conn = queryClient(session);
+      let acquired = false;
+      let unlockFailed = false;
+      try {
+        const rows = await conn.query('SELECT pg_try_advisory_lock(hashtextextended(?::text,0)) AS acquired', [key]);
+        acquired = rows[0]?.acquired === true;
+        if (!acquired) return { acquired: false };
+        return { acquired: true, result: await fn() };
+      } finally {
+        if (acquired) {
+          try {
+            const rows = await conn.query('SELECT pg_advisory_unlock(hashtextextended(?::text,0)) AS released', [key]);
+            if (rows[0]?.released !== true) unlockFailed = true;
+          } catch { unlockFailed = true; }
+        }
+        session.release();
+        if (unlockFailed) {
+          await sql.end({ timeout: 5 }).catch(() => {});
+          throw new Error('advisory_lock_release_failed');
+        }
+      }
+    },
     async close() {
       if (!sqlPromise) return;
       const sql = await sqlPromise;
