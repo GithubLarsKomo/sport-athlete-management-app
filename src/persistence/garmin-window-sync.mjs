@@ -77,7 +77,7 @@ function validateWindow(from,to) {
   if(!validDate(from)||!validDate(to)||from>to||
      Date.parse(to)-Date.parse(from)>6*86400000||plusDay(to)>=today()) fail('WINDOW_RANGE');
 }
-async function state(db,athleteId) {
+export async function readGarminHistoryCheckpoint(db,athleteId) {
   const rows=await db.query("SELECT cursor_value FROM activity_import_cursors WHERE athlete_id=? AND provider='garmin' AND cursor_key=?",[athleteId,cursorKey]);
   if(!rows.length) return null;
   let v;try{v=JSON.parse(rows[0].cursor_value);}catch{fail('CURSOR_INVALID');}
@@ -96,7 +96,7 @@ export async function syncGarminWindow({db,client,athleteId,profileDate,from,to,
   await assertActive(db,athleteId);
   const fp=await fingerprint(client,profileDate);
   await assertBound(db,athleteId,fp);
-  nextState(await state(db,athleteId),from,to);
+  nextState(await readGarminHistoryCheckpoint(db,athleteId),from,to);
   const list=await enumerateWindow(client,from,to);
   const incoming=[];
   // Network I/O is outside the database transaction; no partial commits.
@@ -111,7 +111,7 @@ export async function syncGarminWindow({db,client,athleteId,profileDate,from,to,
     return await db.transaction(async conn=>{
       await assertActive(conn,athleteId,true);
       await assertBound(conn,athleteId,fp);
-      const old=await state(conn,athleteId);
+      const old=await readGarminHistoryCheckpoint(conn,athleteId);
       const next=nextState(old,from,to);
       const counts={created:0,linked_existing:0,exact_duplicate:0,auto_merged:0,review:0};
       for(const {entry,data} of incoming) {
