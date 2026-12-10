@@ -80,13 +80,13 @@ test('bad list and duplicate IDs fail closed',async()=>{
 });
 test('auth, download and transport failures sanitized with no retries',async()=>{
   let m=mock(new Response('secret',{status:401}));
-  await assert.rejects(createGarminClient('fake-key',m),/^GarminError: TOKEN_HTTP_401$/);
+  await assert.rejects(createGarminClient('fake-key',m),{message:'TOKEN_HTTP_401'});
   assert.equal(m.calls.length,1);
   m=mock(new Response(token),new Response('secret',{status:429}));
   let c=await createGarminClient('fake-key',m);
-  await assert.rejects(c.downloadFit('123'),/^GarminError: DOWNLOAD_HTTP_429$/);
+  await assert.rejects(c.downloadFit('123'),{message:'DOWNLOAD_HTTP_429'});
   assert.equal(m.calls.length,2);
   m=mock(new Response(token),new Error('secret'));
   c=await createGarminClient('fake-key',m);
-  await assert.rejects(c.listPage(),/^GarminError: LIST_TRANSPORT$/);
+  await assert.rejects(c.listPage(),{message:'LIST_TRANSPORT'});
 });
