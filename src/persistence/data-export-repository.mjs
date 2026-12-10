@@ -81,6 +81,10 @@ export function createDataExportRepository(db) {
         "SELECT cursor_value, updated_at FROM activity_import_cursors WHERE athlete_id=? AND provider='garmin' AND cursor_key='history_window_v1'",
         [athleteId]
       );
+      const garminScheduleState = await db.query(
+        "SELECT cursor_value, updated_at FROM activity_import_cursors WHERE athlete_id=? AND provider='garmin' AND cursor_key='scheduled_hold_v1'",
+        [athleteId]
+      );
       const journalEntries = await db.query(
         'SELECT activity_id, session_rpe, expectation_match, pain_0_10, comment, deviations_json, authored_by_subject, finalized_at, created_at, updated_at FROM activity_journal_entries WHERE athlete_id=? ORDER BY created_at, activity_id',
         [athleteId]
@@ -139,6 +143,7 @@ export function createDataExportRepository(db) {
           activity_sources: mapRows(activitySources, { summary_json: 'summary' }),
           garmin_personal_bindings: garminBindings,
           garmin_history_windows: mapRows(garminWindows, {cursor_value:'checkpoint'}),
+          garmin_schedule_state: mapRows(garminScheduleState, {cursor_value:'state'}),
           entries: mapRows(journalEntries, { deviations_json: 'deviations' }),
           coach_notes: coachNotes
         },
