@@ -24,6 +24,14 @@ async function assertBound(db,athleteId,fp) {
   if(rows.length!==1) fail('ACCOUNT_NOT_BOUND');
   if(rows[0].profile_fingerprint.trim()!==fp) fail('ACCOUNT_MISMATCH');
 }
+// Fence stale scheduled workers at both read and commit, and require
+// explicit disarming before any manual operation on a bound athlete.
+async function assertOperation(db,athleteId,syncClaim=null) {
+  const rows=await db.query('SELECT sync_state,sync_claim FROM garmin_personal_bindings WHERE athlete_id=?',[athleteId]);
+  if(syncClaim!==null){
+    if(rows.length!==1||rows[0].sync_state!=='running'||rows[0].sync_claim!==syncClaim)fail('SYNC_CLAIM_LOST');
+  }else if(rows.length&&rows[0].sync_state!=='disabled')fail('SYNC_MANUAL_BLOCKED');
+}
 function translate(e) {
   if(e instanceof GarminError) throw e;
   fail(e?.code==='23505'?'CONCURRENT_IDENTITY_CONFLICT':'DB_SYNC_FAILED');
@@ -31,12 +39,14 @@ function translate(e) {
 export async function bindGarminAccount({db,client,athleteId,referenceId,profileDate}) {
   if(!isId(referenceId)) fail('REFERENCE_ID');
   await assertActive(db,athleteId);
+  await assertOperation(db,athleteId);
   const fp=await fingerprint(client,profileDate);
   const list=await client.listPage({start:0,limit:20});
   if(!list.includes(referenceId)) fail('ACCOUNT_REFERENCE_NOT_FOUND');
   try {
     return await db.transaction(async conn=>{
       await assertActive(conn,athleteId,true);
+      await assertOperation(conn,athleteId);
       const old=await conn.query('SELECT profile_fingerprint FROM garmin_personal_bindings WHERE athlete_id=?',[athleteId]);
       if(old.length) {
         if(old[0].profile_fingerprint.trim()!==fp) fail('ACCOUNT_MISMATCH');
@@ -90,10 +100,11 @@ function nextState(old,from,to) {
 }
 class Rollback extends Error {constructor(result){super('PREVIEW_ROLLBACK');this.result=result;}}
 
-export async function syncGarminWindow({db,client,athleteId,profileDate,from,to,apply=false}) {
+export async function syncGarminWindow({db,client,athleteId,profileDate,from,to,apply=false,syncClaim=null}) {
   if(typeof apply!=='boolean') fail('IMPORT_MODE');
   validateWindow(from,to);
   await assertActive(db,athleteId);
+  await assertOperation(db,athleteId,syncClaim);
   const fp=await fingerprint(client,profileDate);
   await assertBound(db,athleteId,fp);
   nextState(await state(db,athleteId),from,to);
@@ -110,6 +121,7 @@ export async function syncGarminWindow({db,client,athleteId,profileDate,from,to,
   try {
     return await db.transaction(async conn=>{
       await assertActive(conn,athleteId,true);
+      await assertOperation(conn,athleteId,syncClaim);
       await assertBound(conn,athleteId,fp);
       const old=await state(conn,athleteId);
       const next=nextState(old,from,to);
