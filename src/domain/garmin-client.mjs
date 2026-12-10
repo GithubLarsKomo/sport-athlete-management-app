@@ -1,9 +1,15 @@
+import { createHash } from 'node:crypto';
 import { normalizeGarminFit } from './activity-import.mjs';
 import { extractSingleFit, GarminError, ZIP_MAX_BYTES } from './garmin-fit-archive.mjs';
 
 const HOST = 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 const LIST_PATH = '/activitylist-service/activities/search/activities';
+export function validDate(value) {
+  if(typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const n=Date.parse(value+'T00:00:00Z');
+  return Number.isFinite(n) && new Date(n).toISOString().slice(0,10)===value;
+}
 const fail = code => { throw new GarminError(code); };
 const safeId = x => {
   const s = typeof x === 'number' && Number.isSafeInteger(x) ? String(x) : x;
@@ -47,6 +53,30 @@ export async function createGarminClient(apiKey, { fetchImpl = globalThis.fetch 
       const ids=rows.map(x=>safeId(x?.activityId));
       if(new Set(ids).size!==ids.length) fail('LIST_DUPLICATE_ID');
       return ids;
+    },
+    async accountFingerprint(date) {
+      if(!validDate(date)) fail('PROFILE_DATE');
+      const raw=await read(fetchImpl,'/usersummary-service/usersummary/daily?calendarDate='+date,'GET','Bearer '+token,'application/json','PROFILE',1024*1024);
+      let value; try { value=JSON.parse(raw.toString('utf8')); } catch { fail('PROFILE_JSON'); }
+      // Only this provider account identifier is used; never persist the daily summary.
+      const id=safeId(value?.userProfileId);
+      if(value?.calendarDate!==date) fail('PROFILE_DATE_MISMATCH');
+      return createHash('sha256').update('garmin-personal-profile:v1:'+id).digest('hex');
+    },
+    async listWindowPage({from,to,start=0,limit=20}) {
+      if(!validDate(from)||!validDate(to)||from>to||Date.parse(to)-Date.parse(from)>6*86400000||
+         !Number.isInteger(start)||start<0||start>40||!Number.isInteger(limit)||limit<1||limit>20) fail('WINDOW_RANGE');
+      const query=new URLSearchParams({start:String(start),limit:String(limit),startDate:from,endDate:to});
+      const raw=await read(fetchImpl,LIST_PATH+'?'+query,'GET','Bearer '+token,'application/json','LIST',4*1024*1024);
+      let rows; try { rows=JSON.parse(raw.toString('utf8')); } catch { fail('LIST_JSON'); }
+      if(!Array.isArray(rows)||rows.length>limit) fail('LIST_SHAPE');
+      const normalized=rows.map(row=>{
+        const date=typeof row?.startTimeLocal==='string'?row.startTimeLocal.slice(0,10):'';
+        if(!validDate(date)||date<from||date>to) fail('LIST_WINDOW_MISMATCH');
+        return {id:safeId(row?.activityId),date};
+      });
+      if(new Set(normalized.map(x=>x.id)).size!==normalized.length) fail('LIST_DUPLICATE_ID');
+      return normalized;
     },
     async downloadFit(activityId) {
       const id=safeId(activityId);

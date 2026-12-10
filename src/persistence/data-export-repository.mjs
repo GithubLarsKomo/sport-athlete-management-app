@@ -73,6 +73,14 @@ export function createDataExportRepository(db) {
         'SELECT id, activity_id, provider, external_activity_id, garmin_connect_activity_id, source_started_at, source_ended_at, raw_sha256, summary_json, imported_at FROM activity_sources WHERE athlete_id=? ORDER BY imported_at, id',
         [athleteId]
       );
+      const garminBindings = await db.query(
+        'SELECT profile_fingerprint, bound_at FROM garmin_personal_bindings WHERE athlete_id=?',
+        [athleteId]
+      );
+      const garminWindows = await db.query(
+        "SELECT cursor_value, updated_at FROM activity_import_cursors WHERE athlete_id=? AND provider='garmin' AND cursor_key='history_window_v1'",
+        [athleteId]
+      );
       const journalEntries = await db.query(
         'SELECT activity_id, session_rpe, expectation_match, pain_0_10, comment, deviations_json, authored_by_subject, finalized_at, created_at, updated_at FROM activity_journal_entries WHERE athlete_id=? ORDER BY created_at, activity_id',
         [athleteId]
@@ -129,6 +137,8 @@ export function createDataExportRepository(db) {
           completed_sessions: mapRows(completedSessions, { payload_json: 'payload' }),
           activities: mapRows(activities, { canonical_summary_json: 'summary' }),
           activity_sources: mapRows(activitySources, { summary_json: 'summary' }),
+          garmin_personal_bindings: garminBindings,
+          garmin_history_windows: mapRows(garminWindows, {cursor_value:'checkpoint'}),
           entries: mapRows(journalEntries, { deviations_json: 'deviations' }),
           coach_notes: coachNotes
         },
@@ -175,6 +185,7 @@ export function createDataExportRepository(db) {
         await conn.query('DELETE FROM coach_session_notes WHERE athlete_id=?', [athleteId]);
         await conn.query('DELETE FROM activity_journal_entries WHERE athlete_id=?', [athleteId]);
         await conn.query('DELETE FROM activity_sources WHERE athlete_id=?', [athleteId]);
+        await conn.query('DELETE FROM garmin_personal_bindings WHERE athlete_id=?', [athleteId]);
         await conn.query('DELETE FROM activity_import_cursors WHERE athlete_id=?', [athleteId]);
         await conn.query('DELETE FROM activities WHERE athlete_id=?', [athleteId]);
         await conn.query('DELETE FROM training_plan_revisions WHERE athlete_id=?', [athleteId]);
