@@ -1,0 +1,16 @@
+\set ON_ERROR_STOP on
+DO $guard$
+BEGIN
+ IF current_database()<>'postgres' OR current_setting('server_version_num')::int NOT BETWEEN 180000 AND 189999 OR pg_is_in_recovery()
+ OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper) THEN RAISE EXCEPTION 'TARGET_NOT_APPROVED_PG18_DBA'; END IF;
+ IF EXISTS (SELECT 1 FROM pg_database WHERE datname IN ('sport_athlete','sport_journal')) OR
+ EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('sport_athlete_app','sport_athlete_migrator','sport_journal_app','sport_journal_migrator')) THEN
+ RAISE EXCEPTION 'SPORT_OR_LEGACY_OBJECT_ALREADY_EXISTS'; END IF;
+ IF EXISTS (
+ SELECT 1 FROM pg_database d CROSS JOIN LATERAL aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) a
+ WHERE NOT d.datistemplate AND d.datallowconn AND d.datname<>'postgres'
+ AND a.grantee=0 AND a.privilege_type='CONNECT'
+ ) THEN RAISE EXCEPTION 'SIBLING_PUBLIC_CONNECT_REVIEW_REQUIRED'; END IF;
+END
+$guard$;
+SELECT 'SPORT_DB_FRESH_PREFLIGHT=PASS';

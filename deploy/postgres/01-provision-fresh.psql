@@ -1,0 +1,54 @@
+\set ON_ERROR_STOP on
+-- Both roles remain NOLOGIN. No sibling ACL or cluster edits.
+SELECT pg_advisory_lock(hashtextextended('sam:provision:fresh:v1',0));
+\set ON_ERROR_STOP on
+DO $guard$
+BEGIN
+ IF current_database()<>'postgres' OR current_setting('server_version_num')::int NOT BETWEEN 180000 AND 189999 OR pg_is_in_recovery()
+ OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper) THEN RAISE EXCEPTION 'TARGET_NOT_APPROVED_PG18_DBA'; END IF;
+ IF EXISTS (SELECT 1 FROM pg_database WHERE datname IN ('sport_athlete','sport_journal')) OR
+ EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('sport_athlete_app','sport_athlete_migrator','sport_journal_app','sport_journal_migrator')) THEN
+ RAISE EXCEPTION 'SPORT_OR_LEGACY_OBJECT_ALREADY_EXISTS'; END IF;
+ IF EXISTS (
+ SELECT 1 FROM pg_database d CROSS JOIN LATERAL aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) a
+ WHERE NOT d.datistemplate AND d.datallowconn AND d.datname<>'postgres'
+ AND a.grantee=0 AND a.privilege_type='CONNECT'
+ ) THEN RAISE EXCEPTION 'SIBLING_PUBLIC_CONNECT_REVIEW_REQUIRED'; END IF;
+END
+$guard$;
+
+BEGIN;
+CREATE ROLE sport_athlete_migrator NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE sport_athlete_app NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+DO $guard$
+BEGIN
+ IF EXISTS (
+ SELECT 1 FROM pg_database d CROSS JOIN (VALUES ('sport_athlete_app'),('sport_athlete_migrator')) r(name)
+ WHERE NOT d.datistemplate AND d.datallowconn AND d.datname<>'postgres'
+ AND has_database_privilege(r.name,d.oid,'CONNECT')
+ ) THEN RAISE EXCEPTION 'SIBLING_CONNECT_REVIEW_REQUIRED'; END IF;
+END
+$guard$;
+COMMIT;
+CREATE DATABASE sport_athlete WITH OWNER sport_athlete_migrator TEMPLATE template0 ENCODING 'UTF8' ALLOW_CONNECTIONS false;
+REVOKE ALL ON DATABASE sport_athlete FROM PUBLIC;
+GRANT CONNECT ON DATABASE sport_athlete TO sport_athlete_app;
+ALTER DATABASE sport_athlete ALLOW_CONNECTIONS true;
+\connect sport_athlete
+BEGIN;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE,CREATE ON SCHEMA public TO sport_athlete_migrator;
+GRANT USAGE ON SCHEMA public TO sport_athlete_app;
+DO $guard$
+BEGIN
+ IF current_database()<>'sport_athlete'
+ OR NOT has_database_privilege('sport_athlete_app','sport_athlete','CONNECT')
+ OR has_database_privilege('sport_athlete_app','sport_athlete','CREATE')
+ OR has_schema_privilege('sport_athlete_app','public','CREATE')
+ OR NOT has_schema_privilege('sport_athlete_migrator','public','CREATE')
+ OR EXISTS(SELECT 1 FROM pg_roles WHERE rolname IN ('sport_athlete_app','sport_athlete_migrator') AND rolcanlogin)
+ THEN RAISE EXCEPTION 'PROVISION_ACL_INVALID'; END IF;
+END
+$guard$;
+COMMIT;
+SELECT 'SPORT_DB_PROVISIONED_NOLOGIN=PASS';

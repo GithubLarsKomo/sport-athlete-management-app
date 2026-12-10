@@ -46,4 +46,6 @@ jobs:
       - run: npm run ready
       - run: npm run test:integration
       - run: npm run reconcile
+      - run: bash -n scripts/sport-provision-db.sh && bash -n scripts/sport-db-provision-isolated.sh
       - run: docker build -t sport-athlete-management-app:ci .
+      - run: bash scripts/sport-db-provision-isolated.sh sport-athlete-management-app:ci
