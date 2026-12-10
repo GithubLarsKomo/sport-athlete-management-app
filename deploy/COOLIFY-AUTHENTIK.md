@@ -67,7 +67,7 @@ For production environments that separate runtime and migration privileges, exec
 
 ## 4. Database migrations
 
-Run migrations after the database is reachable and before production traffic reaches a new application version:
+For the already provisioned, empty G2a.3.2 target, use the [atomic fresh-schema runbook](SPORT-PRIVATE-PROVISIONING.md) once. Both roles remain NOLOGIN; no credential is needed. For subsequent releases, run reviewed incremental migrations after the database is reachable and before production traffic reaches a new application version:
 
 ```bash
 npm run migrate

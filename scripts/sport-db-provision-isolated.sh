@@ -58,12 +58,27 @@ sql -d postgres < deploy/postgres/00-fresh-preflight.psql
 sql -d postgres < deploy/postgres/01-provision-fresh.psql
 [[ "$(sql -d postgres -c "SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_journal_app'")" == f ]]
 if sql -d postgres < deploy/postgres/01-provision-fresh.psql; then exit 1; fi
+# Fresh migration via exactly the same offline renderer and atomic SQL.
+rendered="$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --log-driver none "$image" node scripts/render-fresh-migration.mjs)"
+atomic() { sql -d sport_athlete -v sam_fresh_atomic=true -1 -f -; }
+stream() {
+  cat deploy/postgres/04-fresh-schema-guard.psql
+  printf '%s\n' "$rendered"
+  cat deploy/postgres/02-runtime-grants.psql deploy/postgres/03-verify-runtime.psql
+}
+# Deliberate late failure must roll back DDL, ledger and grants.
+if { stream; echo 'SELECT 1/0;'; } | atomic; then exit 1; fi
+[[ "$(sql -d sport_athlete -c "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" == 0 ]]
+stream | atomic
+[[ "$(sql -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('sport_athlete_app','sport_athlete_migrator','sport_journal_app') AND NOT rolcanlogin")" == 3 ]]
+if stream | atomic; then exit 1; fi
+# Independently verify the existing normal migration runner sees every hash as applied.
 sql -d postgres -c "ALTER ROLE sport_athlete_migrator LOGIN PASSWORD 'synthetic-migrator-test-only'"
-docker run --rm --network "$net" --log-driver none \
+out="$(docker run --rm --network "$net" --log-driver none \
   -e NODE_ENV=development -e AUTH_MODE=dev -e DATABASE_URL=postgresql://sport_athlete_migrator:synthetic-migrator-test-only@db:5432/sport_athlete \
-  "$image" node scripts/migrate.mjs
-sql -d sport_athlete < deploy/postgres/02-runtime-grants.psql
-sql -d sport_athlete < deploy/postgres/03-verify-runtime.psql
+  "$image" node scripts/migrate.mjs)"
+grep -Fq '0 newly applied, 12 known' <<<"$out"
+sql -d postgres -c 'ALTER ROLE sport_athlete_migrator NOLOGIN'
 sql -d postgres -c "ALTER ROLE sport_athlete_app LOGIN PASSWORD 'synthetic-runtime-test-only'"
 sql -d postgres -c 'ALTER ROLE sport_athlete_migrator NOLOGIN'
 sql -d sport_athlete < deploy/postgres/03-verify-runtime.psql
