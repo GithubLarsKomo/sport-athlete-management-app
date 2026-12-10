@@ -54,11 +54,17 @@ async function finish(db,athleteId,token,holdReason) {
   if(rows.length!==1) fail('SYNC_CLAIM_LOST');
 }
 
-// G2a.1 deliberately has no executable job or activation/clear-HOLD command.
-// A future job must acquire the same interlock as the manual CLI before enablement.
+// G2a.2 uses the same exclusive operation lock as manual imports and controls.
 // The factory is lazy: no token exchange, key read, or provider call before claim.
 export async function runRecentSync({db,athleteId,enabled=false,clientFactory,utcToday=new Date().toISOString().slice(0,10)}) {
   if(enabled!==true) return {status:'BLOCKED',reason:'SYNC_DISABLED'};
+  if(typeof athleteId!=='string'||!/^[A-Za-z0-9_.:@-]{1,64}$/.test(athleteId))return {status:'BLOCKED',reason:'ATHLETE_ID'};
+  try {
+    const locked=await db.withGarminExclusive(athleteId,()=>runClaimedSync({db,athleteId,clientFactory,utcToday}));
+    return locked.acquired?locked.value:{status:'BLOCKED',reason:'SYNC_RUNNING'};
+  }catch{return {status:'HOLD',reason:'SYNC_LOCK_OUTCOME_UNKNOWN'};}
+}
+async function runClaimedSync({db,athleteId,clientFactory,utcToday}) {
   let claimed;
   try {claimed=await claim(db,athleteId,utcToday);}
   catch(e) {return {status:'BLOCKED',reason:reason(e)};}
@@ -67,7 +73,7 @@ export async function runRecentSync({db,athleteId,enabled=false,clientFactory,ut
   let result;
   try {
     const client=await clientFactory();
-    result=await syncGarminWindow({db,client,athleteId,profileDate:to,from,to,apply:true});
+    result=await syncGarminWindow({db,client,athleteId,profileDate:to,from,to,apply:true,syncClaim:token});
     if(result.status!=='PASS'||result.committed!==true) fail('SYNC_NOT_COMMITTED');
   } catch(e) {
     const code=reason(e);

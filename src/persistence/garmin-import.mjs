@@ -60,6 +60,8 @@ export async function importGarminPilot({db, client, athleteId, referenceId, app
   if (!isId(referenceId)) fail('REFERENCE_ID');
   if (typeof apply !== 'boolean') fail('IMPORT_MODE');
   await assertActive(db,athleteId);
+  const bound=await db.query('SELECT athlete_id FROM garmin_personal_bindings WHERE athlete_id=?',[athleteId]);
+  if(bound.length)fail('USE_BOUND_WINDOW_IMPORT');
   // Operator must choose an activity known to belong to their own account.
   // Limit scope to one explicit item in the authenticated latest page.
   const ids = await client.listPage({start:0,limit:20});

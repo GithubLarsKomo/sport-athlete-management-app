@@ -85,4 +85,8 @@ async function main() {
   console.log('GARMIN_G0C=' + result.status);
   process.exitCode = result.status === 'PASS' ? 0 : result.status === 'HOLD' ? 2 : 1;
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+// Standalone provider probes are retired: they have no DB interlock.
+// Exported synthetic probe remains available to tests.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  console.log('GARMIN_G0C=RETIRED_USE_BOUND_IMPORT');process.exitCode=2;
+}

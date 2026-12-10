@@ -95,6 +95,21 @@ export function createDatabase(config) {
   }
 
   return {
+    // Dedicated connection: lock survives nested import transactions and does not
+    // consume a slot in the ordinary application pool. No waiting/takeover.
+    async withGarminExclusive(athleteId, fn) {
+      const {default: postgres}=await import('postgres');
+      const lockSql=postgres(config.db.url,{max:1,connect_timeout:10,idle_timeout:0,max_lifetime:0,prepare:true});
+      const scoped=tx=>({...queryClient(tx),transaction:callback=>tx.savepoint(sp=>callback(scoped(sp)))});
+      try {
+        return await lockSql.begin(async tx=>{
+          const conn=scoped(tx);
+          const rows=await conn.query("SELECT pg_try_advisory_xact_lock(hashtext('sam:garmin:operation:v2'),hashtext(?)) AS acquired",[athleteId]);
+          if(rows[0]?.acquired!==true)return {acquired:false};
+          return {acquired:true,value:await fn(conn)};
+        });
+      } finally {await lockSql.end({timeout:5});}
+    },
     async query(statement, params = []) {
       const sql = await pool();
       return queryClient(sql).query(statement, params);
