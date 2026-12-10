@@ -64,7 +64,7 @@ export function buildAthleteDataExport({ athleteId, exportId, generatedAt = new 
       provider_raw_files: {
         included: false,
         representation: 'references_only',
-        included_reference_fields: ['provider', 'external_activity_id', 'source_started_at', 'source_ended_at', 'raw_sha256', 'summary', 'imported_at'],
+        included_reference_fields: ['provider', 'external_activity_id', 'garmin_connect_activity_id', 'source_started_at', 'source_ended_at', 'raw_sha256', 'summary', 'imported_at'],
         excluded_source_fields: ['intervals_json', 'samples_json', 'raw_payload_json']
       },
       security: {
