@@ -80,3 +80,5 @@ Broad multi-user production rollout is blocked until all of the following are ve
 - application and production proxy logging are confirmed not to emit sensitive request bodies by default.
 
 The implementation-owned controls are verified by automated tests. The infrastructure-specific checks are deliberately handed to VI-007/#27 and keep broad-rollout status blocked until recorded.
+
+Garmin personal account binding stores a pseudonymous SHA-256 provider-profile fingerprint (not a credential and not anonymous data), plus bound timestamp; the historical window marker stores only contiguous date bounds. Both are included in the athlete export and removed by the existing transactional privacy deletion. No raw daily wellness response is retained by account verification. Production rollout remains gated.
