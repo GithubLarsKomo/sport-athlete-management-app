@@ -40,6 +40,8 @@ jobs:
       - run: npm test
       - run: npm run check
       - run: bash -n scripts/garmin-g2a2-isolated-acceptance.sh
+      - run: bash -n scripts/garmin-target-preflight.sh
+      - run: bash -n scripts/garmin-host-discovery.sh
       - run: npm run migrate
       - run: npm run ready
       - run: npm run test:integration
