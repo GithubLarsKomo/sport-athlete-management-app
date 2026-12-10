@@ -43,7 +43,7 @@ function completionPayload(athleteId, activity, journal, completedId) {
 }
 
 async function fetchSources(conn, activityId) {
-  const rows = await conn.query(`SELECT id, provider, external_activity_id, source_started_at, source_ended_at,
+  const rows = await conn.query(`SELECT id, provider, external_activity_id, garmin_connect_activity_id, source_started_at, source_ended_at,
     raw_sha256, summary_json, intervals_json, samples_json, imported_at
     FROM activity_sources WHERE activity_id=? ORDER BY imported_at ASC`, [activityId]);
   return rows.map(row => ({
@@ -193,6 +193,8 @@ export function createActivityRepository(db) {
         throw Object.assign(new Error('invalid_normalized_activity'), { statusCode: 400 });
       }
       return db.transaction(async conn => {
+        const owner = await conn.query('SELECT id FROM athletes WHERE id=? AND active=TRUE FOR UPDATE', [athleteId]);
+        if (owner.length !== 1) throw Object.assign(new Error('athlete_not_active'), { statusCode: 404 });
         let existing = [];
         if (incoming.externalActivityId) {
           existing = await conn.query(`SELECT s.activity_id FROM activity_sources s
@@ -208,17 +210,21 @@ export function createActivityRepository(db) {
           return { activity, disposition: 'exact_duplicate' };
         }
 
-        const candidates = await conn.query(`SELECT id, activity_type, started_at, ended_at, duration_s, distance_m, canonical_source
+        const candidates = await conn.query(`SELECT id, activity_type, started_at, ended_at, duration_s, distance_m, canonical_source,
+          EXISTS (SELECT 1 FROM activity_sources s WHERE s.activity_id=activities.id AND s.provider='garmin') AS has_garmin_source
           FROM activities WHERE athlete_id=?
           AND started_at BETWEEN (?::timestamptz - INTERVAL '15 minutes') AND (?::timestamptz + INTERVAL '15 minutes')
           ORDER BY ABS(EXTRACT(EPOCH FROM (started_at - ?::timestamptz))) ASC LIMIT 12`,
         [athleteId, incoming.startedAt, incoming.startedAt, incoming.startedAt]);
         let best = null;
+        let plausible = 0;
         for (const candidate of candidates) {
           const match = matchActivity(candidate, incoming);
+          if (match.classification !== 'new') plausible++;
           if (!best || match.score > best.match.score) best = { candidate, match };
         }
 
+        if (incoming.garminCloudId && best?.match.classification === 'auto_merge' && (plausible > 1 || best.candidate.has_garmin_source)) best.match.classification = 'review';
         let activityId;
         let disposition;
         if (best?.match.classification === 'auto_merge') {
@@ -241,9 +247,9 @@ export function createActivityRepository(db) {
 
         const sourceId = randomUUID();
         await conn.query(`INSERT INTO activity_sources
-          (id, activity_id, athlete_id, provider, external_activity_id, source_started_at, source_ended_at, raw_sha256, summary_json, intervals_json, samples_json, raw_payload_json)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
-          sourceId, activityId, athleteId, incoming.provider, incoming.externalActivityId || null, incoming.startedAt, incoming.endedAt,
+          (id, activity_id, athlete_id, provider, external_activity_id, garmin_connect_activity_id, source_started_at, source_ended_at, raw_sha256, summary_json, intervals_json, samples_json, raw_payload_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+          sourceId, activityId, athleteId, incoming.provider, incoming.externalActivityId || null, incoming.garminCloudId || null, incoming.startedAt, incoming.endedAt,
           incoming.rawSha256, JSON.stringify(incoming.summary || {}), JSON.stringify(incoming.intervals || []), JSON.stringify(incoming.samples || []), JSON.stringify(incoming.rawPayload || {})
         ]);
         await refreshCanonical(conn, activityId);
