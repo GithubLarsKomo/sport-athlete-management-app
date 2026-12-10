@@ -34,35 +34,7 @@ sql -d postgres -c 'CREATE ROLE sport_journal_app NOLOGIN'
 sql -d postgres -c 'GRANT CONNECT ON DATABASE sibling_fixture TO sport_journal_app'
 review="$(sql -d postgres < deploy/postgres/00-collision-review.psql)"
 printf '%s\n' "$review"
-grep -Eq '^SPORT_ROLE=sport_journal_app present=yes login=false privileged=false memberships=0 dependencies=[1-9][0-9]* owned=0 sessions=0 sibling_connect=1
-sql -d postgres < deploy/postgres/01-provision-fresh.psql
-if sql -d postgres < deploy/postgres/01-provision-fresh.psql; then exit 1; fi
-sql -d postgres -c "ALTER ROLE sport_athlete_migrator LOGIN PASSWORD 'synthetic-migrator-test-only'"
-docker run --rm --network "$net" --log-driver none \
-  -e NODE_ENV=development -e AUTH_MODE=dev -e DATABASE_URL=postgresql://sport_athlete_migrator:synthetic-migrator-test-only@db:5432/sport_athlete \
-  "$image" node scripts/migrate.mjs
-sql -d sport_athlete < deploy/postgres/02-runtime-grants.psql
-sql -d sport_athlete < deploy/postgres/03-verify-runtime.psql
-sql -d postgres -c "ALTER ROLE sport_athlete_app LOGIN PASSWORD 'synthetic-runtime-test-only'"
-sql -d postgres -c 'ALTER ROLE sport_athlete_migrator NOLOGIN'
-sql -d sport_athlete < deploy/postgres/03-verify-runtime.psql
-docker run --rm --network "$net" --log-driver none \
-  -e NODE_ENV=production -e PUBLIC_ORIGIN=https://synthetic.invalid -e AUTH_MODE=proxy \
-  -e AUTH_PROXY_SHARED_SECRET=synthetic-only-not-a-real-proxy-secret \
-  -e DATABASE_URL=postgresql://sport_athlete_app:synthetic-runtime-test-only@db:5432/sport_athlete \
-  "$image" node scripts/readiness.mjs
-docker run --rm --network "$net" --log-driver none \
-  -e NODE_ENV=development -e AUTH_MODE=dev \
-  -e DATABASE_URL=postgresql://sport_athlete_app:synthetic-runtime-test-only@db:5432/sport_athlete \
-  "$image" node scripts/reconcile-postgresql.mjs >/dev/null
-for cmd in 'CREATE TABLE public.forbidden(id int)' 'DELETE FROM public.schema_migrations' ; do
-  if docker exec -e PGPASSWORD=synthetic-runtime-test-only "$pg" psql -X -w -U sport_athlete_app -h 127.0.0.1 -d sport_athlete -v ON_ERROR_STOP=1 -c "$cmd"; then exit 1; fi
-done
-if docker exec -e PGPASSWORD=synthetic-runtime-test-only "$pg" psql -X -w -U sport_athlete_app -h 127.0.0.1 -d sibling_fixture -v ON_ERROR_STOP=1 -c 'SELECT 1'; then exit 1; fi
-docker rm -fv "$pg" >/dev/null; container_created=0
-docker network rm "$net" >/dev/null; network_created=0
-echo SPORT_DB_PROVISION_ISOLATED=PASS
- <<<"$review"
+grep -Eq '^SPORT_ROLE=sport_journal_app present=yes login=false privileged=false memberships=0 dependencies=[1-9][0-9]* owned=0 sessions=0 sibling_connect=1$' <<<"$review"
 grep -Fq 'SPORT_ROLE=sport_journal_migrator present=no' <<<"$review"
 grep -qx 'SPORT_DB_COLLISION_REVIEW=PASS' <<<"$review"
 if sql -d postgres < deploy/postgres/00-fresh-preflight.psql; then exit 1; fi
