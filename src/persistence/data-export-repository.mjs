@@ -70,7 +70,7 @@ export function createDataExportRepository(db) {
         [athleteId]
       );
       const activitySources = await db.query(
-        'SELECT id, activity_id, provider, external_activity_id, source_started_at, source_ended_at, raw_sha256, summary_json, imported_at FROM activity_sources WHERE athlete_id=? ORDER BY imported_at, id',
+        'SELECT id, activity_id, provider, external_activity_id, garmin_connect_activity_id, source_started_at, source_ended_at, raw_sha256, summary_json, imported_at FROM activity_sources WHERE athlete_id=? ORDER BY imported_at, id',
         [athleteId]
       );
       const journalEntries = await db.query(
