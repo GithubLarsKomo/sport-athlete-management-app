@@ -57,6 +57,7 @@ test('preview executes real import path but rolls back every write; repeat apply
 test('existing identical manual FIT gains cloud identity only; preview leaves it untouched',async()=>{
   const id=await athlete(), a=source();
   await journal.ingestActivity(id,{...a,rawPayload:{filename:'manual.fit'}},id);
+  const rawBefore=(await db.query('SELECT raw_payload_json FROM activity_sources WHERE athlete_id=?',[id]))[0].raw_payload_json;
   const before=await counts(id);
   const p=await importGarminPilot(options(id,a,false));
   assert.equal(p.disposition,'linked_existing');
@@ -67,7 +68,9 @@ test('existing identical manual FIT gains cloud identity only; preview leaves it
   assert.equal(after.activities,1);assert.equal(after.activity_sources,1);
   assert.equal((await journal.listJournal(id))[0].sources[0].garmin_connect_activity_id,a.rawPayload.garmin_connect_activity_id);
   const raw=(await db.query('SELECT raw_payload_json FROM activity_sources WHERE athlete_id=?',[id]))[0].raw_payload_json;
-  assert.equal(raw.filename,'manual.fit');
+  assert.deepEqual(raw,rawBefore);
+  const decoded=typeof raw==='string'?JSON.parse(raw):raw;
+  assert.equal(decoded.filename,'manual.fit');
   assert.equal((await importGarminPilot(options(id,a))).disposition,'exact_duplicate');
 });
 test('same cloud ID or native identity with changed hash rejects and rolls back',async()=>{
