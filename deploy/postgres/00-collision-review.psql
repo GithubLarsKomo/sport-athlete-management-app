@@ -1,0 +1,34 @@
+\set ON_ERROR_STOP on
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL statement_timeout='10s';
+DO $guard$
+BEGIN
+ IF current_database()<>'postgres' OR current_setting('server_version_num')::int NOT BETWEEN 180000 AND 189999 OR pg_is_in_recovery()
+ OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper) THEN RAISE EXCEPTION 'TARGET_NOT_APPROVED_PG18_DBA'; END IF;
+END
+$guard$;
+-- Restricted metadata only; no authid password field, session query, raw ACL or customer data.
+SELECT format('SPORT_DB=%s present=%s',v.name,CASE WHEN d.oid IS NULL THEN 'no' ELSE 'yes' END)
+FROM (VALUES ('sport_athlete'),('sport_journal')) v(name)
+LEFT JOIN pg_database d ON d.datname=v.name ORDER BY v.name;
+SELECT format('SPORT_ROLE=%s present=%s login=%s privileged=%s memberships=%s dependencies=%s owned=%s sessions=%s sibling_connect=%s',
+ v.name,CASE WHEN r.oid IS NULL THEN 'no' ELSE 'yes' END,
+ COALESCE(r.rolcanlogin::text,'n/a'),
+ COALESCE((r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)::text,'n/a'),
+ (SELECT count(*) FROM pg_auth_members m WHERE m.member=r.oid OR m.roleid=r.oid OR m.grantor=r.oid),
+ (SELECT count(*) FROM pg_shdepend s WHERE s.refclassid='pg_authid'::regclass AND s.refobjid=r.oid),
+ (SELECT count(*) FROM pg_shdepend s WHERE s.refclassid='pg_authid'::regclass AND s.refobjid=r.oid AND s.deptype='o'),
+ (SELECT count(*) FROM pg_stat_activity a WHERE a.usesysid=r.oid),
+ (SELECT count(*) FROM pg_database d WHERE NOT d.datistemplate AND d.datallowconn
+ AND d.datname NOT IN ('postgres','sport_athlete','sport_journal')
+ AND CASE WHEN r.oid IS NULL THEN false ELSE has_database_privilege(r.oid,d.oid,'CONNECT') END))
+FROM (VALUES ('sport_athlete_app'),('sport_athlete_migrator'),('sport_journal_app'),('sport_journal_migrator')) v(name)
+LEFT JOIN pg_roles r ON r.rolname=v.name ORDER BY v.name;
+-- Report names only of application DBs still granting PUBLIC CONNECT.
+SELECT 'SIBLING_PUBLIC_CONNECT=' || d.datname
+FROM pg_database d
+WHERE NOT d.datistemplate AND d.datallowconn AND d.datname NOT IN ('postgres','sport_athlete','sport_journal')
+AND EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) a WHERE a.grantee=0 AND a.privilege_type='CONNECT')
+ORDER BY d.datname;
+COMMIT;
+SELECT 'SPORT_DB_COLLISION_REVIEW=PASS';

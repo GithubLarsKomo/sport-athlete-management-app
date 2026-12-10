@@ -20,20 +20,24 @@ SELECT CASE WHEN current_setting('server_version_num')::int BETWEEN 180000 AND 1
 SELECT 'SPORT_ATHLETE_DB=' || CASE WHEN EXISTS (SELECT 1 FROM pg_database WHERE datname='sport_athlete') THEN 'PRESENT' ELSE 'ABSENT' END;
 SELECT 'SPORT_JOURNAL_LEGACY_DB=' || CASE WHEN EXISTS (SELECT 1 FROM pg_database WHERE datname='sport_journal') THEN 'PRESENT' ELSE 'ABSENT' END;
 SELECT 'SPORT_ATHLETE_ROLE=' || CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname='sport_athlete_app') THEN 'PRESENT' ELSE 'ABSENT' END;
+SELECT marker || '=' || CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname=role_name) THEN 'PRESENT' ELSE 'ABSENT' END
+FROM (VALUES ('SPORT_ATHLETE_MIGRATOR_ROLE','sport_athlete_migrator'),('SPORT_JOURNAL_APP_ROLE','sport_journal_app'),('SPORT_JOURNAL_MIGRATOR_ROLE','sport_journal_migrator')) v(marker,role_name);
 SQL
 )"
 printf '%s\n' "$result"
 grep -qx 'PG18_PRIMARY=PASS' <<<"$result"
 grep -Eq '^SPORT_ATHLETE_DB=(PRESENT|ABSENT)$' <<<"$result"
 grep -Eq '^SPORT_JOURNAL_LEGACY_DB=(PRESENT|ABSENT)$' <<<"$result"
-grep -Eq '^SPORT_ATHLETE_ROLE=(PRESENT|ABSENT)$' <<<"$result"
+for marker in SPORT_ATHLETE_ROLE SPORT_ATHLETE_MIGRATOR_ROLE SPORT_JOURNAL_APP_ROLE SPORT_JOURNAL_MIGRATOR_ROLE; do
+  grep -Eq "^$marker=(PRESENT|ABSENT)$" <<<"$result"
+done
 if systemctl is-active --quiet hetzner-postgres-offsite.timer; then
   echo POSTGRES_OFFSITE_TIMER=ACTIVE
 else
   echo POSTGRES_OFFSITE_TIMER=NOT_CONFIRMED
 fi
 # Absence is an inventory finding, not proof there is no legacy/external data.
-if [[ "$n" == 0 ]] && grep -qx 'SPORT_ATHLETE_DB=ABSENT' <<<"$result" && grep -qx 'SPORT_JOURNAL_LEGACY_DB=ABSENT' <<<"$result" && grep -qx 'SPORT_ATHLETE_ROLE=ABSENT' <<<"$result"; then
+if [[ "$n" == 0 ]] && grep -qx 'SPORT_ATHLETE_DB=ABSENT' <<<"$result" && grep -qx 'SPORT_JOURNAL_LEGACY_DB=ABSENT' <<<"$result" && grep -qx 'SPORT_ATHLETE_ROLE=ABSENT' <<<"$result" && grep -qx 'SPORT_ATHLETE_MIGRATOR_ROLE=ABSENT' <<<"$result" && grep -qx 'SPORT_JOURNAL_APP_ROLE=ABSENT' <<<"$result" && grep -qx 'SPORT_JOURNAL_MIGRATOR_ROLE=ABSENT' <<<"$result"; then
   echo GARMIN_G2A3_TARGET=NOT_PROVISIONED
 else
   echo GARMIN_G2A3_TARGET=REVIEW_REQUIRED
