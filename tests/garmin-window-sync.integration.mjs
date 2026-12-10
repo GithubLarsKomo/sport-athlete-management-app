@@ -110,7 +110,8 @@ test('interrupted second download and changed listing leave no writes/checkpoint
 test('second activity identity conflict rolls back first insert and checkpoint; prior source preserved',async()=>{
   const id=await athlete(),a=source(date,cloud(),'18'),c=fake([a]);
   await bindGarminAccount(binding(id,c));await run(id,c);
-  const b=source(next),bad={...source(next,cloud(),'15'),externalActivityId:a.externalActivityId};
+  const pair=randomInt(4000000000,4999999999);
+  const b=source(next,String(pair)),bad={...source(next,String(pair+1),'15'),externalActivityId:a.externalActivityId};
   const failed=fake([b,bad],c.fp),before=await counts(id);
   await assert.rejects(run(id,failed,next,next),{message:'SOURCE_REVISION_CONFLICT'});
   assert.deepEqual(await counts(id),before);assert.equal((await checkpoint(id)).through,date);
