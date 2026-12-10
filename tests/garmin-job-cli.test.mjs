@@ -12,3 +12,8 @@ test('control CLI disabled and unbound legacy probes retired',()=>{
     const r=run(script);assert.equal(r.status,2);assert.match(r.stdout,/RETIRED_USE_BOUND_IMPORT/);
   }
 });
+
+test('production release gate blocks before DB or secret file access',()=>{
+  const r=run('garmin-recent-sync.mjs',{NODE_ENV:'production',GARMIN_SCHEDULED_SYNC_ENABLED:'true',GARMIN_PRODUCTION_RELEASE_ENABLED:'false',DATABASE_URL:'invalid'});
+  assert.equal(r.status,2);assert.match(r.stdout,/PRODUCTION_RELEASE_DISABLED/);
+});

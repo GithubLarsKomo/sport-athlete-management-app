@@ -20,7 +20,20 @@ const entities = [
   ['adaptation_decisions', ['id']],
   ['training_plan_revisions', ['id']],
   ['audit_log', ['id']],
-  ['specialist_artifacts', ['id']]
+  ['specialist_artifacts', ['id']],
+  ['specialist_reasoning_runs', ['id']],
+  ['activities', ['id']],
+  ['activity_sources', ['id']],
+  ['activity_journal_entries', ['activity_id']],
+  ['activity_import_cursors', ['athlete_id','provider','cursor_key']],
+  ['app_principals', ['auth_subject']],
+  ['coach_athlete_assignments', ['id']],
+  ['training_plan_imports', ['id']],
+  ['coach_session_notes', ['id']],
+  ['performance_test_protocols', ['athlete_id','id','version']],
+  ['performance_tests', ['id']],
+  ['garmin_personal_bindings', ['athlete_id']],
+  ['schema_migrations', ['migration_name']]
 ];
 
 function digestRows(rows, columns) {
