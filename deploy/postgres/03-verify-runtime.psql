@@ -30,13 +30,13 @@ BEGIN
  OR has_schema_privilege('sport_athlete_app','public','CREATE')
  OR NOT has_table_privilege('sport_athlete_app','public.schema_migrations','SELECT')
  OR has_table_privilege('sport_athlete_app','public.schema_migrations','INSERT,UPDATE,DELETE,TRUNCATE')
- OR EXISTS(SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename<>'schema_migrations'
- AND NOT (has_table_privilege('sport_athlete_app',format('public.%I',tablename),'SELECT')
- AND has_table_privilege('sport_athlete_app',format('public.%I',tablename),'INSERT')
- AND has_table_privilege('sport_athlete_app',format('public.%I',tablename),'UPDATE')
- AND has_table_privilege('sport_athlete_app',format('public.%I',tablename),'DELETE')))
- OR EXISTS(SELECT 1 FROM pg_tables WHERE schemaname='public'
- AND has_table_privilege('sport_athlete_app',format('public.%I',tablename),'TRUNCATE,TRIGGER,REFERENCES'))
+ OR EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND c.relname<>'schema_migrations'
+ AND NOT (has_table_privilege('sport_athlete_app',c.oid,'SELECT')
+ AND has_table_privilege('sport_athlete_app',c.oid,'INSERT')
+ AND has_table_privilege('sport_athlete_app',c.oid,'UPDATE')
+ AND has_table_privilege('sport_athlete_app',c.oid,'DELETE')))
+ OR EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p')
+ AND has_table_privilege('sport_athlete_app',c.oid,'TRUNCATE,TRIGGER,REFERENCES'))
  THEN RAISE EXCEPTION 'RUNTIME_ACL_INVALID'; END IF;
 END
 $guard$;
