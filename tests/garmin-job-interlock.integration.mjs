@@ -47,7 +47,7 @@ test('scheduled failure holds manual and automatic paths; recovery requires exac
   const job=runRecentSync({db,athleteId,enabled:true,utcToday:'2026-09-12',clientFactory:async()=>{entered();await pause;throw new GarminError('TOKEN_HTTP_429');}});
   await started;
   try{
-    await assert.rejects(runManualGarmin({db:other,athleteId,operation:()=>assert.fail('provider')}),{message:'SYNC_MANUAL_BLOCKED'});
+    await assert.rejects(runManualGarmin({db:other,athleteId,operation:()=>assert.fail('provider')}),{message:'SYNC_RUNNING'});
     await assert.rejects(control(athleteId,'recover','running',{reconciled:true,workersStopped:true}),{message:'SYNC_RUNNING'});
   }finally{release();}
   assert.deepEqual(await job,{status:'HOLD',reason:'TOKEN_HTTP_429'});
