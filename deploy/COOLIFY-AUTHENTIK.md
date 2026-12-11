@@ -20,6 +20,8 @@ PostgreSQL port `5432` must not be published publicly. External administration i
 
 ## 2. Coolify application
 
+For the first personal release, [G2a.3.2d private preview](SPORT-COOLIFY-PREVIEW.md) governs. It prevents automatic athlete registration during SSO acceptance and requires a stable owner subject. No real data before backup/restore acceptance.
+
 Create a new application from `GithubLarsKomo/sport-athlete-management-app` and use the repository `Dockerfile`.
 
 Runtime port: `3000`.

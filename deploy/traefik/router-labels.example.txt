@@ -1,0 +1,15 @@
+# OFFLINE REVIEW ONLY. No auto-generated public Sport domain or alternate router.
+# After D1a acceptance, verify exact host/entrypoint/certResolver, no collisions,
+# manual label management and one Coolify application on the coolify network.
+# Preserve existing non-routing Coolify labels, do not replace unrelated apps.
+traefik.enable=true
+traefik.docker.network=coolify
+traefik.http.routers.sport-preview.rule=Host(`__APPROVED_SPORT_HOST__`)
+traefik.http.routers.sport-preview.entrypoints=__VERIFIED_HTTPS_ENTRYPOINT__
+traefik.http.routers.sport-preview.tls=true
+traefik.http.routers.sport-preview.tls.certresolver=__VERIFIED_CERT_RESOLVER__
+traefik.http.routers.sport-preview.middlewares=sport-preview-chain@file
+traefik.http.routers.sport-preview.service=sport-preview
+traefik.http.services.sport-preview.loadbalancer.server.port=3000
+# No direct Docker port mappings. HTTP->HTTPS uses reviewed existing entrypoint redirect.
+# Do not install an HTTP fallback to the application. No shared secret in labels.
