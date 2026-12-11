@@ -27,7 +27,8 @@ export function resolveIdentity(req, config) {
   const presented = header(req, config.auth.sharedSecretHeader);
   if (!safeEqual(presented, config.auth.sharedSecret)) return null;
   const subject = String(header(req, config.auth.subjectHeader) || '').trim();
-  if (!subject) return null;
+  if (!subject || (config.auth.ownerSubject && subject !== config.auth.ownerSubject)) return null;
+  if (config.personal?.enabled && !config.auth.ownerSubject) return null;
   return {
     subject,
     athleteId: subject,

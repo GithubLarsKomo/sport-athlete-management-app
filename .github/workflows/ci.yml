@@ -48,5 +48,6 @@ jobs:
       - run: npm run reconcile
       - run: bash -n scripts/sport-provision-db.sh && bash -n scripts/sport-db-provision-isolated.sh
       - run: bash -n scripts/sport-db-migrate-fresh.sh
+      - run: bash -n scripts/sport-coolify-preflight.sh
       - run: docker build -t sport-athlete-management-app:ci .
       - run: bash scripts/sport-db-provision-isolated.sh sport-athlete-management-app:ci
