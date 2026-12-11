@@ -26,18 +26,19 @@ bash scripts/sport-provision-db.sh --apply-fresh --legacy-disposition-reviewed
 ```
 Creates sport_athlete and two roles (sport_athlete_migrator owner, sport_athlete_app runtime), both NOLOGIN. Locks against concurrent fresh setup and existing backup wrapper; no credentials or new cluster. A failure after CREATE DATABASE may leave partial new objects; stop and inspect, never automatically drop/retry or reuse existing roles. No tables, credentials, application deployment, or Garmin calls. Expected SPORT_DB_PROVISIONED_NOLOGIN=PASS and SPORT_DB_PROVISION=PASS. The script's explicit flag is operator attestation, not automatic evidence of legacy data absence.
 
-## Stage B — migration and runtime login, separate approval
+## Stage B — atomic fresh schema and runtime grants
 
-Use interactive psql on the exact shared PG18 container as DBA, no history/secret in command arguments. Set an independently generated strong password with `\password sport_athlete_migrator` (hidden prompt; retain in independent operator secret store), then `ALTER ROLE sport_athlete_migrator LOGIN`. Review local PostgreSQL logging/audit protection before setting credentials. Use the reviewed application image/revision, private coolify network, migration connection for sport_athlete, and existing node scripts/migrate.mjs runner. Pass migration secret via private operator-managed secret injection (not command-line password, Git or persistent app env); no integration test against production. The schema must be created entirely by the migrator. Verify complete migration ledger and hashes with the target preflight after runtime setup. The DB is fresh; no test athlete seed.
-
-As DBA, against sport_athlete (not postgres):
+Operator accepted Stage A on 2026-12-10: both new roles NOLOGIN, sport_athlete provisioned, legacy sport_journal_app retained NOLOGIN. For this exact empty PG18 target, use the reviewed new offline migration path:
 ```bash
-docker exec -i n5fixrv7eaigylckgrf8dyti psql -X -w -U postgres -d sport_athlete -v ON_ERROR_STOP=1 < deploy/postgres/02-runtime-grants.psql
-docker exec -i n5fixrv7eaigylckgrf8dyti psql -X -w -U postgres -d sport_athlete -v ON_ERROR_STOP=1 < deploy/postgres/03-verify-runtime.psql
+bash scripts/sport-db-migrate-fresh.sh --apply-fresh-schema
 ```
-Use actual reviewed container/DBA role if different. Grants target this exact schema/revision (12 migrations, 27 tables), runtime DML for application tables, read-only migration ledger, no schema CREATE, no role membership or sibling CONNECT. No default table grants; future migration release must review privileges for new objects. These scripts reject unexpected counts/owners and are not permission to blindly repair drift.
+The wrapper builds a local image from the clean pinned checkout, generates SQL offline (network none) from the same migration source, ledger definition, splitter and SHA-256 algorithm as the canonical Node runner. It takes the existing backup lock and invokes local DBA psql with one transaction, ON_ERROR_STOP, exact target/empty-state and role guards. The session temporarily SET LOCAL ROLE sport_athlete_migrator for DDL and ledger, resets to DBA for reviewed grants and ACL verification. All roles stay NOLOGIN; no temporary password, no application connection, no seed. Any failure rolls back the transaction; stop and inspect before attempting any repeat, especially if commit outcome is uncertain. Only use this fresh path once, not for updates or existing datasets. Future incremental migrations use the standard Node runner and separately reviewed migration authorization.
 
-In interactive DBA psql, `\password sport_athlete_app` (different password), `ALTER ROLE sport_athlete_app LOGIN; ALTER ROLE sport_athlete_migrator NOLOGIN;` after migration and verification. Retain recovery credentials securely. Re-run 03-verify-runtime.psql; expect runtime ENABLED and migrator DISABLED. No secret output.
+Expected SPORT_DB_EMPTY_TARGET=PASS, SPORT_DB_MIGRATION_LEDGER=PASS, SPORT_DB_RUNTIME_GRANTS=PASS, SPORT_DB_RUNTIME_ACL=PASS, both runtime/migrator LOGIN=DISABLED, final SPORT_DB_MIGRATION=PASS only after psql completes the transaction. Intermediate markers alone do not prove commit. No application password is set at this stage.
+
+## Stage B2 — runtime login only, separate deployment approval
+
+After schema acceptance, generate a unique strong runtime password in the owner secret store. Use interactive DBA psql, hidden `\password sport_athlete_app` prompt, then `ALTER ROLE sport_athlete_app LOGIN;` only when the exact protected Coolify deployment is ready. Keep migration role NOLOGIN. Never put passwords in command arguments, Git, chat or build logs. Re-run 03-verify-runtime.psql read-only as DBA. For future migration releases, explicitly review new object grants; there are no default table grants. Retain independent recovery credentials securely.
 
 ## Stage C — disabled app deployment, separate approval
 

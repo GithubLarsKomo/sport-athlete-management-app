@@ -1,0 +1,41 @@
+\set ON_ERROR_STOP on
+-- Must be first in a single transaction that includes schema, grants and verify.
+SET LOCAL statement_timeout='60s';
+SET LOCAL lock_timeout='5s';
+SELECT pg_advisory_xact_lock(hashtext('sport-athlete-management-app:migrations'));
+DO $guard$
+BEGIN
+ IF current_database()<>'sport_athlete'
+ OR current_setting('server_version_num')::int NOT BETWEEN 180000 AND 189999
+ OR pg_is_in_recovery()
+ OR NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper)
+ OR NOT EXISTS(SELECT 1 FROM pg_database WHERE datname=current_database() AND pg_get_userbyid(datdba)='sport_athlete_migrator')
+ THEN RAISE EXCEPTION 'TARGET_NOT_APPROVED_SPORT_DBA'; END IF;
+ IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('sport_athlete_app','sport_athlete_migrator','sport_journal_app') AND NOT (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls))<>3
+ OR EXISTS(SELECT 1 FROM pg_roles WHERE rolname IN ('sport_athlete_app','sport_athlete_migrator') AND rolinherit)
+ OR EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid IN (m.member,m.roleid,m.grantor) WHERE r.rolname IN ('sport_athlete_app','sport_athlete_migrator','sport_journal_app'))
+ OR EXISTS(SELECT 1 FROM pg_db_role_setting s JOIN pg_roles r ON r.oid=s.setrole WHERE r.rolname IN ('sport_athlete_app','sport_athlete_migrator','sport_journal_app'))
+ OR EXISTS(SELECT 1 FROM pg_roles WHERE rolname='sport_journal_migrator')
+ OR EXISTS(SELECT 1 FROM pg_database WHERE datname='sport_journal')
+ OR EXISTS(SELECT 1 FROM pg_shdepend s JOIN pg_roles r ON r.oid=s.refobjid WHERE s.refclassid='pg_authid'::regclass AND r.rolname='sport_journal_app')
+ THEN RAISE EXCEPTION 'ROLE_STATE_REVIEW_REQUIRED'; END IF;
+ IF EXISTS(SELECT 1 FROM pg_database d CROSS JOIN (VALUES ('sport_athlete_app'),('sport_athlete_migrator'),('sport_journal_app')) r(name)
+ WHERE NOT d.datistemplate AND d.datallowconn AND d.datname NOT IN ('postgres','sport_athlete') AND has_database_privilege(r.name,d.oid,'CONNECT'))
+ OR NOT has_database_privilege('sport_athlete_app','sport_athlete','CONNECT')
+ OR has_database_privilege('sport_athlete_app','sport_athlete','CREATE')
+ OR has_database_privilege('sport_journal_app','sport_athlete','CONNECT')
+ OR has_schema_privilege('sport_athlete_app','public','CREATE')
+ OR NOT has_schema_privilege('sport_athlete_migrator','public','CREATE')
+ THEN RAISE EXCEPTION 'TARGET_ACL_REVIEW_REQUIRED'; END IF;
+ IF EXISTS(SELECT 1 FROM pg_stat_activity a WHERE a.pid<>pg_backend_pid() AND (a.datname=current_database() OR a.usename IN ('sport_athlete_app','sport_athlete_migrator','sport_journal_app')))
+ OR EXISTS(SELECT 1 FROM pg_prepared_xacts x WHERE x.database=current_database() OR x.owner IN ('sport_athlete_app','sport_athlete_migrator','sport_journal_app'))
+ THEN RAISE EXCEPTION 'TARGET_BUSY'; END IF;
+ IF EXISTS(SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema','pg_catalog','pg_toast') AND nspname NOT LIKE 'pg_temp_%' AND nspname NOT LIKE 'pg_toast_temp_%')
+ OR EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public')
+ OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')
+ OR EXISTS(SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public')
+ OR EXISTS(SELECT 1 FROM pg_extension WHERE extname<>'plpgsql')
+ THEN RAISE EXCEPTION 'TARGET_NOT_EMPTY'; END IF;
+END
+$guard$;
+SELECT 'SPORT_DB_EMPTY_TARGET=PASS';
