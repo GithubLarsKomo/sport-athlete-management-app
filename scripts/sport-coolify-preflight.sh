@@ -46,14 +46,25 @@ printf '%s\n' "$empty"
 grep -qx 'SPORT_DB_PREVIEW_EMPTY=PASS' <<<"$empty"
 # Inspect only names/images/network aliases, never labels, environment or secrets.
 inventory="$("${docker[@]}" ps --format '{{.Names}}|{{.Image}}')"
+# Known observed release blockers, not an exhaustive vulnerability scanner.
+# New tags NEVER imply ingress acceptance; infrastructure owner reviews evidence.
+security_review=PENDING
 while IFS='|' read -r name image; do
   [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]] || continue
   case "${name,,}|${image,,}" in
     *traefik*|*authentik*|*coolify-proxy*)
+      if [[ "$image" =~ (^|/)traefik:v?3\.([0-6])($|[.@]) ]]; then
+        echo SPORT_INGRESS_VERSION_BLOCKER=TRAEFIK_EOL
+        security_review=HOLD
+      fi
+      if [[ "$image" =~ ^ghcr\.io/goauthentik/(server|proxy|ldap|radius|rac):2026\.8\.[0-6]($|@) ]]; then
+        echo SPORT_INGRESS_VERSION_BLOCKER=AUTHENTIK_GHSA_HP5V_FGCF_JHRH
+        security_review=HOLD
+      fi
       printf 'SPORT_PROXY_CANDIDATE=%s image=%s networks=' "$name" "$image"
       "${docker[@]}" inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$name"
       ;;
   esac
 done <<<"$inventory"
 echo SPORT_COOLIFY_PREFLIGHT=PASS
-echo SPORT_INGRESS_REVIEW=PENDING
+echo "SPORT_INGRESS_REVIEW=$security_review"

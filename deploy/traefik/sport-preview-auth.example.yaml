@@ -1,0 +1,57 @@
+# OFFLINE REVIEW ONLY. Not installed. Never copy into active proxy dynamic directory as-is.
+# Blocked by infrastructure #49; replace placeholders only after actual version/config review.
+# The shared secret is generated/stored locally, never committed or placed in Docker labels.
+http:
+  middlewares:
+    sport-preview-strip:
+      headers:
+        customRequestHeaders:
+          X-Sam-Proxy-Secret: ""
+          X-Authentik-Uid: ""
+          X-Authentik-Email: ""
+          X-Authentik-Name: ""
+          X-Authentik-Jwt: ""
+          X-Authentik-Username: ""
+          X-Authentik-Groups: ""
+          X-Sam-Target-Athlete: ""
+    sport-preview-auth:
+      forwardAuth:
+        address: "http://__VERIFIED_EMBEDDED_OUTPOST__:9000/outpost.goauthentik.io/auth/traefik"
+        # Direct public Traefik candidate, do not trust client-supplied forwarding headers.
+        # Re-review if another trusted proxy is upstream.
+        trustForwardHeader: false
+        authRequestHeaders:
+          - Cookie
+          - User-Agent
+          - Accept
+        authResponseHeaders:
+          - X-Authentik-Uid
+        maxResponseBodySize: 1048576
+    sport-preview-inject:
+      headers:
+        customRequestHeaders:
+          X-Sam-Proxy-Secret: "__LOCAL_RANDOM_SECRET_DO_NOT_COMMIT__"
+        customResponseHeaders:
+          Cache-Control: "no-store"
+    sport-preview-chain:
+      chain:
+        middlewares:
+          - sport-preview-strip
+          - sport-preview-auth
+          - sport-preview-inject
+  routers:
+    sport-preview-outpost:
+      rule: "Host(`__APPROVED_SPORT_HOST__`) && PathPrefix(`/outpost.goauthentik.io/`)"
+      entryPoints:
+        - "__VERIFIED_HTTPS_ENTRYPOINT__"
+      priority: 10000
+      service: sport-preview-outpost
+      tls:
+        certResolver: "__VERIFIED_CERT_RESOLVER__"
+      middlewares:
+        - sport-preview-strip
+  services:
+    sport-preview-outpost:
+      loadBalancer:
+        servers:
+          - url: "http://__VERIFIED_EMBEDDED_OUTPOST__:9000"
