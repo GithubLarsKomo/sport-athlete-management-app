@@ -63,8 +63,10 @@ export function loadConfig() {
       url: env('DATABASE_URL', nodeEnv === 'production' ? '' : defaultDatabaseUrl),
       poolMax: Number(env('DB_POOL_MAX', '5'))
     },
+    personal: { enabled: env('SAM_PERSONAL_DEPLOYMENT','false') === 'true', preview: env('SAM_PERSONAL_PREVIEW','false') === 'true' },
     auth: {
       mode: authMode,
+      ownerSubject: env('AUTH_OWNER_SUBJECT',''),
       sharedSecret: env('AUTH_PROXY_SHARED_SECRET', ''),
       sharedSecretHeader: env('AUTH_PROXY_SECRET_HEADER', 'x-sam-proxy-secret').toLowerCase(),
       subjectHeader: env('AUTH_SUBJECT_HEADER', 'x-authentik-uid').toLowerCase(),
@@ -112,6 +114,11 @@ export function loadConfig() {
   config.db.url = validateDatabaseUrl(config.db.url, { production: nodeEnv === 'production' });
   config.concept2.baseUrl = validateHttpsBaseUrl(config.concept2.baseUrl, 'CONCEPT2_BASE_URL');
 
+  if (config.personal.preview && !config.personal.enabled) throw new Error('PERSONAL_PREVIEW_REQUIRES_PERSONAL_DEPLOYMENT');
+  if (config.personal.enabled) {
+    if (nodeEnv !== 'production' || authMode !== 'proxy' || !/^[A-Za-z0-9_.:@-]{1,64}$/.test(config.auth.ownerSubject)) throw new Error('PERSONAL_DEPLOYMENT_OWNER_REQUIRED');
+    if (config.personal.preview && (config.concept2.accessToken || config.specialist.serviceSecret || config.skillz.adaptationUrl || config.skillz.specialistUrl || config.skillz.token || config.skillz.specialistToken || env('GARMIN_PERSONAL_ATHLETE_ID') || ['GARMIN_SCHEDULED_SYNC_ENABLED','GARMIN_PRODUCTION_RELEASE_ENABLED','GARMIN_SYNC_CONTROL_ENABLED'].some(k=>env(k,'false')!=='false'))) throw new Error('PERSONAL_PREVIEW_EXTERNAL_INTEGRATION_DISABLED');
+  }
   if (nodeEnv === 'production') {
     config.publicOrigin = validateProductionOrigin(config.publicOrigin);
     if (authMode === 'dev') throw new Error('AUTH_MODE=dev is forbidden in production');

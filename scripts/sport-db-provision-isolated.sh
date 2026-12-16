@@ -87,6 +87,22 @@ docker run --rm --network "$net" --log-driver none \
   -e AUTH_PROXY_SHARED_SECRET=synthetic-only-not-a-real-proxy-secret \
   -e DATABASE_URL=postgresql://sport_athlete_app:synthetic-runtime-test-only@db:5432/sport_athlete \
   "$image" node scripts/readiness.mjs
+# Personal preview readiness must use the exact restricted role and empty target.
+preview_ready() {
+  docker run --rm --network "$net" --log-driver none \
+    -e NODE_ENV=production -e PUBLIC_ORIGIN=https://synthetic.invalid -e AUTH_MODE=proxy \
+    -e AUTH_PROXY_SHARED_SECRET=synthetic-only-not-a-real-proxy-secret \
+    -e SAM_PERSONAL_DEPLOYMENT=true -e SAM_PERSONAL_PREVIEW=true -e AUTH_OWNER_SUBJECT=owner-1 \
+    -e DATABASE_URL="$1" "$image" node scripts/readiness.mjs
+}
+runtime_url='postgresql://sport_athlete_app:synthetic-runtime-test-only@db:5432/sport_athlete'
+preview_ready "$runtime_url"
+if preview_ready 'postgresql://postgres:synthetic-dba-test-only@db:5432/sport_athlete'; then exit 1; fi
+sql -d sport_athlete -c "INSERT INTO public.athletes(id,auth_subject) VALUES ('synthetic-preview-fixture','synthetic-preview-fixture')"
+if preview_ready "$runtime_url"; then exit 1; fi
+sql -d sport_athlete -c "DELETE FROM public.athletes WHERE id='synthetic-preview-fixture'"
+preview_ready "$runtime_url"
+echo SPORT_PERSONAL_PREVIEW_READINESS_ISOLATED=PASS
 docker run --rm --network "$net" --log-driver none \
   -e NODE_ENV=development -e AUTH_MODE=dev \
   -e DATABASE_URL=postgresql://sport_athlete_app:synthetic-runtime-test-only@db:5432/sport_athlete \

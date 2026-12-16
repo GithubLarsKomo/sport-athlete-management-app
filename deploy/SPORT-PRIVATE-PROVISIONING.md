@@ -42,6 +42,8 @@ After schema acceptance, generate a unique strong runtime password in the owner 
 
 ## Stage C — disabled app deployment, separate approval
 
+Use [G2a.3.2d private preview](SPORT-COOLIFY-PREVIEW.md) for the initial owner-only SSO and exact-schema checks. Never rerun the fresh schema migration after its live PASS.
+
 One Coolify application from this repo, Dockerfile, private shared network, port 3000, no second DB and no direct public route. Follow COOLIFY-AUTHENTIK.md. Domain to be chosen/verified by owner; do not assume DNS ownership from another app. Use runtime role only in DATABASE_URL (URL-encoded secret). AUTH_MODE=proxy, exact HTTPS PUBLIC_ORIGIN, strong independent AUTH_PROXY_SHARED_SECRET; trusted ingress must strip incoming identity headers and inject authenticated stable subject. No health/identity payload in logs. No demo user, no default secret, no migration credential in runtime. All GARMIN_* activation flags false; no Garmin key mount or scheduled task. Verify unauthenticated route cannot access athlete data, authenticated route maps intended subject, DB runtime user and ledger hashes exact. Readiness alone is not schema readiness; run garmin-target-preflight.sh from reviewed revision. PREPARATION_REQUIRED / ATHLETE_NOT_CONFIGURED or MANUAL_BOOTSTRAP_REQUIRED is expected before later personal binding. No real training import yet.
 
 ## Stage D — offsite/restore and G2a.4

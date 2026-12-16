@@ -116,6 +116,13 @@ export function createApplication({ config, repository }) {
       if (url.pathname === '/healthz') return sendJson(res, 200, { ok: true, status: config.appStatus });
       if (config.appStatus !== 'active') return sendJson(res, 503, { error: 'application_inactive' });
 
+      // First SSO acceptance only: no repository call, not even auto-registration.
+      if (config.personal?.preview) {
+        if (req.method !== 'GET' || url.pathname !== '/api/v1/deployment-check') return sendJson(res, 503, { error: 'private_preview' });
+        if (!resolveIdentity(req, config)) return sendJson(res, 401, { error: 'unauthorized' });
+        return sendJson(res, 200, { status: 'PRIVATE_PREVIEW_AUTH_PASS' }, {'Cache-Control':'no-store'});
+      }
+
       if (!url.pathname.startsWith('/api/')) {
         if (await serveAsset(req, res, url.pathname)) return;
         return sendText(res, 404, 'Not Found');
