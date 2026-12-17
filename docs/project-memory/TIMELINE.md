@@ -21,3 +21,5 @@
 - 2026-09-28 09:37 +02:00 — [EVT-20260928-093759-vi-004-delivered](events/EVT-20260928-093759-vi-004-delivered.md) — PR #35 merged as `c2c206df9b80`; review and main CI green; Issue #24 completed; VI-005/#25 becomes active.
 
 - 2026-09-28 14:07 +02:00 — [EVT-20260928-140703-vi-005-delivered](events/EVT-20260928-140703-vi-005-delivered.md) — PR #37 merged as `1204178245e4`; exact-head review PASS / PASS WITH NOTES; review CI #130 and main CI #131 green; Issue #25 completed; VI-006/#26 becomes active.
+
+- 2026-12-17 — [Analytics A0 static evidence](events/EVT-20261217-analytics-a0-static.md) — verified baseline schema and capability inventory; proposed analytics contracts; read-only live probe prepared; production evidence pending.
