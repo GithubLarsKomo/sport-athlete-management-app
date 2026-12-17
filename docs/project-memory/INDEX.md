@@ -9,6 +9,16 @@ Deliver a Hetzner-hosted, Authentik-protected longitudinal training journal for 
 
 ## Current status
 
+**Freshness note (2026-12-17):** the legacy VI-005 delivery summary below predates subsequent producer/export/Garmin changes. Reconciliation of the global delivery overview is separate from the A0 analytics review branch.
+
+### Analytics workstream
+
+- [A0 static evidence and live qualification](events/EVT-20261217-analytics-a0-static.md) — repository inventory verified; live coverage pending.
+- [A0 capability inventory / proposed contracts](../wayfinding/sport-analytics-a0-20261217.md)
+- [A0 machine-readable handoff](../wayfinding/sport-analytics-a0-handoff.json)
+
+### Previously recorded delivery status
+
 Grilling, Wayfinding and specification are complete. `SPEC.md@0.1.0` is approved. VI-001/#21 through VI-005/#25 are reviewed, merged and closed; exact-head and main CI evidence is green. VI-006/#26 is the active critical-path increment.
 
 Confirmed v1 additions include:
