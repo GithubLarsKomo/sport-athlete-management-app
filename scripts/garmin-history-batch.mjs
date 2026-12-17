@@ -1,7 +1,7 @@
 import {loadConfig} from '../src/config.mjs';
 import {createDatabase} from '../src/persistence/db.mjs';
 import {createGarminClient} from '../src/domain/garmin-client.mjs';
-import {readGarminKey} from '../src/persistence/garmin-manual-control.mjs';
+import {readProductionGarminKey} from '../src/domain/garmin-production-key.mjs';
 import {runHistoryBatch,validateHistoryScope} from '../src/persistence/garmin-history-batch.mjs';
 import {setTimeout as sleep} from 'node:timers/promises';
 
@@ -26,7 +26,7 @@ try{
   db=createDatabase(loadConfig());
   result=await runHistoryBatch({db,athleteId,...scope,
     clientFactory:async index=>{
-      if(key===undefined)key=await readGarminKey();
+      if(key===undefined)key=await readProductionGarminKey();
       // Proactive bounded renewal, never retry failed requests.
       if(index%10===0||!client)client=await createGarminClient(key,{fetchImpl:async(input,init)=>{
         await sleep(1000);
