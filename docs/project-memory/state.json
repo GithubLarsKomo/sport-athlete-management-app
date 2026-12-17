@@ -3,7 +3,7 @@
   "projectId": "rowing-sport-os-journal",
   "repository": "GithubLarsKomo/sport-athlete-management-app",
   "memoryRoot": "docs/project-memory/INDEX.md",
-  "latestEvent": "docs/project-memory/events/EVT-20260928-140703-vi-005-delivered.md",
+  "latestEvent": "docs/project-memory/events/EVT-20261217-analytics-a0-static.md",
   "currentStage": "backlog",
   "canonicalArtifacts": [
     {
@@ -107,6 +107,24 @@
       "path": "docs/project-memory/events/EVT-20260928-140703-vi-005-delivered.md",
       "status": "completed",
       "ref": "1204178245e40834dc576da53989e10311e77824"
+    },
+    {
+      "type": "analytics-wayfinding",
+      "path": "docs/wayfinding/sport-analytics-a0-20261217.md",
+      "status": "draft-live-evidence-pending",
+      "ref": "a6a54ece95799e0829ce60d8e2454bd3329500df"
+    },
+    {
+      "type": "analytics-wayfinding-handoff",
+      "path": "docs/wayfinding/sport-analytics-a0-handoff.json",
+      "status": "partial",
+      "ref": "ab93d21edd584a824c7db81398352e5ba29711b6"
+    },
+    {
+      "type": "wayfinding-event",
+      "path": "docs/project-memory/events/EVT-20261217-analytics-a0-static.md",
+      "status": "partial",
+      "ref": "bb4fe8e09ed1244d2ab796f3a5711ed82e877ba9"
     }
   ],
   "decisions": [
@@ -127,6 +145,12 @@
       "type": "pending",
       "summary": "Implement VI-006 / GitHub #26.",
       "nextAction": "Add authenticated athlete data export and verify retention, deletion, backup and sensitive-logging rollout gates."
+    },
+    {
+      "id": "OPEN-ANALYTICS-A0-LIVE",
+      "type": "pending",
+      "summary": "A0 live aggregate evidence pending; static inventory verified on pinned baseline.",
+      "nextAction": "Run read-only scripts/analytics-a0-inventory.mjs against explicitly selected running personal app container; evaluate aggregate coverage."
     }
   ],
   "lastVerified": {
@@ -136,5 +160,12 @@
   "nextAction": {
     "description": "Implement VI-006 / GitHub issue #26.",
     "skill": "iterate-software-projects"
+  },
+  "analyticsWorkstream": {
+    "stage": "wayfinding",
+    "status": "HOLD_LIVE_EVIDENCE",
+    "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
+    "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
+    "globalDeliveryState": "stale-review; reconcile separately"
   }
 }
