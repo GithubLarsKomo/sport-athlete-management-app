@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "gate": "SPORT_ANALYTICS_A0",
+  "asOf": "2026-12-17",
+  "status": "HOLD_LIVE_EVIDENCE",
+  "repository": {
+    "name": "GithubLarsKomo/sport-athlete-management-app",
+    "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
+    "baselineCI": {
+      "run": 50090506667,
+      "conclusion": "success"
+    },
+    "branch": "docs/analytics-a0-inventory-20261217"
+  },
+  "artifacts": {
+    "brief": "docs/wayfinding/sport-analytics-a0-20261217.md",
+    "probe": "scripts/analytics-a0-inventory.mjs",
+    "probeRef": "5505928a03e471df4e96e444c960783ace4034ea"
+  },
+  "facts": {
+    "expectedMigrations": 12,
+    "expectedPublicTables": 27,
+    "capabilities": 24,
+    "probeSyntax": "PASS",
+    "mockScenarios": {
+      "success": "PASS",
+      "wrongTarget": "PASS",
+      "wrongLedger": "PASS",
+      "ambiguousAthlete": "PASS",
+      "scopeIntegrity": "PASS",
+      "queryFailureRedacted": "PASS"
+    },
+    "live": "NOT_EXECUTED",
+    "probeSqlIntegration": "NOT_EXECUTED",
+    "productionWrites": 0
+  },
+  "investigations": [
+    {
+      "id": "A0-live",
+      "question": "Which implemented data fields are actually populated and usable in the bound personal production athlete?",
+      "evidence": [
+        "read-only aggregate report",
+        "exact schema/ledger validation",
+        "source/sample coverage",
+        "history cursor",
+        "integrity checks"
+      ],
+      "stopCondition": "PASS_AGGREGATE_CAPTURE_ONLY plus evaluated report, or explicit HOLD remediation",
+      "nonGoals": [
+        "provider calls",
+        "sync state changes",
+        "raw data export",
+        "schema migration"
+      ],
+      "output": "evaluated aggregate evidence; project conclusions only"
+    },
+    {
+      "id": "A1",
+      "question": "What confirmed visual hierarchy and navigation serve athlete/coach?",
+      "evidence": [
+        "existing PRODUCT/DESIGN",
+        "live UI or local authorized fixture",
+        "desktop/mobile prototypes"
+      ],
+      "stopCondition": "confirmed design brief",
+      "nonGoals": [
+        "new brand without approval"
+      ],
+      "output": "frontend-design-brief"
+    },
+    {
+      "id": "A2-spec",
+      "question": "Which P0 metrics and range API are qualified by live coverage?",
+      "evidence": [
+        "A0 live report",
+        "golden fixtures",
+        "read-model and authorization contract"
+      ],
+      "stopCondition": "confirmed versioned analytics contract",
+      "nonGoals": [
+        "persistent rollups without performance evidence",
+        "medical reasoning"
+      ],
+      "output": "approved implementation slice"
+    }
+  ],
+  "dependencies": [
+    {
+      "from": "A0-static",
+      "to": "A0-live",
+      "type": "blocks"
+    },
+    {
+      "from": "A0-live",
+      "to": "A2-spec",
+      "type": "blocks"
+    },
+    {
+      "from": "A0-live",
+      "to": "A1",
+      "type": "informs"
+    },
+    {
+      "from": "A1",
+      "to": "A2",
+      "type": "blocks"
+    },
+    {
+      "from": "A2-spec",
+      "to": "A2",
+      "type": "blocks"
+    },
+    {
+      "from": "A2",
+      "to": "A3",
+      "type": "blocks"
+    },
+    {
+      "from": "A2",
+      "to": "A4",
+      "type": "blocks"
+    },
+    {
+      "from": "A2",
+      "to": "A5",
+      "type": "informs"
+    },
+    {
+      "from": "A3",
+      "to": "A6",
+      "type": "informs"
+    },
+    {
+      "from": "A4",
+      "to": "A6",
+      "type": "informs"
+    },
+    {
+      "from": "A5",
+      "to": "A6",
+      "type": "optional"
+    },
+    {
+      "from": "A6",
+      "to": "A7",
+      "type": "informs"
+    }
+  ],
+  "routingTarget": "engineering",
+  "routingReason": "Live data availability is the remaining technical uncertainty; no approved analytics specification yet.",
+  "risks": [
+    "FIT subsampling",
+    "unresolved activity review candidates",
+    "plan history reconstruction",
+    "current-only specialist snapshot",
+    "privacy/consent boundary",
+    "stale project-memory overview"
+  ],
+  "projectMemory": {
+    "root": "docs/project-memory/INDEX.md",
+    "event": "docs/project-memory/events/EVT-20261217-analytics-a0-static.md"
+  },
+  "nextAction": "Run reviewed scripts/analytics-a0-inventory.mjs in the explicitly selected running production application container using the pinned migration manifest; evaluate redacted aggregate report."
+}
