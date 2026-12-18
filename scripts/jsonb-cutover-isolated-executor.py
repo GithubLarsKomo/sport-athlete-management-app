@@ -5,6 +5,12 @@ container. Production target/fresh capture adapters require separate approval.
 """
 import importlib.util
 import hashlib
+import argparse
+import json
+import os
+import sys
+import tempfile
+import threading
 from pathlib import Path
 import re
 import subprocess
@@ -158,3 +164,81 @@ def execute(backup,raw,m):
     fence()
     print("A02D2_QUARANTINE_RETENTION=PASS",flush=True)
     print("A02D2_EXECUTOR=PASS_ISOLATED_ONLY",flush=True)
+
+
+def run_archive(directory,sha,m,docker_root):
+    backup,raw,version,dbsize,pgimage,mounts=r.verify_resume_archive(directory,sha,m)
+    r.check(min(r.df(r.WORK),r.df(docker_root))>=6*r.GIB+10*dbsize,"EXECUTOR_STORAGE_HEADROOM")
+    r.check(r.available_mem()>=2560*1024**2,"EXECUTOR_RAM_HEADROOM")
+    print("A02D2_ARCHIVE=PASS_VERIFIED_REUSE",flush=True)
+    r.start_isolated(None,version,captured_image=pgimage,captured_mounts=mounts)
+    r.restore(backup,m,raw)
+    execute(backup,raw,m)
+    with backup.open("rb") as f:r.check(hashlib.file_digest(f,"sha256").hexdigest()==sha,"SOURCE_ARCHIVE_CHANGED")
+    peak=int(r.docker("exec",r.ISO,"cat","/sys/fs/cgroup/memory.peak",name="executor-memory-peak"))
+    events=dict((k,int(v)) for k,v in (x.split() for x in r.docker("exec",r.ISO,"cat","/sys/fs/cgroup/memory.events",name="executor-memory-events").splitlines()))
+    oom=r.docker("inspect","--format","{{.State.OOMKilled}}",r.ISO,name="executor-oom")
+    metrics={"peak_bytes":peak,"limit_bytes":r.MEM_LIMIT,"oom":events.get("oom"),"oom_kill":events.get("oom_kill"),**r.RESOURCE}
+    print("A02D2_EXECUTOR_RESOURCES="+json.dumps(metrics,sort_keys=True,separators=(",",":")),flush=True)
+    r.check(oom=="false" and events.get("oom")==events.get("oom_kill")==0,"EXECUTOR_OOM")
+    r.check(peak<r.MEM_LIMIT*.90,"EXECUTOR_MEMORY_HEADROOM")
+    r.check(not r.ABORT.is_set() and not r.RESOURCE.get("monitor_error"),"EXECUTOR_HOST_HEADROOM")
+    r.check(r.RESOURCE.get("host_available_bytes",0)>=512*1024**2 and min(r.RESOURCE.get("backup_fs_free_bytes",0),r.RESOURCE.get("docker_fs_free_bytes",0))>=4*r.GIB,"EXECUTOR_RESOURCE_GATE")
+    print("A02D2_EXECUTOR_RESOURCE_GATE=PASS",flush=True)
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--resume-backup",type=Path,required=True)
+    parser.add_argument("--backup-sha256",required=True)
+    args=parser.parse_args()
+    r.check(os.geteuid()==0,"ROOT_REQUIRED")
+    os.umask(0o077)
+    directory=args.resume_backup
+    r.check(directory.is_absolute() and directory.parent==Path("/var/backups") and re.fullmatch(r"sport-a02d1\.[a-z0-9_-]+",directory.name) and directory.resolve()==directory,"RESUME_PATH_INVALID")
+    r.WORK=Path(tempfile.mkdtemp(prefix="sport-a02d2b0.",dir="/var/backups"))
+    print("A02D2_REPORT_DIRECTORY="+str(r.WORK),flush=True)
+    r.check(not r.run(["git","-C",str(r.ROOT),"status","--porcelain","--untracked-files=all"],name="executor-git-status"),"DIRTY_CHECKOUT")
+    base="d99fe43f7dbef4b0064f377f6c7bf33ddb313b47"
+    r.run(["git","-C",str(r.ROOT),"merge-base","--is-ancestor",base,"HEAD"],name="executor-ancestor")
+    r.check(not r.run(["git","-C",str(r.ROOT),"diff","--name-only",base,"HEAD","--","migrations","src","deploy","package.json","package-lock.json","Dockerfile"],name="executor-code-diff"),"QUALIFIED_CODE_CHANGED")
+    m=r.manifest();r.migration_sql()
+    docker_root=Path(r.docker("info","--format","{{.DockerRootDir}}",name="executor-docker-root"))
+    r.check(docker_root.is_dir(),"DOCKER_ROOT_INVALID")
+    r.MONITOR=threading.Thread(target=r.monitor,args=(docker_root,),daemon=True);r.MONITOR.start()
+    run_archive(directory,args.backup_sha256,m,docker_root)
+
+if __name__=="__main__":
+    status=1
+    try:
+        main()
+        status=0
+    except r.Hold as exc:
+        print("A02D2_EXECUTOR_HOLD="+str(exc),flush=True)
+    except Exception as exc:
+        print("A02D2_EXECUTOR_HOLD="+type(exc).__name__,flush=True)
+    finally:
+        r.STOP.set()
+        if r.MONITOR:r.MONITOR.join(timeout=3)
+        if r.WORK:
+            try:
+                # The only cleanup candidates are the unique isolated container
+                # created by this invocation and its anonymous volumes.
+                if r.ISO_NAME and not r.ISO:
+                    try:
+                        candidate=r.docker("inspect","--format","{{.Id}}",r.ISO_NAME,name="cleanup-discovery")
+                        if re.fullmatch(r"[a-f0-9]{64}",candidate):r.ISO=candidate
+                    except Exception:pass
+                if r.ISO:
+                    label=r.docker("inspect","--format",'{{.HostConfig.NetworkMode}}|{{index .Config.Labels "sam.rehearsal"}}',r.ISO,name="cleanup-identity")
+                    r.check(label=="none|"+r.WORK.name,"CLEANUP_IDENTITY")
+                    r.docker("rm","-fv",r.ISO,name="isolated-cleanup",limit=60)
+                    print("A02D2_EXECUTOR_CLEANUP=PASS",flush=True)
+                stage=r.WORK/"rollback-stage.dump"
+                if stage.exists():stage.unlink()
+            except Exception:
+                print("A02D2_EXECUTOR_CLEANUP=HOLD",flush=True)
+                status=1
+            (r.WORK/"timings.json").write_text(json.dumps(r.TIMINGS,indent=2,sort_keys=True)+"\n")
+            print("A02D2_EXECUTOR_TIMINGS="+json.dumps(r.TIMINGS,sort_keys=True,separators=(",",":")),flush=True)
+        print("SPORT_ANALYTICS_A02D2B0_EXECUTOR="+("PASS_ARCHIVED_DATA_ISOLATED" if status==0 else "HOLD"),flush=True)
+    sys.exit(status)
