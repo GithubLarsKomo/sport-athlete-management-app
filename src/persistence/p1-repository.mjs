@@ -56,11 +56,11 @@ export function createP1Repository(db) {
         const reasoningRunId = options.reasoningRunId || null;
         const provenance = options.provenance || null;
         await conn.query(
-          'INSERT INTO specialist_artifacts (id, athlete_id, artifact_type, artifact_version, generated_at, payload_json, created_by_subject, reasoning_run_id, provenance_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO specialist_artifacts (id, athlete_id, artifact_type, artifact_version, generated_at, payload_json, created_by_subject, reasoning_run_id, provenance_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb, ?, ?, ?::text::jsonb)',
           [id, athleteId, artifactType, artifactVersion, new Date(artifact.generated_at), JSON.stringify(artifact), actor, reasoningRunId, provenance ? JSON.stringify(provenance) : null]
         );
         await conn.query(
-          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)',
           [athleteId, actor, 'specialist_artifact.recorded', 'specialist_artifact', id, JSON.stringify({ artifact_type: artifactType, artifact_version: artifactVersion, reasoning_run_id: reasoningRunId })]
         );
         return { id, artifact_type: artifactType, artifact_version: artifactVersion, artifact, reasoning_run_id: reasoningRunId, provenance };
@@ -93,11 +93,11 @@ export function createP1Repository(db) {
     async createReasoningRun(athleteId, triggerType, selectedTypes, actor) {
       const id = randomUUID();
       await db.query(
-        'INSERT INTO specialist_reasoning_runs (id, athlete_id, trigger_type, selected_types_json, status, created_by_subject) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO specialist_reasoning_runs (id, athlete_id, trigger_type, selected_types_json, status, created_by_subject) VALUES (?, ?, ?, ?::text::jsonb, ?, ?)',
         [id, athleteId, triggerType, JSON.stringify(selectedTypes || []), 'running', actor]
       );
       await db.query(
-        'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)',
         [athleteId, actor, 'specialist_reasoning.started', 'specialist_reasoning_run', id, JSON.stringify({ trigger_type: triggerType, selected_types: selectedTypes || [] })]
       );
       return { id, athlete_id: athleteId, trigger_type: triggerType, selected_types: selectedTypes || [], status: 'running' };
@@ -105,11 +105,11 @@ export function createP1Repository(db) {
 
     async completeReasoningRun(athleteId, runId, status, result = [], errorText = null) {
       await db.query(
-        'UPDATE specialist_reasoning_runs SET status=?, result_json=?, error_text=?, completed_at=CURRENT_TIMESTAMP WHERE id=? AND athlete_id=?',
+        'UPDATE specialist_reasoning_runs SET status=?, result_json=?::text::jsonb, error_text=?, completed_at=CURRENT_TIMESTAMP WHERE id=? AND athlete_id=?',
         [status, JSON.stringify(result || []), errorText, runId, athleteId]
       );
       await db.query(
-        'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)',
         [athleteId, 'service:skillz-producer', 'specialist_reasoning.completed', 'specialist_reasoning_run', runId, JSON.stringify({ status, result_count: Array.isArray(result) ? result.length : 0, has_error: Boolean(errorText) })]
       );
     },
