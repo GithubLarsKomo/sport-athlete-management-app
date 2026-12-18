@@ -29,3 +29,5 @@
 - 2026-12-18 — [A0.2a full JSONB qualification / A0.2b candidate](events/EVT-20261218-analytics-jsonb-writer-candidate.md) — confirmed driver mechanism; explicit writer casts and regression gate in draft PR #54; no historical migration or live change.
 
 - 2026-12-18 — [A0.2b writer / A0.2c isolated PG18 qualification](events/EVT-20261218-analytics-jsonb-migration-qualified.md) — both CI paths PASS on executable candidate; no production cutover; A0.2d restored-backup rehearsal pending.
+
+- 2026-12-18 — [A0.2d.1 host rehearsal runner](events/EVT-20261218-analytics-jsonb-host-rehearsal-ready.md) — exact migration CI and separate synthetic host rehearsal PASS; real-data operator execution pending.
