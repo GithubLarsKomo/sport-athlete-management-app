@@ -344,7 +344,11 @@ def capture(pg,m):
                 p.terminate()
                 try: p.wait(timeout=10)
                 except subprocess.TimeoutExpired: p.kill();p.wait()
+    with partial.open('rb') as f: os.fsync(f.fileno())
     os.replace(partial,backup)
+    directory_fd=os.open(WORK,os.O_DIRECTORY)
+    try: os.fsync(directory_fd)
+    finally: os.close(directory_fd)
     with backup.open("rb") as f:
         digest=hashlib.file_digest(f,"sha256").hexdigest()
     (WORK/"SHA256SUMS").write_text(digest+"  "+backup.name+"\n")
@@ -449,6 +453,7 @@ def main():
     m=manifest()
     check(len(TABLES)==26 and sum(map(len,SHAPES.values()))==33,"STATIC_CONTRACT")
     migration_sql()
+    check(not(args.selftest and args.capture_and_rehearse),'AMBIGUOUS_MODE')
     if args.selftest:
         check(len(constraint_lines())==33 and len(shape_lines())==33,"STATIC_CONTRACT")
         check(b"\\if :applied" in apply_sql(m) and b"\\endif" in apply_sql(m),"STATIC_APPLY")
@@ -460,7 +465,7 @@ def main():
     marker("A02D1_WORK="+str(WORK))
     check(not run(["git","-C",str(ROOT),"status","--porcelain","--untracked-files=all"],name="git-status"),"DIRTY_CHECKOUT")
     run(["git","-C",str(ROOT),"merge-base","--is-ancestor",BASE,"HEAD"],name="qualified-ancestor")
-    check(not run(["git","-C",str(ROOT),"diff","--name-only",BASE,"HEAD","--","migrations","src","deploy"],name="qualified-code-diff"),"QUALIFIED_CODE_CHANGED")
+    check(not run(["git","-C",str(ROOT),"diff","--name-only",BASE,"HEAD","--","migrations","src","deploy","package.json","package-lock.json","Dockerfile"],name="qualified-code-diff"),"QUALIFIED_CODE_CHANGED")
     (WORK/"manifest.json").write_text(json.dumps(m,indent=2)+"\n")
     lock_path=Path("/run/lock/hetzner-postgres-offsite.lock")
     check(lock_path.is_file(),"BACKUP_LOCK_NOT_FOUND")
@@ -507,6 +512,13 @@ def main():
     check("SPORT_DB_RUNTIME_ACL=PASS" in out and "SPORT_DB_MIGRATOR_LOGIN=DISABLED" in out and "SPORT_DB_RUNTIME_LOGIN=DISABLED" in out,"RESTORED_RUNTIME_ACL_INVALID")
     marker("A02D1_SEMANTIC_EQUIVALENCE=PASS_26_TABLES_33_FIELDS")
     marker("A02D1_RUNTIME_ACL=PASS")
+    # Check the role can actually read the migrated JSONB types without login.
+    runtime=run(iso_psql(),data=("BEGIN READ ONLY; SET LOCAL ROLE sport_athlete_app; "
+        "SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM public.activities WHERE jsonb_typeof(canonical_summary_json)<>\'object\') "
+        "AND NOT EXISTS(SELECT 1 FROM public.activity_sources WHERE jsonb_typeof(samples_json)<>\'array\') "
+        "THEN \'A02D1_RUNTIME_READ=PASS\' ELSE \'A02D1_RUNTIME_READ=HOLD\' END; COMMIT;").encode(),name="runtime-native-read")
+    check(runtime=="A02D1_RUNTIME_READ=PASS","RUNTIME_READ_FAILED")
+    marker(runtime)
     STAGE="REPLAY"
     out=run(iso_psql()+["-1","-f","-"],data=apply_sql(m),limit=60,name="owner-replay")
     check("A02D1_LEDGER_REPLAY=PASS" in out,"REPLAY_MARKER")
