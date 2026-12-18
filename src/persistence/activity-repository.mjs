@@ -129,7 +129,7 @@ async function refreshCanonical(conn, activityId) {
   const canonicalSource = sources.find(source => source.provider === canonical.canonicalSource);
   const startedAt = canonicalSource?.source_started_at || activity.started_at;
   const endedAt = canonicalSource?.source_ended_at || activity.ended_at;
-  await conn.query(`UPDATE activities SET canonical_source=?, canonical_summary_json=?, started_at=?, ended_at=?,
+  await conn.query(`UPDATE activities SET canonical_source=?, canonical_summary_json=?::text::jsonb, started_at=?, ended_at=?,
     duration_s=?, distance_m=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`, [
     canonical.canonicalSource,
     JSON.stringify(canonical.summary),
@@ -237,7 +237,7 @@ export function createActivityRepository(db) {
           const plannedSessionId = await plannedSessionMatch(conn, athleteId, incoming);
           await conn.query(`INSERT INTO activities
             (id, athlete_id, planned_session_id, activity_type, started_at, ended_at, duration_s, distance_m, canonical_source, canonical_summary_json, match_state, match_candidate_activity_id, match_score)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::text::jsonb, ?, ?, ?)`, [
             activityId, athleteId, plannedSessionId, incoming.activityType, incoming.startedAt, incoming.endedAt,
             incoming.durationS, incoming.distanceM, incoming.provider, JSON.stringify(incoming.summary || {}),
             disposition === 'review' ? 'review' : 'standalone', best?.match.classification === 'review' ? best.candidate.id : null,
@@ -248,14 +248,14 @@ export function createActivityRepository(db) {
         const sourceId = randomUUID();
         await conn.query(`INSERT INTO activity_sources
           (id, activity_id, athlete_id, provider, external_activity_id, garmin_connect_activity_id, source_started_at, source_ended_at, raw_sha256, summary_json, intervals_json, samples_json, raw_payload_json)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::text::jsonb, ?::text::jsonb, ?::text::jsonb, ?::text::jsonb)`, [
           sourceId, activityId, athleteId, incoming.provider, incoming.externalActivityId || null, incoming.garminCloudId || null, incoming.startedAt, incoming.endedAt,
           incoming.rawSha256, JSON.stringify(incoming.summary || {}), JSON.stringify(incoming.intervals || []), JSON.stringify(incoming.samples || []), JSON.stringify(incoming.rawPayload || {})
         ]);
         await refreshCanonical(conn, activityId);
         const attached = await attachExistingCompletion(conn, athleteId, activityId);
         await conn.query(`INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json)
-          VALUES (?, ?, 'activity.imported', 'activity', ?, ?)`, [athleteId, actor, activityId, JSON.stringify({ provider: incoming.provider, external_activity_id: incoming.externalActivityId || null, disposition, source_id: sourceId, completed_session_id: attached?.completed_session_id || null })]);
+          VALUES (?, ?, 'activity.imported', 'activity', ?, ?::text::jsonb)`, [athleteId, actor, activityId, JSON.stringify({ provider: incoming.provider, external_activity_id: incoming.externalActivityId || null, disposition, source_id: sourceId, completed_session_id: attached?.completed_session_id || null })]);
         const activity = await this.getJournalActivity(athleteId, activityId, conn);
         return { activity, disposition };
       });
@@ -338,7 +338,7 @@ export function createActivityRepository(db) {
         if (errors.length) throw Object.assign(new Error('invalid_journal_entry'), { statusCode: 400, details: errors });
         await conn.query(`INSERT INTO activity_journal_entries
           (activity_id, athlete_id, session_rpe, expectation_match, pain_0_10, comment, deviations_json, authored_by_subject, finalized_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?::text::jsonb, ?, ?)
           ON CONFLICT (activity_id) DO UPDATE SET
             session_rpe=EXCLUDED.session_rpe,
             expectation_match=EXCLUDED.expectation_match,
@@ -375,7 +375,7 @@ export function createActivityRepository(db) {
             }, completedSessionId);
             await conn.query(`INSERT INTO completed_sessions
               (id, athlete_id, planned_session_id, started_at, completed_at, duration_min, session_rpe, session_load, completion_status, payload_json)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?)`, [
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?::text::jsonb)`, [
               completedSessionId, athleteId, activity.planned_session_id || null, new Date(payload.started_at), new Date(payload.completed_at),
               payload.duration_min, sessionRpe, payload.session_load, JSON.stringify(payload)
             ]);
@@ -387,7 +387,7 @@ export function createActivityRepository(db) {
           await conn.query('UPDATE activities SET completed_session_id=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [completedSessionId, activityId]);
         }
         await conn.query(`INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json)
-          VALUES (?, ?, ?, 'activity', ?, ?)`, [athleteId, actor, finalize ? 'activity.journal_finalized' : 'activity.journal_updated', activityId, JSON.stringify({ completed_session_id: completedSessionId || null })]);
+          VALUES (?, ?, ?, 'activity', ?, ?::text::jsonb)`, [athleteId, actor, finalize ? 'activity.journal_finalized' : 'activity.journal_updated', activityId, JSON.stringify({ completed_session_id: completedSessionId || null })]);
         return this.getJournalActivity(athleteId, activityId, conn);
       });
     },
@@ -411,7 +411,7 @@ export function createActivityRepository(db) {
           [id, athleteId, completedSessionId, actor, trimmed]);
         await conn.query(`INSERT INTO audit_log
           (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json)
-          VALUES (?, ?, 'coach.session_note_saved', 'completed_session', ?, ?)`,
+          VALUES (?, ?, 'coach.session_note_saved', 'completed_session', ?, ?::text::jsonb)`,
           [athleteId, actor, completedSessionId, JSON.stringify({ note_length: trimmed.length })]);
         return fetchCoachNotes(conn, athleteId, completedSessionId);
       });
@@ -626,7 +626,7 @@ export function createActivityRepository(db) {
         await conn.query(`UPDATE activities SET match_state='auto_merged', match_candidate_activity_id=NULL, updated_at=CURRENT_TIMESTAMP WHERE id=?`, [targetActivityId]);
         await refreshCanonical(conn, targetActivityId);
         await conn.query(`INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json)
-          VALUES (?, ?, 'activity.merged', 'activity', ?, ?)`, [athleteId, actor, targetActivityId, JSON.stringify({ merged_activity_id: duplicateActivityId })]);
+          VALUES (?, ?, 'activity.merged', 'activity', ?, ?::text::jsonb)`, [athleteId, actor, targetActivityId, JSON.stringify({ merged_activity_id: duplicateActivityId })]);
         return this.getJournalActivity(athleteId, targetActivityId, conn);
       });
     },
