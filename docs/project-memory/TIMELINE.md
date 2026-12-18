@@ -39,3 +39,5 @@
 - 2026-12-18 — [A0.2d.2b.0e shared-cluster adapter](events/EVT-20261218-analytics-jsonb-shared-adapter.md) — exact multi-DB CI PASS, main advanced; no live cutover.
 
 - 2026-12-18 — [A0.2d.2b.1a host runner](events/EVT-20261218-analytics-jsonb-host-runner.md) — Wellness integrated, combined CI and runner fixture PASS, no live cutover.
+
+- 2026-12-18 — [A0.2d.2b.1b writer fence](events/EVT-20261218-analytics-jsonb-writer-fence.md) — CI PASS, live fence not executed.
