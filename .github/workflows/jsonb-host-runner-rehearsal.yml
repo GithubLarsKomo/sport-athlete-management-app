@@ -1,0 +1,17 @@
+name: JSONB cutover host runner qualification
+on:
+  push:
+    branches:
+      - ops/jsonb-a02d2b1a-20261218
+permissions:
+  contents: read
+jobs:
+  shared-cluster-host-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 -B scripts/jsonb-a02d1-host-rehearsal.py --selftest
+      - run: sudo env CI=true GITHUB_ACTIONS=true python3 -B tests/jsonb-shared-adapter-rehearsal.py
