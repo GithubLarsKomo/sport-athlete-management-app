@@ -172,7 +172,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-host-runner.md",
       "status": "partial",
-      "ref": "816663e496d090de0c838cde3305c4f5f09a3194"
+      "ref": "73e27795258ade6b051258c79f18d13bff73fa6b"
     }
   ],
   "decisions": [
@@ -197,8 +197,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Wellness combined CI and host runner shared-cluster fixture PASS; actual live admission and operational cutover remain pending.",
-      "nextAction": "Run pinned host runner inventory only and return sanitized markers; do not activate any write phase."
+      "summary": "Renewed live admission and supported metadata PASS; actual writer fence and production backup/staging remain gated.",
+      "nextAction": "A0.2d.2b.1b prepare and qualify controlled Sport-only writer fence; no prepare/merge/migration or release yet."
     }
   ],
   "lastVerified": {
@@ -211,14 +211,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_COMBINED_CI_AND_RUNNER_FIXTURE_HOLD_LIVE_ADMISSION",
+    "status": "PASS_LIVE_ADMISSION_HOLD_WRITE_FENCE",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Run pinned host runner inventory only and return sanitized markers; do not activate any write phase.",
+    "nextAction": "A0.2d.2b.1b prepare and qualify controlled Sport-only writer fence; no prepare/merge/migration or release yet.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -233,11 +233,11 @@
     "opsCIStatus": "PASS_SYNTHETIC_RESUME_REHEARSAL",
     "reviewedMain": "93739a0341c08ecccaa63349c461d1d385ddf5bf",
     "reviewedMainCI": 50386309998,
-    "cutoverDependency": "Pinned host runner inventory only; actual live image/metadata/admission, external writer and operational fence review, separate approvals and fresh recovery point/offsite evidence before merge/cutover.",
+    "cutoverDependency": "Explicit Sport-only writer fence approval, retention of observed rollback image, actual ingress/external worker checks, exact local admission receipt and current release recheck; then fresh scoped backup/stage and independent offsite evidence before merge/migration.",
     "realBackup": "PASS_LOCAL_SCOPED_SNAPSHOT",
     "realRestore": "PASS_SOURCE_SNAPSHOT_MATCH",
     "realMigration": "PASS_LOCAL_BACKUP_ISOLATED_REHEARSAL",
-    "verifiedLiveRevision": "0a6e55d4b938dba007dd46da0f9efbe19288009c",
+    "verifiedLiveRevision": "93739a0341c08ecccaa63349c461d1d385ddf5bf",
     "realSemanticEquivalence": "PASS_26_TABLES_33_FIELDS",
     "realResourceGate": "PASS_NEAR_MEMORY_THRESHOLD",
     "realMigrationSeconds": 92.384,
@@ -250,9 +250,9 @@
     "executorOpsRef": "dcd68d422edf8e6adddf374922428008393f7ee8",
     "executorCI": 50374061129,
     "executorCIStatus": "PASS_TYPED_COOLIFY_JOIN_AND_ISOLATED_EXECUTOR",
-    "actualCoolify": "PASS_CAPTURE_ONLY_AUTO_DEPLOY_AND_GARMIN_TASK_ENABLED",
+    "actualCoolify": "PASS_CAPTURE_ONLY_GARMIN_TASK_ENABLED_AUTO_DEPLOY_LAST_CONFIRMED_TRUE_RECHECK",
     "realExecutorRehearsal": "PASS_ARCHIVED_DATA_ISOLATED",
-    "productionExecutor": "RUNNER_IMPLEMENTED_FIXTURE_QUALIFIED_LIVE_ADMISSION_PENDING",
+    "productionExecutor": "RUNNER_FIXTURE_QUALIFIED_LIVE_ADMISSION_PASS_WRITE_PHASE_NOT_RUN",
     "actualCoolifyAsOf": "2026-12-18",
     "realExecutorTransactionSeconds": 413.115,
     "realExecutorPeakBytes": 1408983040,
@@ -264,10 +264,15 @@
     "observedMain": "93739a0341c08ecccaa63349c461d1d385ddf5bf",
     "observedMainCI": 50386309998,
     "observedMainAsOf": "2026-12-18",
-    "mainDrift": "RECONCILED_IN_DRAFT_PR_LIVE_REVISION_UNVERIFIED",
+    "mainDrift": "RECONCILED_AND_LIVE_REVISION_VERIFIED",
     "hostRunnerBranch": "ops/jsonb-a02d2b1a-20261218",
     "hostRunnerRef": "2344851390e6a55c34dcd8fc5fe3f53c827293b5",
     "hostRunnerCI": 50388813715,
-    "hostRunnerCIStatus": "PASS_SHARED_CLUSTER_RUNNER_FIXTURE"
+    "hostRunnerCIStatus": "PASS_SHARED_CLUSTER_RUNNER_FIXTURE",
+    "verifiedLiveImage": "sha256:cf26535ede1de277e6b13cb1575b57112195bd6ec63fb7e943861590cc349744",
+    "liveAdmission": "PASS_CAPTURE_ONLY",
+    "liveAdmissionAsOf": "2026-12-18",
+    "liveAdmissionSha256": "526deed0390e80d6dfe0b04c59191e0eb4dfebd2608b8f400b427d367d8c2c7e",
+    "sourceMetadata": "PASS_SUPPORTED_CLASS"
   }
 }
