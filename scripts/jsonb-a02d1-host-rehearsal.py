@@ -101,7 +101,16 @@ def run(args, *, data=None, limit=60, output=None, name="command", ok=(0,)):
                     raise
                 rc=p.returncode
     TIMINGS[name] = round(time.monotonic() - started, 3)
-    check(rc in ok, name.upper().replace("-", "_") + "_FAILED")
+    if rc not in ok:
+        code=name.upper().replace("-","_")+"_FAILED"
+        if name in {"restored-raw","restored-normalized","post-migration","post-replay","owner-migrate","owner-replay"}:
+            # Print only a SQLSTATE or a fixed timeout classification; never SQL
+            # messages, because malformed JSON detail can contain personal data.
+            tail=(WORK/(name+".stderr")).read_bytes()[-16384:].decode("utf-8","replace")
+            states=re.findall(r"(?:ERROR|FATAL):\s+([0-9A-Z]{5}):",tail)
+            if states: code+="_SQLSTATE_"+states[-1]
+            elif "canceling statement due to statement timeout" in tail: code+="_STATEMENT_TIMEOUT"
+        raise Hold(code)
     return "" if output else (WORK/(name+".stdout")).read_text().strip()
 
 def docker(*args, **kw):
@@ -244,7 +253,7 @@ def live_psql(pg):
 
 def iso_psql():
     check(ISO and re.fullmatch(r"[0-9a-f]{64}",ISO), "ISOLATED_ID_INVALID")
-    return DOCKER+["exec","-i",ISO,"psql","-X","-w","-qAt","-v","ON_ERROR_STOP=1","-U","postgres","-d",DB]
+    return DOCKER+["exec","-i",ISO,"psql","-X","-w","-qAt","-v","ON_ERROR_STOP=1","-v","VERBOSITY=verbose","-U","postgres","-d",DB]
 
 def validate(lines, m, *, constraints=False, shapes=False):
     def prefix(p): return sorted(l for l in lines if l.startswith(p+"|"))
@@ -267,11 +276,11 @@ def comparison(lines):
     return sorted(l for l in lines if not l.startswith(("ledger|","constraint|","shape|")))
 
 def read_snapshot(cmd, *, normalized=False, shapes=False, exported=None, name):
-    if normalized:
-        check(not exported and cmd==iso_psql(),"NORMALIZED_SNAPSHOT_REQUIRES_CLONE")
+    clone=ISO is not None and cmd==iso_psql() and not exported
+    check(not normalized or clone,"NORMALIZED_SNAPSHOT_REQUIRES_CLONE")
     out = run(cmd, data=session_sql(snapshot_sql(normalized,shapes),exported=exported,
-                  statement_seconds=600 if normalized else 180),
-              limit=1800 if normalized else 600,name=name)
+                  statement_seconds=600 if clone else 180),
+              limit=1800 if clone else 600,name=name)
     lines=out.splitlines()
     (WORK/(name+".txt")).write_text(out+"\n")
     return lines
