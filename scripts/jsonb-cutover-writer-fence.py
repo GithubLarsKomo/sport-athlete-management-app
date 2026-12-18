@@ -72,14 +72,60 @@ def live_app(e):
     # operator must verify no alternate ingress before sealing.
     return app
 def image_verify(path,expected):
+    # Docker's legacy graphdriver identifies the config; the containerd
+    # image store identifies an OCI manifest/index. Bind the actual daemon
+    # digest to a verified reachable image graph, not just a tar filename.
+    check(re.fullmatch(r"sha256:[a-f0-9]{64}",expected),"IMAGE_DIGEST_FORMAT")
     with tarfile.open(path,"r:") as t:
         m=json.load(t.extractfile("manifest.json"))
         check(len(m)==1,"IMAGE_ARCHIVE_SCOPE")
         cfg=m[0]["Config"];layers=m[0]["Layers"]
         check(isinstance(cfg,str) and isinstance(layers,list) and layers,"IMAGE_ARCHIVE_MANIFEST")
         f=t.extractfile(cfg)
-        check(f is not None and "sha256:"+hashlib.file_digest(f,"sha256").hexdigest()==expected,"IMAGE_CONFIG_DIGEST")
+        check(f is not None,"IMAGE_CONFIG_MISSING")
+        cfg_digest="sha256:"+hashlib.file_digest(f,"sha256").hexdigest()
         check(all(t.getmember(x).isfile() and t.getmember(x).size>0 for x in layers),"IMAGE_ARCHIVE_LAYER")
+        if expected==cfg_digest:
+            # Classic docker save may contain uncompressed layer.tar members.
+            config=json.load(t.extractfile(cfg))
+            diffs=config["rootfs"]["diff_ids"]
+            check(len(diffs)==len(layers),"IMAGE_LAYER_COUNT")
+            for name,diff in zip(layers,diffs):
+                if re.fullmatch(r"blobs/sha256/[a-f0-9]{64}",name):
+                    wanted="sha256:"+name.rsplit("/",1)[1]
+                else:wanted=diff
+                check("sha256:"+hashlib.file_digest(t.extractfile(name),"sha256").hexdigest()==wanted,"IMAGE_LAYER_DIGEST")
+            return "CONFIG"
+        # OCI content-addressed graph. Verify selected image manifest,
+        # configuration and every referenced layer. An index identity must
+        # appear on the path from exported index.json to this manifest.
+        index=json.load(t.extractfile("index.json"))
+        def blob(desc,parse=False):
+            digest=desc["digest"]
+            check(re.fullmatch(r"sha256:[a-f0-9]{64}",digest),"OCI_DIGEST_FORMAT")
+            name="blobs/sha256/"+digest.split(":")[1]
+            member=t.getmember(name)
+            check(member.isfile() and member.size==desc["size"],"OCI_BLOB_SIZE")
+            check("sha256:"+hashlib.file_digest(t.extractfile(member),"sha256").hexdigest()==digest,"OCI_BLOB_DIGEST")
+            return json.load(t.extractfile(member)) if parse else name
+        def walk(desc,ancestors):
+            dig=desc["digest"]
+            check(len(ancestors)<8 and dig not in ancestors,"OCI_GRAPH_CYCLE")
+            obj=blob(desc,True);chain=ancestors+[dig]
+            if "manifests" in obj:
+                for child in obj["manifests"]:
+                    try:
+                        if walk(child,chain):return True
+                    except KeyError:continue # nonlocal platform not exported
+                return False
+            if "config" not in obj or "layers" not in obj:return False
+            if obj["config"]["digest"]!=cfg_digest:return False
+            if expected not in chain:return False
+            check(blob(obj["config"])==cfg,"OCI_CONFIG_PATH")
+            check([blob(x) for x in obj["layers"]]==layers,"OCI_LAYER_PATHS")
+            return True
+        check(any(walk(desc,[]) for desc in index["manifests"]),"IMAGE_OCI_IDENTITY")
+        return "OCI_GRAPH"
 def save_image(e):
     target(e);live_app(e);data=settings(e)
     dest=r.WORK/"rollback-image.tar"
