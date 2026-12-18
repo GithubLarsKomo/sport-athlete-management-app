@@ -45,6 +45,7 @@ jobs:
       - run: npm run migrate
       - run: npm run ready
       - run: npm run test:integration
+      - run: node scripts/check-jsonb-shapes-ci.mjs
       - run: npm run reconcile
       - run: bash -n scripts/sport-provision-db.sh && bash -n scripts/sport-db-provision-isolated.sh
       - run: bash -n scripts/sport-db-migrate-fresh.sh
