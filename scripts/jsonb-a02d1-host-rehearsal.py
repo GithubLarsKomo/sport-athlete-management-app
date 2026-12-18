@@ -50,6 +50,7 @@ WORK = None
 STAGE = "PREFLIGHT"
 TIMINGS = {}
 ISO = None
+ISO_NAME = None
 MONITOR = None
 STOP = threading.Event()
 ABORT = threading.Event()
@@ -359,7 +360,7 @@ def capture(pg,m):
     return backup,raw
 
 def start_isolated(pg,version):
-    global ISO
+    global ISO, ISO_NAME
     pgimage=docker("inspect","--format","{{.Image}}",pg,name="pg-image-id")
     check(re.fullmatch(r"sha256:[0-9a-f]{64}",pgimage),"PG_IMAGE_ID_INVALID")
     suffix=WORK.name.rsplit(".",1)[-1]
@@ -367,6 +368,7 @@ def start_isolated(pg,version):
     check(re.fullmatch(r"[a-z0-9-]+",name),"ISOLATED_NAME_INVALID")
     # Reuse exact locally installed production PG image, but no production
     # volume/env, no published ports, no network connectivity and no restart.
+    ISO_NAME=name
     ISO=docker("run","-d","--name",name,"--label","sam.rehearsal="+WORK.name,
         "--network","none","--log-driver","none","--restart","no",
         "--memory","1536m","--memory-swap","1536m","--cpus","1","--pids-limit","128","--shm-size","128m",
@@ -489,6 +491,10 @@ def main():
         MONITOR=threading.Thread(target=monitor,args=(docker_root,),daemon=True);MONITOR.start()
         STAGE="CAPTURE"
         backup,raw=capture(pg,m)
+    rehearse(pg,version,m,backup,raw,docker_root)
+
+def rehearse(pg,version,m,backup,raw,docker_root):
+    global STAGE
     STAGE="ISOLATED_RESTORE"
     start_isolated(pg,version)
     restore(backup,m,raw)
@@ -546,6 +552,11 @@ if __name__=="__main__":
     finally:
         STOP.set()
         if MONITOR: MONITOR.join(timeout=3)
+        if ISO_NAME and WORK and not ISO:
+            try:
+                candidate=docker("inspect","--format","{{.Id}}",ISO_NAME,name="cleanup-discovery")
+                if re.fullmatch(r"[0-9a-f]{64}",candidate): ISO=candidate
+            except Exception: pass
         if ISO and WORK:
             try:
                 label=docker("inspect","--format",'{{index .Config.Labels "sam.rehearsal"}}',ISO,name="cleanup-identity")
