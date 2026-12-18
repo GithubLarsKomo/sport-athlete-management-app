@@ -33,7 +33,7 @@ test('real PostgreSQL manual locks and cursor: bounded run then resume',async()=
   const {athleteId,client}=await setup();
   const scope={db,athleteId,first,through,profileDate,utcToday,clientFactory:async()=>client,maxWindows:1};
   const partial=await runHistoryBatch(scope);
-  assert.deepEqual(partial,{status:'PASS',complete:false,windows:1,listed:0,through:'2021-06-03'});
+  assert.deepEqual(partial,{status:'PASS',complete:false,windows:1,listed:0,review:0,through:'2021-06-03'});
   assert.equal((await checkpoint(athleteId)).through,'2021-06-03');
   const done=await runHistoryBatch(scope);
   assert.equal(done.complete,true);
@@ -53,4 +53,41 @@ test('real PostgreSQL: failed second window leaves first committed and durable H
   const blocked=await runHistoryBatch({...scope,clientFactory:async()=>assert.fail('provider called on HOLD')});
   assert.equal(blocked.status,'HOLD');
   assert.equal(blocked.reason,'SYNC_MANUAL_BLOCKED');
+});
+
+test('real PostgreSQL: distinct overlapping Garmin sources retained for review, cursor advances',async()=>{
+  const {athleteId,client}=await setup();
+  const day='2021-05-28';
+  const entries=[0,1].map(()=>{
+    const id=String(BigInt('0x'+randomUUID().replaceAll('-','').slice(0,15))+1n);
+    return {provider:'garmin',activityType:'indoor_rowing',externalActivityId:'fit:'+randomUUID(),
+      startedAt:day+'T12:00:00.000Z',endedAt:day+'T12:30:00.000Z',durationS:1800,distanceM:7500,
+      rawSha256:createHash('sha256').update(randomUUID()).digest('hex'),
+      summary:{duration_s:1800,distance_m:7500},intervals:[],samples:[],
+      rawPayload:{garmin_connect_activity_id:id,ingestion:'garmin_personal_api'}};
+  });
+  const provider={...client,
+    listWindowPage:async({from,to,start,limit})=>entries.map(x=>({id:x.rawPayload.garmin_connect_activity_id,date:day}))
+      .filter(x=>x.date>=from&&x.date<=to).slice(start,start+limit),
+    downloadFit:async id=>entries.find(x=>x.rawPayload.garmin_connect_activity_id===id)
+  };
+  const progress=[];
+  const result=await runHistoryBatch({db,athleteId,first,through,profileDate,utcToday,
+    clientFactory:async()=>provider,maxWindows:2,onProgress:r=>progress.push(r)});
+  assert.equal(result.status,'PASS');
+  assert.equal(result.complete,true);
+  assert.equal(result.review,1);
+  assert.equal(progress[0].created,1);
+  assert.equal(progress[0].review,1);
+  assert.equal(progress[0].auto_merged,0);
+  assert.equal((await checkpoint(athleteId)).through,through);
+  assert.equal((await binding(athleteId)).sync_state,'disabled');
+  const rows=await other.query(`SELECT a.match_state,a.match_candidate_activity_id,s.activity_id,s.garmin_connect_activity_id
+    FROM activity_sources s JOIN activities a ON a.id=s.activity_id WHERE s.athlete_id=?`,[athleteId]);
+  assert.equal(rows.length,2);
+  assert.equal(new Set(rows.map(r=>r.activity_id)).size,2);
+  assert.deepEqual(new Set(rows.map(r=>String(r.garmin_connect_activity_id))),new Set(entries.map(r=>r.rawPayload.garmin_connect_activity_id)));
+  const review=rows.find(r=>r.match_state==='review');
+  assert.ok(review);
+  assert.equal(review.match_candidate_activity_id,rows.find(r=>r.match_state==='standalone').activity_id);
 });
