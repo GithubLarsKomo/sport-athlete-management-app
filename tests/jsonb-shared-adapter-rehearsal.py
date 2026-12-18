@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Actual PG18 multi-DB adapter qualification; disposable network-none fixture."""
 import importlib.util
-import os, re, shutil, subprocess, tempfile, time
+import os, re, shutil, subprocess, tempfile, time, select, json
 from pathlib import Path
 assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("CI")=="true" and os.geteuid()==0
 root=Path(__file__).resolve().parents[1]
@@ -12,6 +12,7 @@ os.umask(0o077)
 r.WORK=Path(tempfile.mkdtemp(prefix="sam-adapter-fixture.",dir="/var/tmp"))
 suffix=r.WORK.name.rsplit(".",1)[-1]
 pg=None
+neighbor_session=None
 success=False
 def sql(database,body,name,atomic=False):
     args=r.DOCKER+["exec","-i",pg,"psql","-X","-qAt","-w","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
@@ -75,12 +76,21 @@ try:
         sql("postgres","CREATE ROLE "+role+" LOGIN NOINHERIT PASSWORD 'fixture-only'; CREATE DATABASE "+db+" OWNER "+role+"; REVOKE ALL ON DATABASE "+db+" FROM PUBLIC;","neighbor-create-"+db)
         sql(db,"SET ROLE "+role+"; CREATE TABLE public.sentinel(id bigserial PRIMARY KEY,payload jsonb NOT NULL); INSERT INTO public.sentinel(payload) VALUES ('{\"value\":"+str(i)+"}'::jsonb); REVOKE ALL ON public.sentinel FROM PUBLIC; RESET ROLE;","neighbor-data-"+db)
     sibling_before=siblings()
+    neighbor_session=subprocess.Popen(r.DOCKER+["exec","-i",pg,"psql","-X","-qAt","-w","-U","neighbor_one_app","-d","neighbor_one","-v","ON_ERROR_STOP=1"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,bufsize=1)
+    neighbor_session.stdin.write("BEGIN READ ONLY; SELECT pg_backend_pid();\n");neighbor_session.stdin.flush()
+    assert select.select([neighbor_session.stdout],[],[],10)[0]
+    neighbor_pid=neighbor_session.stdout.readline().strip();assert re.fullmatch(r"[0-9]+",neighbor_pid)
     image=r.docker("inspect","--format","{{.Image}}",pg,name="fixture-image")
     sysid=sql("postgres","SELECT system_identifier FROM pg_control_system();","fixture-sysid")
     oid=sql("postgres","SELECT oid FROM pg_database WHERE datname='sport_athlete';","fixture-oid")
     lock=r.WORK/"backup.lock";lock.touch(mode=0o600)
     with a.Lease(lock) as lease:
         rejects(lambda:a.Lease(lock).__enter__(),"BACKUP_LEASE_BUSY")
+        displaced=lock.with_name("displaced.lock")
+        lock.rename(displaced);lock.touch(mode=0o600)
+        try:rejects(lease.verify,"BACKUP_LEASE_REPLACED")
+        finally:lock.unlink();displaced.rename(lock)
+        lease.verify()
         rejects(lambda:a.Target(pg,image,"1"*len(sysid),oid,suffix,lease),"TARGET_CLUSTER_CHANGED")
         t=a.Target(pg,image,sysid,oid,suffix,lease)
         rejects(lambda:t.command("neighbor_one"),"DATABASE_OUT_OF_SCOPE")
@@ -106,9 +116,17 @@ try:
         # Late transaction fault rolls back exactly. No automatic retry.
         assert adapter.migrate(fixture_late_fault=True)=="ABORTED_012"
         rejects(lambda:adapter.migrate(),"ADAPTER_PHASE")
-        # Explicit fixture reauthorization after independently verified 012.
-        adapter.phase="PREPARED"
+        # Reacquire the lease and reload evidence as a new invocation.
+        prepared_sha=adapter.prepared_sha
+        lease.__exit__(None,None,None);lease.__enter__()
+        t=a.Target(pg,image,sysid,oid,suffix,lease)
+        rejects(lambda:a.Adapter.resume(t,"0"*64),"PREPARED_SHA_MISMATCH")
+        adapter=a.Adapter.resume(t,prepared_sha)
+        assert adapter.phase=="PREPARED"
+        print("A02D2E_RESUME_EVIDENCE=PASS_FRESH_LEASE_HASH_CHECK",flush=True)
         assert adapter.migrate(fixture_lost_receipt=True)=="COMMITTED_013"
+        adapter=a.Adapter.resume(t,prepared_sha)
+        assert adapter.phase=="COMMITTED_013"
         assert adapter.classify()=="COMMITTED_013"
         # Unknown outcome under changed metadata must not trigger a retry/swap.
         sql("postgres","ALTER DATABASE sport_athlete CONNECTION LIMIT 9;","fixture-unknown")
@@ -129,10 +147,44 @@ try:
         assert siblings()==sibling_before
         assert t.sibling_catalog()==adapter.catalog
         assert a.sha(adapter.backup)==adapter.backup_sha
+        assert neighbor_session.poll() is None
+        assert sql("postgres","SELECT count(*) FROM pg_stat_activity WHERE pid="+neighbor_pid+" AND datname='neighbor_one' AND usename='neighbor_one_app';","neighbor-session-check")=="1"
+        neighbor_session.stdin.write("COMMIT;\n\\q\n");neighbor_session.stdin.flush()
+        assert neighbor_session.wait(timeout=10)==0
         print("A02D2E_SIBLINGS=PASS_DATA_SEQUENCE_ACL_ROLES_AND_CATALOG",flush=True)
+        print("A02D2E_SIBLING_SESSION=PASS_UNINTERRUPTED",flush=True)
         print("A02D2E_QUARANTINE=PASS_013_RETAINED",flush=True)
+    # The production policy predicates are tested without accessing a live
+    # host or constructing a ProductionTarget. The actual host admission
+    # remains a separate operator gate.
+    pins={"container":pg,"image":image,"system_identifier":sysid,"source_oid":oid,"deployment_pin":a.OLD_REVISION,"old_image":a.OLD_IMAGE}
+    receipt={"approval_id":"a"*32,"action":"migrate","approved":True,"pins":pins,"candidate":a.CANDIDATE,
+      "ingress_closed":True,"external_writers_frozen":True,"no_productive_write_release":True,
+      "prepared_sha256":prepared_sha,"archive_sha256":adapter.backup_sha,"stage_oid":adapter.stage_oid,
+      "offsite_recovery_verified":True,"offsite_evidence_ref":"synthetic-fixture-only"}
+    args=("migrate",pins,prepared_sha,adapter.backup_sha,adapter.stage_oid)
+    a.approval_contract(receipt,*args)
+    rejects(lambda:a.approval_contract({**receipt,"offsite_recovery_verified":False},*args),"APPROVAL_RECOVERY_EVIDENCE_HOLD")
+    rejects(lambda:a.approval_contract({**receipt,"ingress_closed":False},*args),"APPROVAL_SCOPE_HOLD")
+    rejects(lambda:a.approval_contract({**receipt,"no_productive_write_release":False},*args),"APPROVAL_SCOPE_HOLD")
+    approval=r.WORK/"approval-migrate.json";a.durable_json(approval,receipt);a.consume_approval(approval,receipt)
+    assert not approval.exists()
+    a.durable_json(approval,receipt)
+    rejects(lambda:a.consume_approval(approval,receipt),"APPROVAL_ALREADY_CONSUMED")
+    s={"branch":"main","auto_deploy":False,"preview_deploy":False,"pre_hook_present":False,"post_hook_present":False,"build_pack":"dockerfile","commit_pin":a.OLD_REVISION}
+    a.coolify_fence_contract([s],{"finished":10},[{"enabled":False}],{"success":1},a.OLD_REVISION)
+    rejects(lambda:a.coolify_fence_contract([{**s,"auto_deploy":True}],{},[],{},a.OLD_REVISION),"COOLIFY_DEPLOYMENT_FENCE")
+    rejects(lambda:a.coolify_fence_contract([{**s,"commit_pin":"HEAD"}],{},[],{},a.OLD_REVISION),"COOLIFY_DEPLOYMENT_FENCE")
+    rejects(lambda:a.coolify_fence_contract([s],{"unknown":1},[],{},a.OLD_REVISION),"COOLIFY_QUEUE_BUSY")
+    rejects(lambda:a.coolify_fence_contract([s],{},[{"enabled":True}],{},a.OLD_REVISION),"COOLIFY_TASK_ENABLED")
+    rejects(lambda:a.coolify_fence_contract([s],{},[],{"running":1},a.OLD_REVISION),"COOLIFY_TASK_BUSY")
+    print("A02D2E_PRODUCTION_POLICY=PASS_RECEIPTS_ONE_SHOT_AND_COOLIFY_FENCE",flush=True)
     success=True
 finally:
+    if neighbor_session and neighbor_session.poll() is None:
+        neighbor_session.terminate()
+        try:neighbor_session.wait(timeout=5)
+        except subprocess.TimeoutExpired:neighbor_session.kill();neighbor_session.wait()
     if pg:
         label=r.docker("inspect","--format",'{{index .Config.Labels "sam.adapter.fixture"}}',pg,name="cleanup-fixture-identity")
         assert label==suffix
