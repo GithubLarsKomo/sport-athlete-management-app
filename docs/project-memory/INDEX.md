@@ -128,3 +128,12 @@ Implement and review VI-006.
 ## Next step
 
 Start VI-006 from current main.
+
+## Analytics workstream (2026-12-18)
+
+- [A0 static inventory](events/EVT-20261217-analytics-a0-static.md)
+- [JSONB representation finding](events/EVT-20261218-analytics-jsonb-hold.md)
+- [Writer candidate](events/EVT-20261218-analytics-jsonb-writer-candidate.md)
+- [Isolated migration qualification](events/EVT-20261218-analytics-jsonb-migration-qualified.md) — A0.2b PASS; A0.2c synthetic PG18 qualification PASS; A0.2d operational rehearsal pending. Draft PR #54 remains unmerged.
+
+The global delivery status above is historical and requires separate reconciliation; the analytics workstream is independently verified.
