@@ -140,4 +140,6 @@ Start VI-006 from current main.
 
 - [Combined candidate and cutover preparation](events/EVT-20261218-analytics-jsonb-cutover-prepared.md) — combined CI and synthetic precommit/rollback PASS; operational execution and recovery remain gated.
 
+- [Isolated executor and post-COMMIT rollback](events/EVT-20261218-analytics-jsonb-executor-rehearsal.md) — synthetic archive/stage/migrate/swap/retention PASS; actual Coolify inventory and real archive operator run pending.
+
 The global delivery status above is historical and requires separate reconciliation; the analytics workstream is independently verified.
