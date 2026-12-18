@@ -20,10 +20,12 @@ import threading
 import time
 
 BASE = "b3ab161d6448a4a85992fab8260be3c2a838c3b3"
-LIVE = "a7623bb4d93107e7a21f39ec513baf159ae94240"
-# PR #55 changed Garmin decoding/dependencies only; schema 001–012 and
-# persistence are unchanged and exact-main CI 50307502310 passed.
-LIVE_ALLOWED = {LIVE, "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d"}
+LIVE = "0a6e55d4b938dba007dd46da0f9efbe19288009c"
+# Reviewed Garmin-only changes: PR #55, then TCX parser/test/docs changes.
+# Persistence and schema 001–012 unchanged; main CI 50307502310 and
+# 50325304733 passed. No arbitrary revision override is permitted.
+LIVE_ALLOWED = {LIVE, "a7623bb4d93107e7a21f39ec513baf159ae94240",
+                "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d"}
 DB = "sport_athlete"
 OWNER = "sport_athlete_migrator"
 RUNTIME = "sport_athlete_app"
@@ -296,8 +298,8 @@ def discover(label):
 def verify_live(app,pg,m):
     image=docker("inspect","--format","{{.Config.Image}}",app,name="live-app-image")
     revision=image.rsplit(":",1)[-1]
+    marker("A02D1_LIVE_REVISION="+(revision if re.fullmatch(r"[a-f0-9]{40}",revision) else "UNRECOGNIZED_TAG"))
     check(revision in LIVE_ALLOWED,"LIVE_REVISION_CHANGED")
-    marker("A02D1_LIVE_REVISION="+revision)
     # Verify the app actually connects to the selected PG container, not a sibling.
     js="""import postgres from 'postgres';let s;try{if(process.env.NODE_ENV!=='production')throw Error('config');s=postgres(process.env.DATABASE_URL,{max:1,connect_timeout:5,prepare:false});const r=await s.begin(async t=>{await t.unsafe('SET TRANSACTION READ ONLY');await t.unsafe("SET LOCAL statement_timeout='5s'");return t.unsafe("SELECT current_database() AS db,current_user AS role,inet_server_addr()::text AS addr,current_setting('server_version_num')::int AS version");});if(r.length!==1||r[0].db!=='sport_athlete'||r[0].role!=='sport_athlete_app'||!r[0].addr)throw Error('target');console.log(JSON.stringify(r[0]));}catch{process.exitCode=1;}finally{if(s)await s.end({timeout:5});}"""
     target=json.loads(docker("exec","-w","/app",app,"node","--input-type=module","-e",js,name="app-target"))
