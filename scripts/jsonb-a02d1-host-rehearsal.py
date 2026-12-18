@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import select
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -141,6 +142,13 @@ def decode(c):
     return ("CASE WHEN jsonb_typeof("+c+")='string' AND pg_input_is_valid("
             +c+" #>> '{}','jsonb') THEN ("+c+" #>> '{}')::jsonb ELSE "+c+" END")
 
+def decode_for_verification(c):
+    # On a disposable restored clone, invalid JSON must stop the query.
+    # Avoid parsing large JSON strings once for pg_input_is_valid and again
+    # for the cast. Migration 013 itself remains byte-identical.
+    return ("CASE WHEN jsonb_typeof("+c+")='string' THEN ("+c+
+            " #>> '{}')::jsonb ELSE "+c+" END")
+
 def expected_migration():
     r = ["SET LOCAL lock_timeout = '5s'", "SET LOCAL statement_timeout = '300s'",
          "LOCK TABLE "+", ".join("public."+t for t in SHAPES)+" IN ACCESS EXCLUSIVE MODE"]
@@ -197,7 +205,7 @@ def snapshot_sql(normalized=False, include_shapes=False):
         expr = "to_jsonb(t)"
         cols = SHAPES.get(t, {})
         if normalized and cols:
-            expr += " || jsonb_build_object("+",".join("'"+c+"',"+decode("t."+c) for c in cols)+")"
+            expr += " || jsonb_build_object("+",".join("'"+c+"',"+decode_for_verification("t."+c) for c in cols)+")"
         # Bind SQL NULL vs JSON null to each row, not just aggregate counts.
         if cols:
             flags="jsonb_build_object("+",".join("'"+c+"',t."+c+" IS NULL" for c in cols)+")"
@@ -210,7 +218,7 @@ def snapshot_sql(normalized=False, include_shapes=False):
             "FROM (SELECT encode(sha256(convert_to(("+expr+")::text,'UTF8')),'hex') AS h FROM public."+t+" t) s"
         )
         for c, kind in cols.items():
-            value = decode(c) if normalized else c
+            value = decode_for_verification(c) if normalized else c
             commands.append("SELECT 'nulls|"+t+"|"+c+"|'||count(*) FILTER(WHERE "+c+" IS NULL)||'|'||count(*) FILTER(WHERE jsonb_typeof("+value+")='null') FROM public."+t)
             if include_shapes:
                 allowed = ",".join("'"+x+"'" for x in kind.split("|"))
@@ -218,14 +226,16 @@ def snapshot_sql(normalized=False, include_shapes=False):
                 commands.append("SELECT 'shape|"+t+"|"+c+"|'||count(*) FILTER(WHERE jsonb_typeof("+c+")='string')||'|'||count(*) FILTER(WHERE "+bad+") FROM public."+t)
     return ";\n".join(commands)+";\n"
 
-def session_sql(body, *, exported=None):
+def session_sql(body, *, exported=None, statement_seconds=180):
+    check(statement_seconds in (180,600), "SNAPSHOT_TIMEOUT_INVALID")
+    check(not exported or statement_seconds==180, "SOURCE_TIMEOUT_MUST_NOT_CHANGE")
     begin = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n"
     if exported:
         check(re.fullmatch(r"[0-9A-Fa-f-]{8,128}", exported), "SNAPSHOT_ID_INVALID")
         begin += "SET TRANSACTION SNAPSHOT '"+exported+"';\n"
     return (begin+"SET LOCAL timezone='UTC'; SET LOCAL datestyle='ISO,YMD'; "
             "SET LOCAL extra_float_digits=3; SET LOCAL lock_timeout='5s'; "
-            "SET LOCAL statement_timeout='180s'; SET LOCAL search_path=public,pg_catalog;\n"
+            "SET LOCAL statement_timeout='"+str(statement_seconds)+"s'; SET LOCAL search_path=public,pg_catalog;\n"
             +body+"\nCOMMIT;\n").encode()
 
 def live_psql(pg):
@@ -257,7 +267,11 @@ def comparison(lines):
     return sorted(l for l in lines if not l.startswith(("ledger|","constraint|","shape|")))
 
 def read_snapshot(cmd, *, normalized=False, shapes=False, exported=None, name):
-    out = run(cmd, data=session_sql(snapshot_sql(normalized,shapes),exported=exported),limit=600,name=name)
+    if normalized:
+        check(not exported and cmd==iso_psql(),"NORMALIZED_SNAPSHOT_REQUIRES_CLONE")
+    out = run(cmd, data=session_sql(snapshot_sql(normalized,shapes),exported=exported,
+                  statement_seconds=600 if normalized else 180),
+              limit=1800 if normalized else 600,name=name)
     lines=out.splitlines()
     (WORK/(name+".txt")).write_text(out+"\n")
     return lines
@@ -374,9 +388,47 @@ def capture(pg,m):
     marker("A02D1_BACKUP_SHA256="+digest)
     return backup,raw
 
-def start_isolated(pg,version):
+def private_file(path):
+    st=path.lstat()
+    check(stat.S_ISREG(st.st_mode) and st.st_uid==0 and not(st.st_mode & 0o077),
+          "RESUME_FILE_NOT_PRIVATE")
+    return path
+
+def verify_resume_archive(directory, expected_sha, m):
+    # No live SQL and no backup writes in this path. Trust only the root-owned
+    # retained archive and the source fingerprint from its original MVCC capture.
+    st=directory.lstat()
+    check(stat.S_ISDIR(st.st_mode) and st.st_uid==0 and not(st.st_mode & 0o077),
+          "RESUME_DIRECTORY_NOT_PRIVATE")
+    check(re.fullmatch(r"[a-f0-9]{64}",expected_sha), "RESUME_SHA_INVALID")
+    backup=private_file(directory/"sport_athlete-012.dump")
+    check(backup.stat().st_size>0,"RESUME_ARCHIVE_EMPTY")
+    check(private_file(directory/"SHA256SUMS").read_text()==
+          expected_sha+"  "+backup.name+"\n","RESUME_RECORDED_HASH_MISMATCH")
+    with backup.open("rb") as f:
+        check(hashlib.file_digest(f,"sha256").hexdigest()==expected_sha,"RESUME_ARCHIVE_HASH_MISMATCH")
+    check(json.loads(private_file(directory/"manifest.json").read_text())==
+          [list(x) for x in m],"RESUME_MANIFEST_MISMATCH")
+    preflight=private_file(directory/"live-preflight.stdout").read_text().splitlines()
+    v=preflight[0].split("|")
+    check(len(v)==3 and v[0].isdigit() and v[1].isdigit() and v[2]=="true"
+          and 180000<=int(v[0])<190000 and int(v[1])>0,"RESUME_SOURCE_VERSION_INVALID")
+    check(preflight[1:]==ledger_lines(m[:-1]),"RESUME_SOURCE_LEDGER_MISMATCH")
+    raw=private_file(directory/"live-snapshot-raw.txt").read_text().splitlines()
+    validate(raw,m[:-1])
+    pgimage=private_file(directory/"pg-image-id.stdout").read_text().strip()
+    check(re.fullmatch(r"sha256:[0-9a-f]{64}",pgimage),"RESUME_PG_IMAGE_INVALID")
+    source_mounts=json.loads(private_file(directory/"source-mounts.stdout").read_text())
+    check(isinstance(source_mounts,list) and source_mounts
+          and all(isinstance(x,dict) and isinstance(x.get("Source"),str) for x in source_mounts),
+          "RESUME_SOURCE_MOUNTS_INVALID")
+    return backup,raw,int(v[0]),int(v[1]),pgimage,source_mounts
+
+def start_isolated(pg,version, *, captured_image=None,captured_mounts=None):
     global ISO, ISO_NAME
-    pgimage=docker("inspect","--format","{{.Image}}",pg,name="pg-image-id")
+    pgimage=(captured_image if captured_image is not None else
+             docker("inspect","--format","{{.Image}}",pg,name="pg-image-id"))
+    check((captured_image is None)==(captured_mounts is None),"ISOLATION_SOURCE_AMBIGUOUS")
     check(re.fullmatch(r"sha256:[0-9a-f]{64}",pgimage),"PG_IMAGE_ID_INVALID")
     suffix=WORK.name.rsplit(".",1)[-1]
     name="sam-a02d1-pg-"+suffix.lower().replace("_","-")
@@ -401,7 +453,8 @@ def start_isolated(pg,version):
     ports=json.loads(docker("inspect","--format","{{json .HostConfig.PortBindings}}",ISO,name="iso-ports"))
     check(not ports,"ISOLATED_PORTS_INVALID")
     mounts=json.loads(docker("inspect","--format","{{json .Mounts}}",ISO,name="iso-mounts"))
-    source_mounts=json.loads(docker("inspect","--format","{{json .Mounts}}",pg,name="source-mounts"))
+    source_mounts=(captured_mounts if captured_mounts is not None else
+                   json.loads(docker("inspect","--format","{{json .Mounts}}",pg,name="source-mounts")))
     check(mounts and all(x["Type"]=="volume" and x["Source"] not in {y["Source"] for y in source_mounts} for x in mounts),"ISOLATED_VOLUME_INVALID")
     for _ in range(60):
         r=subprocess.run(DOCKER+["exec",ISO,"pg_isready","-h","127.0.0.1","-U","postgres","-d","postgres"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
@@ -515,11 +568,14 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--selftest",action="store_true")
     parser.add_argument("--capture-and-rehearse",action="store_true")
+    parser.add_argument("--resume-backup",type=Path)
+    parser.add_argument("--backup-sha256")
     args=parser.parse_args()
     m=manifest()
     check(len(TABLES)==26 and sum(map(len,SHAPES.values()))==33,"STATIC_CONTRACT")
     migration_sql()
-    check(not(args.selftest and args.capture_and_rehearse),'AMBIGUOUS_MODE')
+    check(sum((args.selftest,args.capture_and_rehearse,args.resume_backup is not None))==1,'AMBIGUOUS_MODE')
+    check((args.resume_backup is not None)==(args.backup_sha256 is not None),"RESUME_HASH_REQUIRED")
     if args.selftest:
         check(len(constraint_lines())==33 and len(shape_lines())==33,"STATIC_CONTRACT")
         check(b"\\if :applied" in apply_sql(m) and b"\\endif" in apply_sql(m),"STATIC_APPLY")
@@ -536,7 +592,7 @@ def main():
             raise Hold("ENUM_STATIC_NEGATIVE")
         marker("A02D1_STATIC_CONTRACT=PASS")
         return
-    check(args.capture_and_rehearse and not args.selftest and os.geteuid()==0,"EXPLICIT_ROOT_CAPTURE_REQUIRED")
+    check(os.geteuid()==0,"EXPLICIT_ROOT_CAPTURE_REQUIRED")
     os.umask(0o077)
     WORK=Path(tempfile.mkdtemp(prefix="sport-a02d1.",dir="/var/backups"))
     marker("A02D1_WORK="+str(WORK))
@@ -544,6 +600,26 @@ def main():
     run(["git","-C",str(ROOT),"merge-base","--is-ancestor",BASE,"HEAD"],name="qualified-ancestor")
     check(not run(["git","-C",str(ROOT),"diff","--name-only",BASE,"HEAD","--","migrations","src","deploy","package.json","package-lock.json","Dockerfile"],name="qualified-code-diff"),"QUALIFIED_CODE_CHANGED")
     (WORK/"manifest.json").write_text(json.dumps(m,indent=2)+"\n")
+    if args.resume_backup is not None:
+        directory=args.resume_backup
+        check(directory.is_absolute() and directory.parent==Path("/var/backups")
+              and re.fullmatch(r"sport-a02d1\.[a-z0-9_-]+",directory.name)
+              and directory.resolve()==directory,"RESUME_PATH_INVALID")
+        STAGE="RESUME_VERIFY"
+        backup,raw,version,dbsize,pgimage,source_mounts=verify_resume_archive(directory,args.backup_sha256,m)
+        docker_root=Path(docker("info","--format","{{.DockerRootDir}}",name="docker-root"))
+        check(docker_root.is_dir(),"DOCKER_ROOT_INVALID")
+        check(min(df(WORK),df(docker_root))>=6*GIB+6*dbsize,"STORAGE_HEADROOM")
+        check(available_mem()>=2560*1024**2,"RAM_HEADROOM")
+        marker("A02D1_BACKUP=PASS_REUSED_VERIFIED_SNAPSHOT")
+        marker("A02D1_BACKUP_SHA256="+args.backup_sha256)
+        marker("A02D1_SOURCE_DATABASE_BYTES="+str(dbsize))
+        # Deliberately do not discover or connect to live containers. No new
+        # production capture; only the private archived data are used.
+        MONITOR=threading.Thread(target=monitor,args=(docker_root,),daemon=True);MONITOR.start()
+        rehearse(None,version,m,backup,raw,docker_root,
+                 captured_image=pgimage,captured_mounts=source_mounts)
+        return
     lock_path=Path("/run/lock/hetzner-postgres-offsite.lock")
     check(lock_path.is_file(),"BACKUP_LOCK_NOT_FOUND")
     with lock_path.open("r+") as lock:
@@ -568,12 +644,13 @@ def main():
         backup,raw=capture(pg,m)
     rehearse(pg,version,m,backup,raw,docker_root)
 
-def rehearse(pg,version,m,backup,raw,docker_root):
+def rehearse(pg,version,m,backup,raw,docker_root, *, captured_image=None,captured_mounts=None):
     global STAGE
     STAGE="ISOLATED_RESTORE"
-    start_isolated(pg,version)
+    start_isolated(pg,version,captured_image=captured_image,captured_mounts=captured_mounts)
     restore(backup,m,raw)
     STAGE="NORMALIZED_BASELINE"
+    marker("A02D1_NORMALIZED_BASELINE_BUDGET=600s_per_statement_1800s_total")
     baseline=read_snapshot(iso_psql(),normalized=True,shapes=True,name="restored-normalized")
     legacy=validate(baseline,m[:-1],shapes=True)
     check(legacy>0,"NO_LEGACY_VALUES")
