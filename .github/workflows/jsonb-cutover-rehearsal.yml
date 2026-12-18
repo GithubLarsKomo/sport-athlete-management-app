@@ -1,0 +1,17 @@
+name: JSONB cutover transaction rehearsal
+on:
+  push:
+    branches:
+      - ops/jsonb-a02d2a-cutover-20261218
+permissions:
+  contents: read
+jobs:
+  synthetic-cutover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 -B scripts/jsonb-a02d1-host-rehearsal.py --selftest
+      - run: sudo env CI=true GITHUB_ACTIONS=true python3 -B tests/jsonb-a02d1-synthetic-rehearsal.py
