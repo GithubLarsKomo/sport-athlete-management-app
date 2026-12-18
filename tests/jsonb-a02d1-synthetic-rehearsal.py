@@ -155,6 +155,27 @@ try:
     actual=r.read_snapshot(r.live_psql(pg),shapes=True,name="tx-post-commit")
     r.validate(actual,m,shapes=True,constraints=True)
     print("A02D2_TX_COMMIT_AND_POSTFLIGHT=PASS",flush=True)
+    # Reproduce Coolify v4.7.12 ID types; verify Sport-only counts and
+    # never let unrelated app queue/tasks masquerade as Sport status.
+    spec=importlib.util.spec_from_file_location("inventory",root/"scripts/jsonb-cutover-readonly-inventory.py")
+    inv=importlib.util.module_from_spec(spec);spec.loader.exec_module(inv)
+    fixture="""BEGIN;
+      CREATE TEMP TABLE applications(id bigint,name text);
+      CREATE TEMP TABLE application_deployment_queues(application_id varchar,status varchar);
+      CREATE TEMP TABLE scheduled_tasks(id bigint,application_id bigint,enabled boolean,frequency text,command text);
+      CREATE TEMP TABLE scheduled_task_executions(scheduled_task_id bigint,status text);
+      INSERT INTO applications VALUES (17,'sport-athlete-management-app'),(18,'unrelated');
+      INSERT INTO application_deployment_queues VALUES ('17','finished'),('17','queued'),('17','finished'),('18','in_progress'),('bad','queued');
+      INSERT INTO scheduled_tasks VALUES (21,17,false,'0 6 * * *','node scripts/garmin-recent-sync.mjs'),(22,18,true,'0 7 * * *','unrelated');
+      INSERT INTO scheduled_task_executions VALUES (21,'success'),(21,'failed'),(22,'running');
+    """
+    query=lambda x:x.replace("public.","pg_temp.")
+    result=sql("postgres",fixture+"\n"+query(inv.QUEUE)+"\n"+query(inv.TASKS)+"\n"+query(inv.EXECUTIONS)+"\nROLLBACK;","coolify-queue-type-fixture")
+    q,t,e=map(r.json.loads,result.splitlines())
+    assert q=={"finished":2,"queued":1},q
+    assert len(t)==1 and t[0]["enabled"] is False and t[0]["garmin_recent_sync"] is True,t
+    assert e=={"success":1,"failed":1},e
+    print("A02D2_COOLIFY_V4712_TYPED_JOIN_FIXTURE=PASS",flush=True)
     success=True
 finally:
     r.STOP.set()
