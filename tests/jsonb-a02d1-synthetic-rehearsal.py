@@ -109,9 +109,13 @@ try:
     restored=r.verify_resume_archive(r.WORK,sha,m)
     assert restored[:4]==(backup,raw,version,dbsize)
     print("A02D1_RESUME_ARCHIVE_CONTRACT=PASS",flush=True)
-    r.rehearse(None,restored[2],m,restored[0],restored[1],docker_root,
-               captured_image=restored[4],captured_mounts=restored[5])
-    assert r.STAGE=="COMPLETE"
+    r.start_isolated(None,restored[2],captured_image=restored[4],captured_mounts=restored[5])
+    r.restore(backup,m,raw)
+    spec=importlib.util.spec_from_file_location("executor",root/"scripts/jsonb-cutover-isolated-executor.py")
+    executor=importlib.util.module_from_spec(spec);spec.loader.exec_module(executor)
+    executor.r=r
+    executor.cutover.r=r
+    executor.execute(backup,raw,m)
     # This source is an explicitly disposable CI container, not production.
     spec=importlib.util.spec_from_file_location("cutover",root/"scripts/jsonb-cutover-transaction.py")
     cutover=importlib.util.module_from_spec(spec); spec.loader.exec_module(cutover)
