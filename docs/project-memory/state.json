@@ -160,7 +160,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-executor-rehearsal.md",
       "status": "partial",
-      "ref": "0fc513640588100a327f4419d52cdcc39712127f"
+      "ref": "6a90d38063a1057724ec513e33d1875395f8cf2f"
     }
   ],
   "decisions": [
@@ -185,8 +185,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Synthetic archive-only executor, postcommit stage/swap rollback and quarantine retention PASS. Actual Coolify inventory and real archive rehearsal pending; live adapter not qualified.",
-      "nextAction": "Run pinned read-only inventory and archive-only isolated executor using verified existing backup; return aggregate markers, not private logs."
+      "summary": "Coolify 4.7.12 main/HEAD auto-deploy active, ledger and target PASS; queue query type defect corrected; real archive executor not run.",
+      "nextAction": "Confirm corrected typed queue/scheduling CI and rerun read-only inventory; independently run unchanged isolated executor against verified archive."
     }
   ],
   "lastVerified": {
@@ -199,14 +199,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_SYNTHETIC_ISOLATED_EXECUTOR_HOLD_OPERATOR",
+    "status": "HOLD_COOLIFY_QUEUE_AND_REAL_EXECUTOR",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
-    "nextAction": "Run pinned read-only inventory and archive-only isolated executor using verified existing backup; return aggregate markers, not private logs.",
+    "nextAction": "Confirm corrected typed queue/scheduling CI and rerun read-only inventory; independently run unchanged isolated executor against verified archive.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
@@ -235,11 +235,12 @@
     "cutoverOpsCI": 50361084136,
     "cutoverOpsCIStatus": "PASS_SYNTHETIC_ATOMIC_CUTOVER",
     "executorOpsBranch": "ops/jsonb-a02d2b0-20261218",
-    "executorOpsRef": "9cde350d4bfa1f466fe9093b59a8ec38736841d2",
-    "executorCI": 50371674409,
-    "executorCIStatus": "PASS_SYNTHETIC_ARCHIVE_AND_POSTCOMMIT_SWAP",
-    "actualCoolify": "NOT_CAPTURED",
-    "realExecutorRehearsal": "PENDING",
-    "productionExecutor": "NOT_QUALIFIED"
+    "executorOpsRef": "dcd68d422edf8e6adddf374922428008393f7ee8",
+    "executorCI": 50374061129,
+    "executorCIStatus": "IN_PROGRESS_AT_CAPTURE",
+    "actualCoolify": "PARTIAL_CAPTURE_AUTO_DEPLOY_ACTIVE",
+    "realExecutorRehearsal": "NOT_RUN",
+    "productionExecutor": "NOT_QUALIFIED",
+    "actualCoolifyAsOf": "2026-12-18"
   }
 }
