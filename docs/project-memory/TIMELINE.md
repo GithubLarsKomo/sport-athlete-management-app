@@ -35,3 +35,5 @@
 - 2026-12-18 — [A0.2d.2a combined candidate and cutover](events/EVT-20261218-analytics-jsonb-cutover-prepared.md) — combined CI and isolated transaction/rollback PASS; no production cutover.
 
 - 2026-12-18 — [A0.2d.2b.0 isolated executor](events/EVT-20261218-analytics-jsonb-executor-rehearsal.md) — synthetic postcommit recovery and archive-only resource gate PASS; actual host and production adapter remain gated.
+
+- 2026-12-18 — [A0.2d.2b.0e shared-cluster adapter](events/EVT-20261218-analytics-jsonb-shared-adapter.md) — exact multi-DB CI PASS, main advanced; no live cutover.
