@@ -148,7 +148,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-host-rehearsal-ready.md",
       "status": "partial",
-      "ref": "65159debe7b81bd98a48145222fe787adc894826"
+      "ref": "e954631a4f817b716c435284096a89175f507445"
     }
   ],
   "decisions": [
@@ -173,8 +173,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Migration exact-head CI and synthetic host rehearsal passed; real production backup and isolated replay pending.",
-      "nextAction": "Execute pinned A0.2d.1 host script; return aggregate markers only."
+      "summary": "Real production snapshot and restore passed, normalized baseline failed before migration; qualified resume mode available.",
+      "nextAction": "Classify original SQL error locally; resume exact pinned runner from the existing verified archive without production SQL."
     }
   ],
   "lastVerified": {
@@ -194,7 +194,7 @@
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "b3ab161d6448a4a85992fab8260be3c2a838c3b3",
-    "nextAction": "Classify original SQL error locally; after exact CI PASS reuse the verified archive in isolated resume mode.",
+    "nextAction": "Classify original SQL error locally; resume exact pinned runner from the existing verified archive without production SQL.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fcf961892b42b07a6a7eae8935e24c254cde3d92",
@@ -206,7 +206,7 @@
     "opsBranch": "ops/jsonb-a02d1-rehearsal-20261218",
     "opsRef": "e06830167038f0eb9ce508e5e5d9e8dece916ffb",
     "opsCI": 50356598374,
-    "opsCIStatus": "pending_at_capture",
+    "opsCIStatus": "PASS_SYNTHETIC_RESUME_REHEARSAL",
     "reviewedMain": "0a6e55d4b938dba007dd46da0f9efbe19288009c",
     "reviewedMainCI": 50325304733,
     "cutoverDependency": "Synchronize PR #54 with current main and requalify before merge/cutover.",
