@@ -147,3 +147,5 @@ The global delivery status above is historical and requires separate reconciliat
 - [Shared-cluster target adapter](events/EVT-20261218-analytics-jsonb-shared-adapter.md) — fresh direct stage restore, outcome resolution, one-shot approvals and neighboring DB protection PASS in PG18 fixture; live release pin HOLD.
 
 - [Renewed candidate and host runner](events/EVT-20261218-analytics-jsonb-host-runner.md) — combined CI and runner fixture PASS, actual renewed live admission pending.
+
+- [Sport-only writer fence](events/EVT-20261218-analytics-jsonb-writer-fence.md) — actual isolated Traefik, image archive and PG18 role fence CI PASS; operator maintenance pending.
