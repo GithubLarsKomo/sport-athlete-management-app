@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A0.2d.2b.0e shared-cluster adapter. No live CLI.
-Qualification admits only a disposable network-none fixture. A later live
-entry point must bind external fence, offsite and approval receipts.
+Fixture qualification is isolated. Production binding is implemented as a
+library with canonical lease, pinned target and separate operator receipts;
+a separately approved entry point and real admission are still required.
 """
 import fcntl, hashlib, importlib.util, json, os, re, stat, subprocess, time
 from pathlib import Path
@@ -131,6 +132,7 @@ class Target:
     def source_contract(self):
         v=self.sql(DB,"""SELECT (
         NOT EXISTS(SELECT 1 FROM pg_tables WHERE schemaname='public' AND tableowner<>'sport_athlete_migrator')
+        AND NOT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND nspname NOT LIKE 'pg_%')
         AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('public','pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%' AND c.relkind IN ('r','p','S','v','m','f'))
         AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('v','m','f','p'))
         AND (SELECT count(*) FROM pg_sequences WHERE schemaname='public')=1
@@ -196,6 +198,7 @@ class Adapter:
     def prepare(self):
         t=self.t;check(self.phase=="NEW","ADAPTER_PHASE")
         t.authorize("prepare")
+        check(not any((r.WORK/n).exists() for n in ("sport_athlete-012.dump","sport_athlete-012.dump.partial","adapter-prepared.json","adapter-prepared.partial")),"EXISTING_RECOVERY_EVIDENCE")
         t.fence(t.source_oid);t.source_contract()
         dbsize=int(t.sql(DB,"SELECT pg_database_size(current_database());","adapter-db-size",readonly=True))
         docker_root=Path(r.docker("info","--format","{{.DockerRootDir}}",name="adapter-docker-root"))
@@ -337,6 +340,7 @@ COMMIT;"""
 
 CANDIDATE="d99fe43f7dbef4b0064f377f6c7bf33ddb313b47"
 OLD_REVISION="0a6e55d4b938dba007dd46da0f9efbe19288009c"
+CANDIDATE_TREE="3d9629d12af50161c09527eee6bce40d57367829"
 OLD_IMAGE="sha256:7c99ce58795c469fbdd1158bef9169c659f213e0d03577f48bb8efaed6aea2b6"
 
 def approval_contract(receipt,action,pins,prepared_sha=None,archive_sha=None,stage_oid=None):
@@ -348,16 +352,18 @@ def approval_contract(receipt,action,pins,prepared_sha=None,archive_sha=None,sta
           and receipt.get("ingress_closed") is True and receipt.get("external_writers_frozen") is True
           and receipt.get("no_productive_write_release") is True,"APPROVAL_SCOPE_HOLD")
     if action!="prepare":
+        check(all(isinstance(x,str) and re.fullmatch(r"[a-f0-9]{64}",x) for x in (prepared_sha,archive_sha))
+              and isinstance(stage_oid,str) and re.fullmatch(r"[0-9]{1,10}",stage_oid),"APPROVAL_EVIDENCE_FORMAT")
         check(receipt.get("prepared_sha256")==prepared_sha and receipt.get("archive_sha256")==archive_sha
               and receipt.get("stage_oid")==stage_oid and receipt.get("offsite_recovery_verified") is True
               and isinstance(receipt.get("offsite_evidence_ref"),str) and bool(receipt["offsite_evidence_ref"].strip()),"APPROVAL_RECOVERY_EVIDENCE_HOLD")
 
-def coolify_fence_contract(settings,queue,tasks,executions):
+def coolify_fence_contract(settings,queue,tasks,executions,expected_pin):
     check(len(settings)==1,"COOLIFY_APP_NOT_UNIQUE")
     s=settings[0]
     check(s.get("branch")=="main" and s.get("auto_deploy") is False and s.get("preview_deploy") is False
           and s.get("pre_hook_present") is False and s.get("post_hook_present") is False
-          and s.get("build_pack")=="dockerfile" and re.fullmatch(r"[a-f0-9]{40}",s.get("commit_pin") or ""),"COOLIFY_DEPLOYMENT_FENCE")
+          and s.get("build_pack")=="dockerfile" and re.fullmatch(r"[a-f0-9]{40}",expected_pin) and s.get("commit_pin")==expected_pin,"COOLIFY_DEPLOYMENT_FENCE")
     check(all(k in {"finished","failed","cancelled-by-user","skipped"} or n==0 for k,n in queue.items()),"COOLIFY_QUEUE_BUSY")
     check(all(t.get("enabled") is False for t in tasks),"COOLIFY_TASK_ENABLED")
     check(all(k in {"success","failed"} or n==0 for k,n in executions.items()),"COOLIFY_TASK_BUSY")
@@ -367,7 +373,9 @@ class ProductionTarget(Target):
     No CLI calls this class at the qualification gate. Every operation requires
     canonical backup lease, private evidence and actual Coolify writer fence.
     """
-    def __init__(self,container,image,system_identifier,source_oid,lease):
+    def __init__(self,container,image,system_identifier,source_oid,lease,deployment_pin):
+        check(re.fullmatch(r"[a-f0-9]{40}",deployment_pin),"DEPLOYMENT_PIN_REQUIRED")
+        self.deployment_pin=deployment_pin
         super().__init__(container,image,system_identifier,source_oid,"postgres-prod",lease)
     def scope(self):
         check(os.geteuid()==0 and os.environ.get("GITHUB_ACTIONS")!="true","PRODUCTION_ROOT_REQUIRED")
@@ -376,12 +384,21 @@ class ProductionTarget(Target):
         check(stat.S_ISDIR(s.st_mode) and s.st_uid==0 and not(s.st_mode&0o077),"PRIVATE_EVIDENCE_DIRECTORY_REQUIRED")
         check(self.lease.path==CANONICAL_LOCK,"CANONICAL_BACKUP_LEASE_REQUIRED")
         self.lease.verify()
+        check(r.MONITOR is not None and r.MONITOR.is_alive() and not r.ABORT.is_set(),"PRODUCTION_RESOURCE_MONITOR_REQUIRED")
     def pins(self):
-        return {"container":self.container,"image":self.image,"system_identifier":self.system_identifier,"source_oid":self.source_oid}
+        return {"container":self.container,"image":self.image,"system_identifier":self.system_identifier,"source_oid":self.source_oid,"deployment_pin":self.deployment_pin,"old_image":OLD_IMAGE}
     def authorize(self,action,prepared_sha=None,archive_sha=None,stage_oid=None):
         self.verify()
         p=r.private_file(self.work/("approval-"+action+".json"))
         approval_contract(json.loads(p.read_text()),action,self.pins(),prepared_sha,archive_sha,stage_oid)
+        check(not r.run(["git","-C",str(r.ROOT),"status","--porcelain","--untracked-files=all"],name="production-code-clean"),"DIRTY_CHECKOUT")
+        r.run(["git","-C",str(r.ROOT),"merge-base","--is-ancestor",CANDIDATE,"HEAD"],name="production-code-ancestor")
+        check(not r.run(["git","-C",str(r.ROOT),"diff","--name-only",CANDIDATE,"HEAD","--","migrations","src","deploy","package.json","package-lock.json","Dockerfile"],name="production-code-diff"),"QUALIFIED_CODE_CHANGED")
+        if action=="prepare":
+            check(self.deployment_pin==OLD_REVISION,"PREPARE_OLD_DEPLOYMENT_PIN")
+        elif action=="migrate":
+            tree=r.run(["git","-C",str(r.ROOT),"show","-s","--format=%T",self.deployment_pin],name="production-deployment-tree")
+            check(tree==CANDIDATE_TREE,"DEPLOYMENT_TREE_NOT_QUALIFIED")
     def verify(self):
         self.scope();check(r.WORK==self.work,"TARGET_WORKSPACE_CHANGED")
         current=r.discover("postgres-prod")
@@ -401,7 +418,7 @@ class ProductionTarget(Target):
         name=inv.run(inv.D+["exec","coolify-db","sh","-ec",'u="$POSTGRES_DB"; test -n "$u" || u=coolify; printf "%s" "$u"'])
         check(re.fullmatch(r"[A-Za-z0-9_]+",name),"COOLIFY_DB_NAME")
         data=[json.loads(inv.psql("coolify-db",name,q)) for q in (inv.SETTINGS,inv.QUEUE,inv.TASKS,inv.EXECUTIONS)]
-        coolify_fence_contract(*data)
+        coolify_fence_contract(*data,self.deployment_pin)
         # Exclusion lock remains held; do not start or stop the backup service.
         check(r.run(["systemctl","is-active","hetzner-postgres-offsite.timer"],name="production-backup-timer")=="active","OFFSITE_TIMER_INACTIVE")
         check(r.run(["systemctl","is-active","hetzner-postgres-offsite.service"],name="production-backup-service",ok=(0,3))=="inactive","POSTGRES_BACKUP_SERVICE_BUSY")
