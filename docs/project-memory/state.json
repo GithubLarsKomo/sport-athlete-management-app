@@ -148,7 +148,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-host-rehearsal-ready.md",
       "status": "partial",
-      "ref": "e954631a4f817b716c435284096a89175f507445"
+      "ref": "0c30c4eb302fd30dc366d6839d10a6a119ec386e"
     }
   ],
   "decisions": [
@@ -173,8 +173,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Real production snapshot and restore passed, normalized baseline failed before migration; qualified resume mode available.",
-      "nextAction": "Classify original SQL error locally; resume exact pinned runner from the existing verified archive without production SQL."
+      "summary": "Real-data isolated migration and semantic/resource gates passed; production cutover remains blocked pending integrated candidate and fresh rollback point.",
+      "nextAction": "A0.2d.2a synchronize repair PR #54 with current main, requalify exact combined head and prepare quiesced cutover/rollback plan; no merge or deployment."
     }
   ],
   "lastVerified": {
@@ -187,14 +187,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_NORMALIZED_BASELINE",
+    "status": "PASS_REAL_REHEARSAL_HOLD_CUTOVER",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "b3ab161d6448a4a85992fab8260be3c2a838c3b3",
-    "nextAction": "Classify original SQL error locally; resume exact pinned runner from the existing verified archive without production SQL.",
+    "nextAction": "A0.2d.2a synchronize repair PR #54 with current main, requalify exact combined head and prepare quiesced cutover/rollback plan; no merge or deployment.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fcf961892b42b07a6a7eae8935e24c254cde3d92",
@@ -212,7 +212,10 @@
     "cutoverDependency": "Synchronize PR #54 with current main and requalify before merge/cutover.",
     "realBackup": "PASS_LOCAL_SCOPED_SNAPSHOT",
     "realRestore": "PASS_SOURCE_SNAPSHOT_MATCH",
-    "realMigration": "NOT_RUN",
-    "verifiedLiveRevision": "0a6e55d4b938dba007dd46da0f9efbe19288009c"
+    "realMigration": "PASS_LOCAL_BACKUP_ISOLATED_REHEARSAL",
+    "verifiedLiveRevision": "0a6e55d4b938dba007dd46da0f9efbe19288009c",
+    "realSemanticEquivalence": "PASS_26_TABLES_33_FIELDS",
+    "realResourceGate": "PASS_NEAR_MEMORY_THRESHOLD",
+    "realMigrationSeconds": 92.384
   }
 }
