@@ -4,21 +4,7 @@ import assert from 'node:assert/strict';
 import { loadConfig } from '../src/config.mjs';
 import { createDatabase } from '../src/persistence/db.mjs';
 
-const expected = {
-  athlete_profiles:{payload_json:'object'},
-  seasons:{payload_json:'object'},mesocycles:{payload_json:'object'},microcycles:{payload_json:'object'},
-  planned_sessions:{payload_json:'object'},daily_checkins:{payload_json:'object'},completed_sessions:{payload_json:'object'},
-  adaptation_decisions:{input_snapshot_json:'object',previous_plan_json:'object|null',decision_json:'object',revised_plan_json:'object|null'},
-  training_plan_revisions:{revision_json:'object'},audit_log:{details_json:'object'},
-  specialist_artifacts:{payload_json:'object',provenance_json:'object|null'},
-  specialist_reasoning_runs:{selected_types_json:'array',result_json:'array|null'},
-  activities:{canonical_summary_json:'object'},
-  activity_sources:{summary_json:'object',intervals_json:'array',samples_json:'array',raw_payload_json:'object'},
-  activity_journal_entries:{deviations_json:'array'},
-  training_plan_imports:{producer_json:'object',source_refs_json:'array',bundle_json:'object'},
-  performance_test_protocols:{definition_json:'object'},
-  performance_tests:{protocol_snapshot_json:'object',warm_up_json:'object',environment_json:'object',expected_targets_json:'object',result_json:'object|null',interpretation_refs_json:'array'}
-};
+import { jsonbShapes as expected } from '../src/persistence/jsonb-shape-contract.mjs';
 const url=new URL(process.env.DATABASE_URL||'postgres://invalid.invalid');
 if(process.env.NODE_ENV!=='development'||process.env.AUTH_MODE!=='dev'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||url.pathname!=='/sport_athlete')throw Error('ISOLATED_CI_DATABASE_REQUIRED');
 const db=createDatabase(loadConfig());
