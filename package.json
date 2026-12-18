@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@garmin/fitsdk": "21.213.0",
-    "postgres": "^3.4.9"
+    "postgres": "^3.4.9",
+    "saxes": "6.0.0"
   }
 }

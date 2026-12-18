@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { normalizeGarminFit } from './activity-import.mjs';
-import { extractSingleFit, GarminError, ZIP_MAX_BYTES } from './garmin-fit-archive.mjs';
+import { normalizeGarminTcx } from './garmin-tcx.mjs';
+import { extractSingleActivity, GarminError, ZIP_MAX_BYTES } from './garmin-fit-archive.mjs';
 
 const HOST = 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
@@ -82,11 +83,15 @@ export async function createGarminClient(apiKey, { fetchImpl = globalThis.fetch 
       const id=safeId(activityId);
       const zip=await read(fetchImpl,'/download-service/files/activity/'+id,'GET','Bearer '+token,
         'application/zip, application/x-zip-compressed, application/octet-stream','DOWNLOAD',ZIP_MAX_BYTES);
-      const fit=extractSingleFit(zip);
+      const {format,bytes}=extractSingleActivity(zip);
       let activity;
-      try { activity=await normalizeGarminFit(fit.toString('base64'),'garmin-'+id+'.fit'); }
-      catch { fail('FIT_DECODE'); }
-      if(!activity.startedAt||!activity.rawSha256||!activity.activityType) fail('FIT_NORMALIZED');
+      if(format==='fit'){
+        try { activity=await normalizeGarminFit(bytes.toString('base64'),'garmin-'+id+'.fit'); }
+        catch { fail('FIT_DECODE'); }
+      }else{
+        activity=normalizeGarminTcx(bytes,'garmin-'+id+'.tcx');
+      }
+      if(!activity.startedAt||!activity.rawSha256||!activity.activityType) fail(format==='fit'?'FIT_NORMALIZED':'TCX_NORMALIZED');
       // Keep native FIT identity for compatibility with prior manual uploads.
       // Cloud activity ID is distinct, retained as provenance until G1b
       // validates conflict/revision semantics against existing DB constraints.
