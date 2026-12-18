@@ -193,6 +193,10 @@ def snapshot_sql(normalized=False, include_shapes=False):
         cols = SHAPES.get(t, {})
         if normalized and cols:
             expr += " || jsonb_build_object("+",".join("'"+c+"',"+decode("t."+c) for c in cols)+")"
+        # Bind SQL NULL vs JSON null to each row, not just aggregate counts.
+        if cols:
+            flags="jsonb_build_object("+",".join("'"+c+"',t."+c+" IS NULL" for c in cols)+")"
+            expr="jsonb_build_object('row',("+expr+"),'jsonb_sql_null',"+flags+")"
         # Hash each row inside PG, then hash the sorted multiset of row hashes.
         # Neither raw rows nor measurement values are emitted from PostgreSQL.
         commands.append(
@@ -373,7 +377,7 @@ def start_isolated(pg,version):
     # Reuse exact locally installed production PG image, but no production
     # volume/env, no published ports, no network connectivity and no restart.
     ISO_NAME=name
-    ISO=docker("run","-d","--name",name,"--label","sam.rehearsal="+WORK.name,
+    ISO=docker("run","-d","--pull","never","--name",name,"--label","sam.rehearsal="+WORK.name,
         "--network","none","--log-driver","none","--restart","no",
         "--memory","1536m","--memory-swap","1536m","--cpus","1","--pids-limit","128","--shm-size","128m",
         "--security-opt","no-new-privileges",
@@ -385,6 +389,8 @@ def start_isolated(pg,version):
     # Verify isolation and no bind mounts or production volume reuse.
     meta=json.loads(docker("inspect","--format","{{json .HostConfig.NetworkMode}}",ISO,name="iso-network"))
     check(meta=="none","ISOLATED_NETWORK_INVALID")
+    limits=docker("inspect","--format","{{.HostConfig.Memory}}|{{.HostConfig.MemorySwap}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.PidsLimit}}",ISO,name="iso-limits")
+    check(limits==f"{MEM_LIMIT}|{MEM_LIMIT}|1000000000|128","ISOLATED_LIMITS_INVALID")
     ports=json.loads(docker("inspect","--format","{{json .HostConfig.PortBindings}}",ISO,name="iso-ports"))
     check(not ports,"ISOLATED_PORTS_INVALID")
     mounts=json.loads(docker("inspect","--format","{{json .Mounts}}",ISO,name="iso-mounts"))
@@ -525,7 +531,7 @@ def main():
         return
     check(args.capture_and_rehearse and not args.selftest and os.geteuid()==0,"EXPLICIT_ROOT_CAPTURE_REQUIRED")
     os.umask(0o077)
-    WORK=Path(tempfile.mkdtemp(prefix="sport-a02d1.",dir="/var/tmp"))
+    WORK=Path(tempfile.mkdtemp(prefix="sport-a02d1.",dir="/var/backups"))
     marker("A02D1_WORK="+str(WORK))
     check(not run(["git","-C",str(ROOT),"status","--porcelain","--untracked-files=all"],name="git-status"),"DIRTY_CHECKOUT")
     run(["git","-C",str(ROOT),"merge-base","--is-ancestor",BASE,"HEAD"],name="qualified-ancestor")
