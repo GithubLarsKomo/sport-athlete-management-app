@@ -3,6 +3,8 @@ import { normalizeGarminFit } from './activity-import.mjs';
 import { normalizeGarminTcx } from './garmin-tcx.mjs';
 import { extractSingleActivity, GarminError, ZIP_MAX_BYTES } from './garmin-fit-archive.mjs';
 
+import { probeWellnessWindow } from './garmin-wellness-probe.mjs';
+
 const HOST = 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 const LIST_PATH = '/activitylist-service/activities/search/activities';
@@ -45,6 +47,14 @@ export async function createGarminClient(apiKey, { fetchImpl = globalThis.fetch 
     if(!Number.isFinite(exp)||exp<=Date.now()/1000) fail('TOKEN_EXPIRY');
   } catch(e) { if(e instanceof GarminError) throw e; fail('TOKEN_FORMAT'); }
   return {
+    async probeWellness({from,to}){
+      return probeWellnessWindow({from,to,readJson:async path=>{
+        const bytes=await read(fetchImpl,path,'GET','Bearer '+token,'application/json','WELLNESS',4*1024*1024);
+        try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
+        catch{fail('WELLNESS_JSON');}
+        finally{bytes.fill(0);}
+      }});
+    },
     // Explicit, bounded offset pages. No automatic retries/cursor mutation.
     async listPage({start=0,limit=20}={}) {
       if(!Number.isSafeInteger(start)||start<0||start>10000||!Number.isInteger(limit)||limit<1||limit>100) fail('LIST_RANGE');
