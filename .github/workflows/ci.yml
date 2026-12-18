@@ -11,6 +11,10 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        schema: [upgrade, fresh]
     services:
       postgres:
         image: postgres:18.6-alpine
@@ -42,13 +46,27 @@ jobs:
       - run: bash -n scripts/garmin-g2a2-isolated-acceptance.sh
       - run: bash -n scripts/garmin-target-preflight.sh
       - run: bash -n scripts/garmin-host-discovery.sh
-      - run: npm run migrate
-      - run: npm run ready
-      - run: npm run test:integration
+      - name: Stage historical schema 012
+        if: matrix.schema == 'upgrade'
+        run: node scripts/jsonb-upgrade-ci.mjs baseline
+      - name: Fresh schema 013
+        if: matrix.schema == 'fresh'
+        run: npm run migrate
+      - name: Full integration suite on baseline or fresh schema
+        run: npm run test:integration
+        env:
+          JSONB_CI_LEGACY_SCHEMA: ${{ matrix.schema == 'upgrade' && '1' || '0' }}
       - run: node scripts/check-jsonb-shapes-ci.mjs
+      - name: Nonempty 012 to 013 migration acceptance
+        if: matrix.schema == 'upgrade'
+        run: node scripts/jsonb-upgrade-ci.mjs exercise
+      - run: node scripts/check-jsonb-shapes-ci.mjs
+      - run: npm run ready
       - run: npm run reconcile
       - run: bash -n scripts/sport-provision-db.sh && bash -n scripts/sport-db-provision-isolated.sh
       - run: bash -n scripts/sport-db-migrate-fresh.sh
       - run: bash -n scripts/sport-coolify-preflight.sh
-      - run: docker build -t sport-athlete-management-app:ci .
-      - run: bash scripts/sport-db-provision-isolated.sh sport-athlete-management-app:ci
+      - if: matrix.schema == 'fresh'
+        run: docker build -t sport-athlete-management-app:ci .
+      - if: matrix.schema == 'fresh'
+        run: bash scripts/sport-db-provision-isolated.sh sport-athlete-management-app:ci
