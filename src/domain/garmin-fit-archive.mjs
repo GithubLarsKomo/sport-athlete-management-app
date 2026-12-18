@@ -10,7 +10,7 @@ const check = (v, code = 'ZIP_STRUCTURE') => { if (!v) fail(code); };
 
 // Strict subset: single ordinary FIT entry; no disk extraction, no Zip64,
 // encryption, path components, other entries, or trailing data.
-export function extractSingleFit(input) {
+function extract(input, allowTcx) {
   const b = Buffer.from(input);
   check(b.length >= 22 && b.length <= ZIP_MAX_BYTES, 'ZIP_SIZE');
   let end = -1;
@@ -33,7 +33,10 @@ export function extractSingleFit(input) {
   check(b.readUInt16LE(cd+34) === 0 && b.readUInt32LE(cd+42) === 0);
   check(46 + nameLength + extra + comment === size);
   const name = b.subarray(cd+46,cd+46+nameLength);
-  check(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}\.fit$/i.test(name.toString('latin1')), 'ZIP_FILENAME');
+  const filename=name.toString('latin1');
+  check((allowTcx?/^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}\.(?:fit|tcx)$/i:/^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}\.fit$/i).test(filename), 'ZIP_FILENAME');
+  const format=filename.toLowerCase().endsWith('.tcx')?'tcx':'fit';
+  if(format==='tcx')check(!filename.includes('..'),'ZIP_FILENAME');
   // Reject symlink and non-regular Unix file types.
   const mode = b.readUInt32LE(cd+38) >>> 16;
   check((mode & 0xf000) === 0 || (mode & 0xf000) === 0x8000, 'ZIP_UNSUPPORTED');
@@ -57,6 +60,10 @@ export function extractSingleFit(input) {
     fit = method === 0 ? b.subarray(offset,stop) : inflateRawSync(b.subarray(offset,stop), {maxOutputLength: FIT_MAX_BYTES});
   } catch { fail('ZIP_DEFLATE'); }
   check(fit.length === unpacked && crc32(fit) === crc, 'ZIP_INTEGRITY');
-  check(fit.length >= 14 && [12,14].includes(fit[0]) && fit.toString('ascii',8,12) === '.FIT', 'FIT_SIGNATURE');
-  return Buffer.from(fit);
+  if(format==='fit')check(fit.length >= 14 && [12,14].includes(fit[0]) && fit.toString('ascii',8,12) === '.FIT', 'FIT_SIGNATURE');
+  return {format,bytes:Buffer.from(fit)};
 }
+
+// Legacy FIT-only contract remains strict. Activity dispatch must validate TCX XML separately.
+export function extractSingleFit(input){return extract(input,false).bytes;}
+export function extractSingleActivity(input){return extract(input,true);}
