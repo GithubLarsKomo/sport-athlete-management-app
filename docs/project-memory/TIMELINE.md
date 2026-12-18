@@ -23,3 +23,5 @@
 - 2026-09-28 14:07 +02:00 — [EVT-20260928-140703-vi-005-delivered](events/EVT-20260928-140703-vi-005-delivered.md) — PR #37 merged as `1204178245e4`; exact-head review PASS / PASS WITH NOTES; review CI #130 and main CI #131 green; Issue #25 completed; VI-006/#26 becomes active.
 
 - 2026-12-17 — [Analytics A0 static evidence](events/EVT-20261217-analytics-a0-static.md) — verified baseline schema and capability inventory; proposed analytics contracts; read-only live probe prepared; production evidence pending.
+
+- 2026-12-18 — [A0 live JSONB representation finding](events/EVT-20261218-analytics-jsonb-hold.md) — live aggregate capture and sampled decoding verified; repair scope and full data coverage pending.
