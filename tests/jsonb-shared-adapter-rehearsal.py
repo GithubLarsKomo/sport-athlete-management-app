@@ -8,6 +8,9 @@ root=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("adapter",root/"scripts/jsonb-cutover-shared-adapter.py")
 a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
 r=a.r
+spec=importlib.util.spec_from_file_location("runner",root/"scripts/jsonb-cutover-host-runner.py")
+runner=importlib.util.module_from_spec(spec);spec.loader.exec_module(runner)
+runner.a=a;runner.r=r
 os.umask(0o077)
 r.WORK=Path(tempfile.mkdtemp(prefix="sam-adapter-fixture.",dir="/var/tmp"))
 suffix=r.WORK.name.rsplit(".",1)[-1]
@@ -109,7 +112,9 @@ try:
         rejects(lambda:a.Adapter(t).prepare(),"TARGET_WRITER_FENCE")
         sql("postgres","REVOKE CONNECT ON DATABASE sport_athlete FROM neighbor_one_app;","fixture-cross-revoke")
         print("A02D2E_NEGATIVE_ADMISSION=PASS_LOCK_PIN_SCOPE_LOGIN_METADATA_COLLISION_CROSS_ACCESS",flush=True)
-        adapter=a.Adapter(t);adapter.prepare()
+        assert runner.execute_phase(t,"prepare")=="PREPARED"
+        prepared_sha=a.sha(r.WORK/"adapter-prepared.json")
+        adapter=a.Adapter.resume(t,prepared_sha)
         assert t.inventory()["sport_athlete"]["oid"]==oid
         assert t.inventory()["sport_athlete_rb_stage"]["allow"] is False
         assert siblings()==sibling_before
@@ -127,6 +132,7 @@ try:
         assert adapter.migrate(fixture_lost_receipt=True)=="COMMITTED_013"
         adapter=a.Adapter.resume(t,prepared_sha)
         assert adapter.phase=="COMMITTED_013"
+        assert runner.execute_phase(t,"classify",prepared_sha)=="COMMITTED_013"
         assert adapter.classify()=="COMMITTED_013"
         # Unknown outcome under changed metadata must not trigger a retry/swap.
         sql("postgres","ALTER DATABASE sport_athlete CONNECTION LIMIT 9;","fixture-unknown")
@@ -136,7 +142,7 @@ try:
         assert adapter.classify()=="COMMITTED_013"
         print("A02D2E_COMMIT_CLASSIFICATION=PASS_ABORTED_COMMITTED_WITHOUT_RECEIPT_UNKNOWN",flush=True)
         assert adapter.rollback(fixture_swap_fault=True)=="SWAP_ABORTED"
-        assert adapter.rollback()=="RESTORED_012"
+        assert runner.execute_phase(t,"rollback",prepared_sha)=="RESTORED_012"
         assert t.inventory()=={"sport_athlete":{"oid":adapter.stage_oid,"allow":True},"sport_athlete_rb_quarantine":{"oid":oid,"allow":False}}
         # Inspect retained 013 under fixture fence, then reseal it.
         sql("postgres","ALTER DATABASE sport_athlete_rb_quarantine ALLOW_CONNECTIONS true;","fixture-quarantine-open")
@@ -179,6 +185,22 @@ try:
     rejects(lambda:a.coolify_fence_contract([s],{},[{"enabled":True}],{},a.OLD_REVISION),"COOLIFY_TASK_ENABLED")
     rejects(lambda:a.coolify_fence_contract([s],{},[],{"running":1},a.OLD_REVISION),"COOLIFY_TASK_BUSY")
     print("A02D2E_PRODUCTION_POLICY=PASS_RECEIPTS_ONE_SHOT_AND_COOLIFY_FENCE",flush=True)
+    from types import SimpleNamespace
+    args=SimpleNamespace(action="migrate",work=r.WORK,confirm="SPORT_CUTOVER_MIGRATE",admission_sha256="b"*64,prepared_sha256=prepared_sha,deployment_pin=a.CANDIDATE)
+    runner.validate_phase_args(args)
+    rejects(lambda:runner.validate_phase_args(SimpleNamespace(**{**vars(args),"confirm":None})),"EXPLICIT_PHASE_CONFIRMATION_REQUIRED")
+    rejects(lambda:runner.validate_phase_args(SimpleNamespace(**{**vars(args),"prepared_sha256":None})),"PREPARED_EVIDENCE_ARGUMENT")
+    evidence={"candidate":a.CANDIDATE,"candidate_tree":a.CANDIDATE_TREE,"old_revision":a.OLD_REVISION,"old_image":a.OLD_IMAGE,"container":pg,"image":image,"system_identifier":sysid,"source_oid":oid,"ledger_012":True,"runtime_target":True,"source_metadata_supported":True,"flags_safe":True,"stage_collisions":0}
+    runner.validate_admission(evidence)
+    rejects(lambda:runner.validate_admission({**evidence,"old_revision":"0"*40}),"LIVE_REVISION_NOT_REVIEWED")
+    rejects(lambda:runner.validate_admission({**evidence,"old_image":"sha256:"+"0"*64}),"OLD_IMAGE_MISMATCH")
+    rejects(lambda:runner.validate_admission({**evidence,"source_metadata_supported":False}),"ADMISSION_DATABASE")
+    rejects(lambda:runner.validate_admission({**evidence,"flags_safe":False}),"ADMISSION_SCOPE")
+    a.durable_json(r.WORK/"admission.json",evidence)
+    assert runner.read_evidence(r.WORK,a.sha(r.WORK/"admission.json"))==evidence
+    rejects(lambda:runner.read_evidence(r.WORK,"0"*64),"ADMISSION_SHA_MISMATCH")
+    print("A02D21_RUNNER_PHASE_DISPATCH=PASS_PREPARE_CLASSIFY_ROLLBACK",flush=True)
+    print("A02D21_RUNNER_ADMISSION_CONTRACT=PASS_PINS_CONFIRMATION_EVIDENCE",flush=True)
     success=True
 finally:
     if neighbor_session and neighbor_session.poll() is None:
