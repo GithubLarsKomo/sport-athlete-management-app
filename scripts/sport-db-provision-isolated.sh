@@ -77,7 +77,7 @@ sql -d postgres -c "ALTER ROLE sport_athlete_migrator LOGIN PASSWORD 'synthetic-
 out="$(docker run --rm --network "$net" --log-driver none \
   -e NODE_ENV=development -e AUTH_MODE=dev -e DATABASE_URL=postgresql://sport_athlete_migrator:synthetic-migrator-test-only@db:5432/sport_athlete \
   "$image" node scripts/migrate.mjs)"
-grep -Fq '0 newly applied, 12 known' <<<"$out"
+grep -Fq '0 newly applied, 13 known' <<<"$out"
 sql -d postgres -c 'ALTER ROLE sport_athlete_migrator NOLOGIN'
 sql -d postgres -c "ALTER ROLE sport_athlete_app LOGIN PASSWORD 'synthetic-runtime-test-only'"
 sql -d postgres -c 'ALTER ROLE sport_athlete_migrator NOLOGIN'
