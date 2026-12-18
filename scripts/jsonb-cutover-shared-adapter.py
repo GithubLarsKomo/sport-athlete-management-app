@@ -339,9 +339,11 @@ COMMIT;"""
         return self.phase
 
 
-CANDIDATE="d99fe43f7dbef4b0064f377f6c7bf33ddb313b47"
+CANDIDATE="fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a"
 OLD_REVISION="0a6e55d4b938dba007dd46da0f9efbe19288009c"
-CANDIDATE_TREE="3d9629d12af50161c09527eee6bce40d57367829"
+CANDIDATE_TREE="059b72ebd9d7b401a2dee783df3da68239585c68"
+REVIEWED_MAIN="93739a0341c08ecccaa63349c461d1d385ddf5bf"
+REVIEWED_OLD_REVISIONS={OLD_REVISION,REVIEWED_MAIN}
 OLD_IMAGE="sha256:7c99ce58795c469fbdd1158bef9169c659f213e0d03577f48bb8efaed6aea2b6"
 
 def approval_contract(receipt,action,pins,prepared_sha=None,archive_sha=None,stage_oid=None):
@@ -390,9 +392,12 @@ class ProductionTarget(Target):
     No CLI calls this class at the qualification gate. Every operation requires
     canonical backup lease, private evidence and actual Coolify writer fence.
     """
-    def __init__(self,container,image,system_identifier,source_oid,lease,deployment_pin):
+    def __init__(self,container,image,system_identifier,source_oid,lease,deployment_pin,old_revision,old_image):
         check(re.fullmatch(r"[a-f0-9]{40}",deployment_pin),"DEPLOYMENT_PIN_REQUIRED")
         os.umask(0o077)
+        check(old_revision in REVIEWED_OLD_REVISIONS and re.fullmatch(r"sha256:[a-f0-9]{64}",old_image),"OLD_RELEASE_PIN")
+        check(old_revision!=OLD_REVISION or old_image==OLD_IMAGE,"OLD_IMAGE_MISMATCH")
+        self.old_revision=old_revision;self.old_image=old_image
         self.deployment_pin=deployment_pin
         super().__init__(container,image,system_identifier,source_oid,"postgres-prod",lease)
     def scope(self):
@@ -404,7 +409,7 @@ class ProductionTarget(Target):
         self.lease.verify()
         check(r.MONITOR is not None and r.MONITOR.is_alive() and not r.ABORT.is_set(),"PRODUCTION_RESOURCE_MONITOR_REQUIRED")
     def pins(self):
-        return {"container":self.container,"image":self.image,"system_identifier":self.system_identifier,"source_oid":self.source_oid,"deployment_pin":self.deployment_pin,"old_image":OLD_IMAGE}
+        return {"container":self.container,"image":self.image,"system_identifier":self.system_identifier,"source_oid":self.source_oid,"deployment_pin":self.deployment_pin,"old_revision":self.old_revision,"old_image":self.old_image}
     def authorize(self,action,prepared_sha=None,archive_sha=None,stage_oid=None):
         self.verify()
         p=r.private_file(self.work/("approval-"+action+".json"))
@@ -414,7 +419,7 @@ class ProductionTarget(Target):
         r.run(["git","-C",str(r.ROOT),"merge-base","--is-ancestor",CANDIDATE,"HEAD"],name="production-code-ancestor")
         check(not r.run(["git","-C",str(r.ROOT),"diff","--name-only",CANDIDATE,"HEAD","--","migrations","src","deploy","package.json","package-lock.json","Dockerfile"],name="production-code-diff"),"QUALIFIED_CODE_CHANGED")
         if action=="prepare":
-            check(self.deployment_pin==OLD_REVISION,"PREPARE_OLD_DEPLOYMENT_PIN")
+            check(self.deployment_pin==self.old_revision,"PREPARE_OLD_DEPLOYMENT_PIN")
         elif action=="migrate":
             tree=r.run(["git","-C",str(r.ROOT),"show","-s","--format=%T",self.deployment_pin],name="production-deployment-tree")
             check(tree==CANDIDATE_TREE,"DEPLOYMENT_TREE_NOT_QUALIFIED")
@@ -427,7 +432,7 @@ class ProductionTarget(Target):
         check(v==self.container+"|"+self.image+"|postgres-prod|true","TARGET_CONTAINER_CHANGED")
         ports=json.loads(r.docker("inspect","--format","{{json .HostConfig.PortBindings}}",self.container,name="production-target-ports"))
         check(not ports,"TARGET_PORTS")
-        check(r.docker("inspect","--format","{{.Id}}",OLD_IMAGE,name="production-old-image")==OLD_IMAGE,"OLD_IMAGE_NOT_RETAINED")
+        check(r.docker("image","inspect","--format","{{.Id}}",self.old_image,name="production-old-image")==self.old_image,"OLD_IMAGE_NOT_RETAINED")
         check(not r.docker("ps","--no-trunc","--filter","label=coolify.resourceName=sport-athlete-management-app","--format","{{.ID}}",name="production-app-fence"),"SPORT_CONTAINER_RUNNING")
         self.verify_cluster()
         # Actual installed Coolify database is read only. Unknown schemas or
