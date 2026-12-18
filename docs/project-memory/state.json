@@ -3,7 +3,7 @@
   "projectId": "rowing-sport-os-journal",
   "repository": "GithubLarsKomo/sport-athlete-management-app",
   "memoryRoot": "docs/project-memory/INDEX.md",
-  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-candidate.md",
+  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-migration-qualified.md",
   "currentStage": "backlog",
   "canonicalArtifacts": [
     {
@@ -137,6 +137,12 @@
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-candidate.md",
       "status": "partial",
       "ref": "6535ce20f7983961c6aae7dbc8af8d04c7631110"
+    },
+    {
+      "type": "engineering-event",
+      "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-migration-qualified.md",
+      "status": "partial",
+      "ref": "004c19f5e00a715cd669fbc6d823fe3da6f14aee"
     }
   ],
   "decisions": [
@@ -161,8 +167,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "A0.2a scoped full JSONB capture passed; writer candidate in draft PR #54, historical normalization pending.",
-      "nextAction": "Review exact-head PR #54 CI; proceed to A0.2c only on PASS."
+      "summary": "A0.2b and A0.2c synthetic qualification passed; production-scale migration rehearsal and cutover pending.",
+      "nextAction": "A0.2d: exact-head check and isolated restored-backup rehearsal before any cutover."
     }
   ],
   "lastVerified": {
@@ -175,15 +181,21 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_JSONB_WRITER_CI_AND_MIGRATION",
+    "status": "HOLD_PRODUCTION_REHEARSAL",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
-    "repairRef": "80074c1dc0ba6b838243997491cd2cca1058ccfe",
-    "nextAction": "Inspect exact-head PR #54 CI and review; then qualify isolated representation-only migration.",
+    "repairRef": "b3ab161d6448a4a85992fab8260be3c2a838c3b3",
+    "nextAction": "Confirm exact-head CI; prepare isolated restored-backup rehearsal and owner-scoped upgrade route; no merge or production writes.",
     "repairPR": 54,
-    "liveInventory": "PASS_READONLY_CAPTURE"
+    "liveInventory": "PASS_READONLY_CAPTURE",
+    "qualifiedCodeRef": "fcf961892b42b07a6a7eae8935e24c254cde3d92",
+    "writerCI": 50282468645,
+    "migrationCI": 50302606301,
+    "exactHeadCI": 50302751068,
+    "exactHeadCIStatus": "in_progress_at_capture",
+    "isolatedMigration": "PASS_SYNTHETIC_PG18"
   }
 }
