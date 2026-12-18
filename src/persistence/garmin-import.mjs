@@ -38,7 +38,7 @@ export async function persistGarminActivity(conn,athleteId,incoming,referenceId)
     if(!row.garmin_connect_activity_id) {
       await conn.query('UPDATE activity_sources SET garmin_connect_activity_id=? WHERE id=? AND athlete_id=?',
         [referenceId,row.id,athleteId]);
-      await conn.query("INSERT INTO audit_log (athlete_id,actor_subject,event_type,entity_type,entity_id,details_json) VALUES (?,?,'activity.garmin_identity_linked','activity_source',?,?)",
+      await conn.query("INSERT INTO audit_log (athlete_id,actor_subject,event_type,entity_type,entity_id,details_json) VALUES (?,?,'activity.garmin_identity_linked','activity_source',?,?::text::jsonb)",
         [athleteId,actor,row.id,JSON.stringify({provider:'garmin',garmin_connect_activity_id:referenceId})]);
       disposition='linked_existing';
     } else disposition='exact_duplicate';
