@@ -37,3 +37,5 @@
 - 2026-12-18 — [A0.2d.2b.0 isolated executor](events/EVT-20261218-analytics-jsonb-executor-rehearsal.md) — synthetic postcommit recovery and archive-only resource gate PASS; actual host and production adapter remain gated.
 
 - 2026-12-18 — [A0.2d.2b.0e shared-cluster adapter](events/EVT-20261218-analytics-jsonb-shared-adapter.md) — exact multi-DB CI PASS, main advanced; no live cutover.
+
+- 2026-12-18 — [A0.2d.2b.1a host runner](events/EVT-20261218-analytics-jsonb-host-runner.md) — Wellness integrated, combined CI and runner fixture PASS, no live cutover.
