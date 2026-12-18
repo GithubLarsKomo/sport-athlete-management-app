@@ -120,16 +120,7 @@ class Target:
         )::text,'UTF8')),'hex');"""
         return self.sql("postgres",q,"adapter-sibling-catalog",readonly=True)
     def meta(self,db):
-        q="""SELECT jsonb_build_object(
-        'owner',pg_get_userbyid(d.datdba),'encoding',pg_encoding_to_char(d.encoding),'provider',d.datlocprovider,
-        'collate',d.datcollate,'ctype',d.datctype,'locale',d.datlocale,'rules',d.daticurules,'version',d.datcollversion,
-        'connlimit',d.datconnlimit,'allow',d.datallowconn,'tablespace',(SELECT spcname FROM pg_tablespace WHERE oid=d.dattablespace),
-        'acl',(SELECT jsonb_agg(x::text ORDER BY x::text COLLATE "C") FROM unnest(d.datacl) x),
-        'settings',(SELECT count(*) FROM pg_db_role_setting s WHERE s.setdatabase=d.oid),
-        'comment',shobj_description(d.oid,'pg_database'),
-        'security_labels',(SELECT count(*) FROM pg_shseclabel s WHERE s.objoid=d.oid AND s.classoid='pg_database'::regclass)
-        ) FROM pg_database d WHERE datname=current_database();"""
-        return json.loads(self.sql(db,q,"adapter-dbmeta",readonly=True))
+        return json.loads(self.sql(db,DB_METADATA_SQL,"adapter-dbmeta",readonly=True))
     def source_contract(self):
         v=self.sql(DB,"""SELECT (
         NOT EXISTS(SELECT 1 FROM pg_tables WHERE schemaname='public' AND tableowner<>'sport_athlete_migrator')
@@ -147,6 +138,16 @@ class Target:
         AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')
         )::text;""","adapter-source-contract",readonly=True)
         check(v=="true","SOURCE_SCHEMA_SCOPE_REVIEW")
+
+DB_METADATA_SQL="""SELECT jsonb_build_object(
+        'owner',pg_get_userbyid(d.datdba),'encoding',pg_encoding_to_char(d.encoding),'provider',d.datlocprovider,
+        'collate',d.datcollate,'ctype',d.datctype,'locale',d.datlocale,'rules',d.daticurules,'version',d.datcollversion,
+        'connlimit',d.datconnlimit,'allow',d.datallowconn,'tablespace',(SELECT spcname FROM pg_tablespace WHERE oid=d.dattablespace),
+        'acl',(SELECT jsonb_agg(x::text ORDER BY x::text COLLATE "C") FROM unnest(d.datacl) x),
+        'settings',(SELECT count(*) FROM pg_db_role_setting s WHERE s.setdatabase=d.oid),
+        'comment',shobj_description(d.oid,'pg_database'),
+        'security_labels',(SELECT count(*) FROM pg_shseclabel s WHERE s.objoid=d.oid AND s.classoid='pg_database'::regclass)
+        ) FROM pg_database d WHERE datname=current_database();"""
 
 def check_metadata(meta):
     check(meta["owner"]==ROLE and meta["encoding"]=="UTF8" and meta["provider"]=="c"
