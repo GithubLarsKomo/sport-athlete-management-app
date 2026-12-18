@@ -13,6 +13,8 @@ Deliver a Hetzner-hosted, Authentik-protected longitudinal training journal for 
 
 ### Analytics workstream
 
+- [A0 live JSONB representation defect](events/EVT-20261218-analytics-jsonb-hold.md) — scoped live capture PASS; A0 remains HOLD pending JSONB repair qualification.
+
 - [A0 static evidence and live qualification](events/EVT-20261217-analytics-a0-static.md) — repository inventory verified; live coverage pending.
 - [A0 capability inventory / proposed contracts](../wayfinding/sport-analytics-a0-20261217.md)
 - [A0 machine-readable handoff](../wayfinding/sport-analytics-a0-handoff.json)
