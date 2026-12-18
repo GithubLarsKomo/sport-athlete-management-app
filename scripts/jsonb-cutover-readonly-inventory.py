@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Read-only admission inventory. No deployment, SQL writes, lock or role changes."""
+import json
+import re
+import subprocess
+import sys
+import os
+D=["docker","-H","unix:///var/run/docker.sock"]
+APP="sport-athlete-management-app"
+LIVE="0a6e55d4b938dba007dd46da0f9efbe19288009c"
+def run(args,data=None):
+    p=subprocess.run(args,input=data,text=True,capture_output=True,timeout=30)
+    if p.returncode:raise RuntimeError("COMMAND_FAILED")
+    return p.stdout.strip()
+def emit(key,v): print(key+"="+json.dumps(v,ensure_ascii=True,separators=(",",":")),flush=True)
+def one(label):
+    ids=run(D+["ps","--no-trunc","--filter","label=coolify.resourceName="+label,"--format","{{.ID}}"]).splitlines()
+    if len(ids)!=1 or not re.fullmatch(r"[a-f0-9]{64}",ids[0]):raise RuntimeError("RESOURCE_NOT_UNIQUE")
+    return ids[0]
+def psql(container,db,body):
+    # Only SELECTs in a read-only transaction. Use existing local DB user.
+    shell='PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=10000 -c lock_timeout=3000" exec psql -X -w -qAt -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d '+db
+    return run(D+["exec","-i",container,"sh","-ec",shell], "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n"+body+"\nCOMMIT;\n")
+try:
+    if os.geteuid()!=0:raise RuntimeError("ROOT_REQUIRED")
+    app=one(APP);pg=one("postgres-prod")
+    version=run(D+["inspect","--format","{{.Config.Image}}","coolify"])
+    image=run(D+["inspect","--format","{{.Config.Image}}",app])
+    image_id=run(D+["inspect","--format","{{.Image}}",app])
+    revision=image.rsplit(":",1)[-1]
+    emit("A02D2_LIVE",{"revision":revision if re.fullmatch(r"[a-f0-9]{40}",revision) else "UNKNOWN","image_id":image_id,"reviewed_revision":revision==LIVE})
+    emit("A02D2_COOLIFY_IMAGE",version if re.fullmatch(r"[A-Za-z0-9_./:@-]+",version) else "UNKNOWN")
+    # Read only fixed boolean/enum flags from app process; no other env output.
+    js="""let o={};for(const k of ['APP_STATUS','SAM_PERSONAL_DEPLOYMENT','SAM_PERSONAL_PREVIEW','GARMIN_SCHEDULED_SYNC_ENABLED','GARMIN_PRODUCTION_RELEASE_ENABLED','GARMIN_SYNC_CONTROL_ENABLED']){const v=process.env[k];o[k]=v===undefined?'unset':['true','false','active','inactive','maintenance'].includes(v)?v:'other'}; console.log(JSON.stringify(o))"""
+    emit("A02D2_RUNTIME_FLAGS",json.loads(run(D+["exec",app,"node","-e",js])))
+    body="""SELECT json_build_object('database',current_database(),'version',current_setting('server_version_num'),'replica',pg_is_in_recovery(),
+       'owner_ok',(SELECT pg_get_userbyid(datdba)='sport_athlete_migrator' FROM pg_database WHERE datname=current_database()),
+       'runtime_login',(SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_athlete_app'),
+       'owner_login',(SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_athlete_migrator'),
+       'client_sessions',(SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND backend_type='client backend' AND pid<>pg_backend_pid()),
+       'prepared',(SELECT count(*) FROM pg_prepared_xacts WHERE database=current_database()),
+       'migrations',(SELECT count(*) FROM public.schema_migrations),
+       'last_migration',(SELECT max(migration_name) FROM public.schema_migrations),
+       'running_bindings',(SELECT count(*) FROM public.garmin_personal_bindings WHERE sync_state='running' OR sync_claim IS NOT NULL),
+       'stage_collisions',(SELECT count(*) FROM pg_database WHERE datname IN ('sport_athlete_rb_stage','sport_athlete_rb_quarantine')),
+       'db_bytes',pg_database_size(current_database()));"""
+    emit("A02D2_DATABASE",json.loads(psql(pg,"sport_athlete",body)))
+    emit("A02D2_BACKUP_SERVICE",run(["systemctl","show","hetzner-postgres-offsite.service","-p","ActiveState","-p","Result"]).splitlines())
+    emit("A02D2_BACKUP_TIMER",run(["systemctl","show","hetzner-postgres-offsite.timer","-p","ActiveState","-p","NextElapseUSecRealtime"]).splitlines())
+    # Coolify's local DB: no API token, no direct environment output, no SQL
+    # mutation. Schema and column drift cause a HOLD, not guessing.
+    cdb=run(D+["inspect","--format","{{.State.Running}}","coolify-db"])
+    if cdb!="true":raise RuntimeError("COOLIFY_DB_NOT_RUNNING")
+    dbname=run(D+["exec","coolify-db","sh","-ec",'printf "%s" "${POSTGRES_DB:-coolify}"'])
+    if not re.fullmatch(r"[A-Za-z0-9_]+",dbname):raise RuntimeError("COOLIFY_DB_NAME")
+    tables=json.loads(psql("coolify-db",dbname,"SELECT coalesce(json_agg(table_name ORDER BY table_name),'[]') FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('applications','application_settings','application_deployment_queues','scheduled_tasks','scheduled_task_executions');"))
+    emit("A02D2_COOLIFY_TABLES",tables)
+    if not {"applications","application_settings","application_deployment_queues","scheduled_tasks"}.issubset(tables):raise RuntimeError("COOLIFY_SCHEMA_REVIEW")
+    target="""WITH a AS (SELECT * FROM public.applications WHERE name='sport-athlete-management-app') """
+    settings=target+"""SELECT coalesce(json_agg(json_build_object(
+      'branch',to_jsonb(a)->>'git_branch','commit_pin',CASE WHEN (to_jsonb(a)->>'git_commit_sha') ~ '^[a-f0-9]{40}$' THEN to_jsonb(a)->>'git_commit_sha' WHEN to_jsonb(a)->>'git_commit_sha' IN ('HEAD','head') THEN 'HEAD' ELSE 'OTHER_OR_UNSET' END,
+      'auto_deploy',to_jsonb(s)->'is_auto_deploy_enabled','preview_deploy',to_jsonb(s)->'is_preview_deployments_enabled',
+      'pre_hook_present',coalesce(to_jsonb(a)->>'pre_deployment_command','')<>'',
+      'post_hook_present',coalesce(to_jsonb(a)->>'post_deployment_command','')<>'',
+      'build_pack',CASE WHEN to_jsonb(a)->>'build_pack' IN ('dockerfile','dockercompose','nixpacks','static','dockerimage') THEN to_jsonb(a)->>'build_pack' ELSE 'OTHER' END
+      )),'[]') FROM a JOIN public.application_settings s ON s.application_id=a.id;"""
+    rows=json.loads(psql("coolify-db",dbname,settings))
+    if len(rows)!=1:raise RuntimeError("COOLIFY_APP_NOT_UNIQUE")
+    emit("A02D2_COOLIFY_SETTINGS",rows[0])
+    queue=target+"""SELECT coalesce(json_object_agg(status,n),'{}') FROM (SELECT coalesce(q.status,'unknown') AS status,count(*) AS n FROM public.application_deployment_queues q JOIN a ON q.application_id=a.id GROUP BY 1) z;"""
+    emit("A02D2_DEPLOYMENT_STATUS_COUNTS",json.loads(psql("coolify-db",dbname,queue)))
+    tasks=target+"""SELECT coalesce(json_agg(json_build_object('enabled',to_jsonb(t)->'enabled','is_enabled',to_jsonb(t)->'is_enabled',
+       'schedule',CASE WHEN (to_jsonb(t)->>'frequency') ~ '^[0-9*/ ,\\-]+$' THEN to_jsonb(t)->>'frequency' ELSE 'OTHER_OR_UNSET' END,
+       'garmin_recent_sync',coalesce(to_jsonb(t)->>'command','') LIKE '%garmin-recent-sync.mjs%')),'[]') FROM public.scheduled_tasks t JOIN a ON (to_jsonb(t)->>'application_id')=a.id::text;"""
+    emit("A02D2_SCHEDULED_TASKS",json.loads(psql("coolify-db",dbname,tasks)))
+    print("A02D2_READONLY_INVENTORY=PASS_CAPTURE_ONLY")
+except Exception as exc:
+    print("A02D2_READONLY_INVENTORY=HOLD_"+(str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__))
+    sys.exit(1)
