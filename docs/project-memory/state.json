@@ -160,7 +160,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-executor-rehearsal.md",
       "status": "partial",
-      "ref": "dd819f7cc602e984e0c53fe5af53afaf02970379"
+      "ref": "dc7bf84779a39106baa738ab475eba77612c951c"
     }
   ],
   "decisions": [
@@ -185,8 +185,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Coolify 4.7.12 main/HEAD auto-deploy active, ledger and target PASS; queue query type defect corrected; real archive executor not run.",
-      "nextAction": "Run corrected pinned read-only inventory and separate archive-only executor; retain live cutover hold until both accepted."
+      "summary": "Actual Coolify inventory and real archived-data executor PASS; auto-deploy and one Garmin task enabled, production adapter and fresh fenced rollback point still outstanding.",
+      "nextAction": "A0.2d.2b.0e qualify production adapter and fresh fenced backup/staging contract in disposable shared-cluster fixture; no production mutation or merge."
     }
   ],
   "lastVerified": {
@@ -199,14 +199,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_COOLIFY_QUEUE_AND_REAL_EXECUTOR",
+    "status": "PASS_REAL_ISOLATED_EXECUTOR_HOLD_PRODUCTION_ADAPTER",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
-    "nextAction": "Run corrected pinned read-only inventory and separate archive-only executor; retain live cutover hold until both accepted.",
+    "nextAction": "A0.2d.2b.0e qualify production adapter and fresh fenced backup/staging contract in disposable shared-cluster fixture; no production mutation or merge.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
@@ -221,7 +221,7 @@
     "opsCIStatus": "PASS_SYNTHETIC_RESUME_REHEARSAL",
     "reviewedMain": "0a6e55d4b938dba007dd46da0f9efbe19288009c",
     "reviewedMainCI": 50325304733,
-    "cutoverDependency": "Read-only actual Coolify/host inventory and real archive isolated executor; qualify fresh fenced backup and live target adapter before any merge/cutover.",
+    "cutoverDependency": "Qualify production-target adapter and fresh fenced rollback capture/stage import without live DB rename, with lock/target/sibling safeguards and unknown commit handling. Verify external writers and actual Coolify controls before authorized fencing.",
     "realBackup": "PASS_LOCAL_SCOPED_SNAPSHOT",
     "realRestore": "PASS_SOURCE_SNAPSHOT_MATCH",
     "realMigration": "PASS_LOCAL_BACKUP_ISOLATED_REHEARSAL",
@@ -238,9 +238,12 @@
     "executorOpsRef": "dcd68d422edf8e6adddf374922428008393f7ee8",
     "executorCI": 50374061129,
     "executorCIStatus": "PASS_TYPED_COOLIFY_JOIN_AND_ISOLATED_EXECUTOR",
-    "actualCoolify": "PARTIAL_CAPTURE_AUTO_DEPLOY_ACTIVE",
-    "realExecutorRehearsal": "NOT_RUN",
+    "actualCoolify": "PASS_CAPTURE_ONLY_AUTO_DEPLOY_AND_GARMIN_TASK_ENABLED",
+    "realExecutorRehearsal": "PASS_ARCHIVED_DATA_ISOLATED",
     "productionExecutor": "NOT_QUALIFIED",
-    "actualCoolifyAsOf": "2026-12-18"
+    "actualCoolifyAsOf": "2026-12-18",
+    "realExecutorTransactionSeconds": 413.115,
+    "realExecutorPeakBytes": 1408983040,
+    "realExecutorResourceGate": "PASS_NEAR_MEMORY_THRESHOLD"
   }
 }
