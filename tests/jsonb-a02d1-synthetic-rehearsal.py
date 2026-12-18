@@ -112,6 +112,47 @@ try:
     r.rehearse(None,restored[2],m,restored[0],restored[1],docker_root,
                captured_image=restored[4],captured_mounts=restored[5])
     assert r.STAGE=="COMPLETE"
+    # This source is an explicitly disposable CI container, not production.
+    spec=importlib.util.spec_from_file_location("cutover",root/"scripts/jsonb-cutover-transaction.py")
+    cutover=importlib.util.module_from_spec(spec); spec.loader.exec_module(cutover)
+    tx=cutover.build_transaction(raw,m)
+    assert tx.count("COMMIT;")==1 and tx.rstrip().endswith("A02D2_TX_COMMIT=PASS")
+    # Reject an unfenced runtime role before touching the ledger.
+    try:
+        sql("sport_athlete",tx,"tx-unfenced")
+    except r.Hold:
+        assert "CUTOVER_TARGET_OR_QUIESCENCE" in (r.WORK/"tx-unfenced.stderr").read_text()
+    else: raise AssertionError("Unfenced runtime role accepted")
+    r.docker("stop",app,name="fixture-stop")
+    sql("sport_athlete","ALTER ROLE sport_athlete_app NOLOGIN;","fixture-fence")
+    def check_012():
+        raw_now=r.read_snapshot(r.live_psql(pg),name="tx-raw-check")
+        assert sorted(raw_now)==sorted(raw),"Atomic rollback changed source"
+        r.validate(raw_now,m[:-1])
+    check_012()
+    # Deliberately break the expected source fingerprint, but retain the same shape.
+    wrong=[line.rsplit("|",1)[0]+"|"+"0"*64 if line.startswith("row|activities|") else line for line in raw]
+    try:
+        sql("sport_athlete",cutover.build_transaction(wrong,m),"tx-wrong-baseline")
+    except r.Hold:
+        assert "CUTOVER_FRESH_SNAPSHOT_MISMATCH" in (r.WORK/"tx-wrong-baseline.stderr").read_text()
+    else: raise AssertionError("Changed source accepted")
+    check_012()
+    # Induce a failure AFTER migration and all precommit checks, before COMMIT.
+    broken=tx.replace("\nCOMMIT;\n","\nDO $ BEGIN RAISE EXCEPTION 'SYNTHETIC_LATE_FAILURE'; END $;\nCOMMIT;\n")
+    assert broken!=tx
+    try:
+        sql("sport_athlete",broken,"tx-late-failure")
+    except r.Hold:
+        assert "SYNTHETIC_LATE_FAILURE" in (r.WORK/"tx-late-failure.stderr").read_text()
+    else: raise AssertionError("Late failure committed")
+    check_012()
+    print("A02D2_TX_NEGATIVE_FENCE_BASELINE_LATE_ROLLBACK=PASS",flush=True)
+    out=sql("sport_athlete",tx,"tx-commit")
+    assert "A02D2_TX_PRECOMMIT=PASS" in out and "A02D2_TX_COMMIT=PASS" in out
+    actual=r.read_snapshot(r.live_psql(pg),shapes=True,name="tx-post-commit")
+    r.validate(actual,m,shapes=True,constraints=True)
+    print("A02D2_TX_COMMIT_AND_POSTFLIGHT=PASS",flush=True)
     success=True
 finally:
     r.STOP.set()
