@@ -9,7 +9,8 @@ import hashlib
 from pathlib import Path
 D=["docker","-H","unix:///var/run/docker.sock"]
 APP="sport-athlete-management-app"
-LIVE="0a6e55d4b938dba007dd46da0f9efbe19288009c"
+LIVE="93739a0341c08ecccaa63349c461d1d385ddf5bf"
+REVIEWED_LIVE={LIVE,"0a6e55d4b938dba007dd46da0f9efbe19288009c"}
 def run(args,data=None):
     p=subprocess.run(args,input=data,text=True,capture_output=True,timeout=30)
     if p.returncode:
@@ -53,7 +54,7 @@ def main():
         image=run(D+["inspect","--format","{{.Config.Image}}",app])
         image_id=run(D+["inspect","--format","{{.Image}}",app])
         revision=image.rsplit(":",1)[-1]
-        emit("A02D2_LIVE",{"revision":revision if re.fullmatch(r"[a-f0-9]{40}",revision) else "UNKNOWN","image_id":image_id,"reviewed_revision":revision==LIVE})
+        emit("A02D2_LIVE",{"revision":revision if re.fullmatch(r"[a-f0-9]{40}",revision) else "UNKNOWN","image_id":image_id,"reviewed_revision":revision in REVIEWED_LIVE})
         emit("A02D2_COOLIFY_IMAGE",version if re.fullmatch(r"[A-Za-z0-9_./:@-]+",version) else "UNKNOWN")
         # Read only fixed boolean/enum flags from app process; no other env output.
         js="""let o={};for(const k of ['APP_STATUS','SAM_PERSONAL_DEPLOYMENT','SAM_PERSONAL_PREVIEW','GARMIN_SCHEDULED_SYNC_ENABLED','GARMIN_PRODUCTION_RELEASE_ENABLED','GARMIN_SYNC_CONTROL_ENABLED']){const v=process.env[k];o[k]=v===undefined?'unset':['true','false','active','inactive','maintenance'].includes(v)?v:'other'}; console.log(JSON.stringify(o))"""
