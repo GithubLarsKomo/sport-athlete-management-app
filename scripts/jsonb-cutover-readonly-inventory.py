@@ -5,6 +5,8 @@ import re
 import subprocess
 import sys
 import os
+import hashlib
+from pathlib import Path
 D=["docker","-H","unix:///var/run/docker.sock"]
 APP="sport-athlete-management-app"
 LIVE="0a6e55d4b938dba007dd46da0f9efbe19288009c"
@@ -33,6 +35,18 @@ try:
     # Read only fixed boolean/enum flags from app process; no other env output.
     js="""let o={};for(const k of ['APP_STATUS','SAM_PERSONAL_DEPLOYMENT','SAM_PERSONAL_PREVIEW','GARMIN_SCHEDULED_SYNC_ENABLED','GARMIN_PRODUCTION_RELEASE_ENABLED','GARMIN_SYNC_CONTROL_ENABLED']){const v=process.env[k];o[k]=v===undefined?'unset':['true','false','active','inactive','maintenance'].includes(v)?v:'other'}; console.log(JSON.stringify(o))"""
     emit("A02D2_RUNTIME_FLAGS",json.loads(run(D+["exec",app,"node","-e",js])))
+    target_js="""import postgres from 'postgres';let s;try{s=postgres(process.env.DATABASE_URL,{max:1,connect_timeout:5,prepare:false});const rows=await s.begin(async t=>{await t.unsafe('SET TRANSACTION READ ONLY');await t.unsafe("SET LOCAL statement_timeout='5s'");return t.unsafe("SELECT current_database() AS db,current_user AS role,inet_server_addr()::text AS addr,current_setting('server_version_num') AS version");});console.log(JSON.stringify(rows[0]));}catch{process.exitCode=1;}finally{if(s)await s.end({timeout:5});}"""
+    target=json.loads(run(D+["exec","-w","/app",app,"node","--input-type=module","-e",target_js]))
+    ips=run(D+["inspect","--format","{{range .NetworkSettings.Networks}}{{.IPAddress}} {{.GlobalIPv6Address}} {{end}}",pg]).split()
+    if target.get("db")!="sport_athlete" or target.get("role")!="sport_athlete_app" or str(target.get("addr")).split("/")[0] not in ips:raise RuntimeError("APP_PG_IDENTITY_MISMATCH")
+    emit("A02D2_APP_DB_TARGET","PASS")
+    root=Path(__file__).resolve().parents[1]
+    files=sorted((root/"migrations/postgresql").glob("[0-9]*.sql"))
+    if len(files)!=13:raise RuntimeError("EXPECTED_MANIFEST_INVALID")
+    expected=[p.name+"|"+hashlib.sha256(p.read_bytes().replace(b"\r\n",b"\n")).hexdigest() for p in files[:-1]]
+    actual=psql(pg,"sport_athlete","SELECT migration_name||'|'||sha256 FROM public.schema_migrations ORDER BY migration_name;").splitlines()
+    emit("A02D2_LEDGER_012_MATCH",actual==expected)
+    emit("A02D2_SPORT_CONTAINER_COUNT",len(run(D+["ps","-a","--filter","label=coolify.resourceName="+APP,"--format","{{.ID}}"]).splitlines()))
     body="""SELECT json_build_object('database',current_database(),'version',current_setting('server_version_num'),'replica',pg_is_in_recovery(),
        'owner_ok',(SELECT pg_get_userbyid(datdba)='sport_athlete_migrator' FROM pg_database WHERE datname=current_database()),
        'runtime_login',(SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_athlete_app'),
@@ -73,6 +87,10 @@ try:
        'schedule',CASE WHEN (to_jsonb(t)->>'frequency') ~ '^[0-9*/ ,\\-]+$' THEN to_jsonb(t)->>'frequency' ELSE 'OTHER_OR_UNSET' END,
        'garmin_recent_sync',coalesce(to_jsonb(t)->>'command','') LIKE '%garmin-recent-sync.mjs%')),'[]') FROM public.scheduled_tasks t JOIN a ON (to_jsonb(t)->>'application_id')=a.id::text;"""
     emit("A02D2_SCHEDULED_TASKS",json.loads(psql("coolify-db",dbname,tasks)))
+    if "scheduled_task_executions" in tables:
+        executions=target+"""SELECT coalesce(json_object_agg(status,n),'{}') FROM (SELECT coalesce(to_jsonb(e)->>'status','unknown') AS status,count(*) AS n FROM public.scheduled_task_executions e JOIN public.scheduled_tasks t ON (to_jsonb(e)->>'scheduled_task_id')=t.id::text JOIN a ON (to_jsonb(t)->>'application_id')=a.id::text GROUP BY 1) z;"""
+        emit("A02D2_SCHEDULED_EXECUTION_STATUS_COUNTS",json.loads(psql("coolify-db",dbname,executions)))
+    else:emit("A02D2_SCHEDULED_EXECUTION_STATUS_COUNTS","SCHEMA_REVIEW_REQUIRED")
     print("A02D2_READONLY_INVENTORY=PASS_CAPTURE_ONLY")
 except Exception as exc:
     print("A02D2_READONLY_INVENTORY=HOLD_"+(str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__))
