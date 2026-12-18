@@ -17,7 +17,7 @@ spec.loader.exec_module(r)
 def guard(condition, code):
     if not re.fullmatch(r"[A-Z0-9_]+", code):
         raise ValueError("invalid guard identifier")
-    return "DO $cut$ BEGIN IF NOT ("+condition+") THEN RAISE EXCEPTION '"+code+"'; END IF; END $cut$;"
+    return "DO $cut$ BEGIN IF ("+condition+") IS DISTINCT FROM TRUE THEN RAISE EXCEPTION '"+code+"'; END IF; END $cut$;"
 
 def literal(value):
     # Arbitrary private evidence is encoded as UTF-8 hex; never interpolate SQL.
@@ -55,6 +55,8 @@ def shapes_guard(table, native=False):
 def build_transaction(raw, manifest):
     # Input is source (not restored) raw snapshot. Restore deparser equivalence
     # is intentionally NOT applied to this comparison with the same live DB.
+    if manifest!=r.manifest():
+        raise ValueError("unreviewed migration manifest")
     r.validate(raw,manifest[:-1])
     if len(raw)!=len(set(raw)):
         raise ValueError("duplicate expected snapshot line")
@@ -75,6 +77,7 @@ def build_transaction(raw, manifest):
         "SET LOCAL timezone='UTC'; SET LOCAL datestyle='ISO,YMD'; SET LOCAL extra_float_digits=3;",
         "SET LOCAL search_path=public,pg_catalog;",
         "SET LOCAL lock_timeout='5s'; SET LOCAL statement_timeout='600s';",
+        "SELECT pg_stat_clear_snapshot();",
         guard(dba_guard,"CUTOVER_TARGET_OR_QUIESCENCE"),
         "SET LOCAL ROLE sport_athlete_migrator;",
         guard("current_user='sport_athlete_migrator'","CUTOVER_OWNER"),
@@ -113,6 +116,7 @@ def build_transaction(raw, manifest):
         "DROP TABLE pg_temp.cutover_sequence;",
         "RESET ROLE;",
         (r.ROOT/"deploy/postgres/03-verify-runtime.psql").read_text(),
+        "SELECT pg_stat_clear_snapshot();",
         guard(dba_guard,"CUTOVER_FINAL_QUIESCENCE"),
         r"\echo A02D2_TX_PRECOMMIT=PASS",
         "COMMIT;",
