@@ -8,11 +8,21 @@ function parseJson(value) {
   return JSON.parse(value);
 }
 
+// Legacy JSONB strings can also be nested inside SQL jsonb_build_object.
+// Normalize only the known JSON array field, never arbitrary string values.
+function parseJournal(value) {
+  const journal = parseJson(value);
+  if (!journal) return null;
+  const deviations = parseJson(journal.deviations) ?? [];
+  if (!Array.isArray(deviations)) throw new Error('invalid_journal_deviations_shape');
+  return { ...journal, deviations };
+}
+
 function rowsWithJson(rows) {
   return rows.map(row => ({
     ...row,
     canonical_summary: parseJson(row.canonical_summary_json) || {},
-    journal: row.journal_json ? parseJson(row.journal_json) : null,
+    journal: parseJournal(row.journal_json),
     completion: row.completion_payload_json ? parseJson(row.completion_payload_json) : null
   }));
 }
@@ -86,7 +96,7 @@ function weekEnd(fromDate) {
 }
 
 function subjectiveFrom(row) {
-  if (row.journal_json) return parseJson(row.journal_json);
+  if (row.journal_json) return parseJournal(row.journal_json);
   const completion = parseJson(row.completion_payload_json) || {};
   if (!row.completed_session_id) return null;
   return {
