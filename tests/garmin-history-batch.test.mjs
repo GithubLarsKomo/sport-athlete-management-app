@@ -41,7 +41,7 @@ test('rate limit and single-day capacity stop without retry',async()=>{
 
 // Fake transaction boundary: only successful operations commit the cursor.
 // This tests orchestration; existing integration tests cover the actual DB/lock.
-function fixture({initial=cp(first),badIdentity=false,reviewAt=0,failAt=0}={}){
+function fixture({initial=cp(first),badIdentity=false,reviewAt=0,failAt=0,badCountAt=0}={}){
   let saved=initial,attempts=0,clients=0,commits=0;
   const progress=[];
   const opts={db:{},athleteId:'owner',first,through,profileDate,utcToday,maxWindows:2,
@@ -57,7 +57,7 @@ function fixture({initial=cp(first),badIdentity=false,reviewAt=0,failAt=0}={}){
       attempts++;
       if(attempts===failAt)throw new GarminError('DOWNLOAD_HTTP_429');
       db.advance(to);
-      return {status:'PASS',mode:'apply',committed:true,checkpoint_advanced:true,listed:1,created:attempts===reviewAt?0:1,linked_existing:0,exact_duplicate:0,auto_merged:0,review:attempts===reviewAt?1:0};
+      return {status:'PASS',mode:'apply',committed:true,checkpoint_advanced:true,listed:1,created:attempts===reviewAt?0:1,linked_existing:0,exact_duplicate:0,auto_merged:0,review:attempts===badCountAt?2:attempts===reviewAt?1:0};
     },
     onProgress:r=>{assert.equal(saved.through,r.through);progress.push(r);}
   };
@@ -66,7 +66,7 @@ function fixture({initial=cp(first),badIdentity=false,reviewAt=0,failAt=0}={}){
 test('bounded run commits each window then resumes to completion',async()=>{
   const f=fixture();
   const r=await runHistoryBatch(f.opts);
-  assert.deepEqual(r,{status:'PASS',complete:false,windows:2,listed:2,through:'2021-06-10'});
+  assert.deepEqual(r,{status:'PASS',complete:false,windows:2,listed:2,review:0,through:'2021-06-10'});
   assert.equal(f.progress.length,2);
   const resumed=await runHistoryBatch({...f.opts,maxWindows:3});
   assert.equal(resumed.complete,true);
@@ -86,8 +86,18 @@ test('wrong provider account blocks before any import',async()=>{
   assert.equal(r.reason,'ACCOUNT_MISMATCH');
   assert.equal(f.state().attempts,0);
 });
-test('review or HTTP failure stops, preserves previous committed cursor',async()=>{
-  for(const scenario of [{reviewAt:2},{failAt:2}]){
+test('semantic review commits, is counted and does not stop history',async()=>{
+  const f=fixture({reviewAt:2});
+  const r=await runHistoryBatch(f.opts);
+  assert.equal(r.status,'PASS');
+  assert.equal(r.review,1);
+  assert.equal(r.windows,2);
+  assert.equal(f.progress[1].review,1);
+  assert.equal(f.progress[1].review_total,1);
+  assert.equal(f.state().saved.through,'2021-06-10');
+});
+test('invalid count or HTTP failure stops, preserves previous committed cursor',async()=>{
+  for(const scenario of [{badCountAt:2},{failAt:2}]){
     const f=fixture(scenario);
     const r=await runHistoryBatch(f.opts);
     assert.equal(r.status,'HOLD');

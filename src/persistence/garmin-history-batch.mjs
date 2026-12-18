@@ -48,7 +48,7 @@ async function checkpoint(conn,athleteId){
 export async function runHistoryBatch({db,athleteId,first,through,profileDate,maxWindows,clientFactory,
   utcToday=new Date().toISOString().slice(0,10),onProgress=()=>{},manual=runManualGarmin,
   list=enumerateWindow,sync=syncGarminWindow}){
-  let windows=0,listed=0,last=null;
+  let windows=0,listed=0,review=0,last=null;
   try {
     validateHistoryScope({first,through,profileDate,maxWindows,utcToday});
     if(!/^[A-Za-z0-9_.:@-]{1,64}$/.test(athleteId||''))fail('ATHLETE_ID');
@@ -64,24 +64,25 @@ export async function runHistoryBatch({db,athleteId,first,through,profileDate,ma
         if(await client.accountFingerprint(profileDate)!==binding[0].profile_fingerprint.trim())fail('ACCOUNT_MISMATCH');
         const sized=await sizeHistoryWindow(client,window,list);
         const result=await sync({db:conn,client,athleteId,profileDate,from:sized.from,to:sized.to,apply:true});
-        // Throw inside the existing manual savepoint to roll back this entire
-        // window (including its cursor) and persist sanitized HOLD on failure.
+        // A semantic review is a valid persisted source, not a failed import.
+        // Identity, integrity, count and cursor failures still roll back the
+        // entire window inside the manual savepoint and persist HOLD.
         if(result.status!=='PASS'||result.mode!=='apply'||result.committed!==true||
            result.checkpoint_advanced!==true||result.listed!==sized.listed||
-           result.review!==0||!['created','linked_existing','exact_duplicate','auto_merged'].every(k=>Number.isSafeInteger(result[k])&&result[k]>=0)||
-           result.created+result.linked_existing+result.exact_duplicate+result.auto_merged!==result.listed)fail('BATCH_WINDOW_REVIEW');
+           !['created','linked_existing','exact_duplicate','auto_merged','review'].every(k=>Number.isSafeInteger(result[k])&&result[k]>=0)||
+           result.created+result.linked_existing+result.exact_duplicate+result.auto_merged+result.review!==result.listed)fail('BATCH_WINDOW_RESULT');
         const after=await checkpoint(conn,athleteId);
         if(after.version!==1||after.first!==first||after.through!==sized.to)fail('BATCH_CHECKPOINT_WRITE');
         return {status:'PASS',done:false,from:sized.from,through:sized.to,listed:result.listed,
-          created:result.created,linked_existing:result.linked_existing,exact_duplicate:result.exact_duplicate,auto_merged:result.auto_merged};
+          created:result.created,linked_existing:result.linked_existing,exact_duplicate:result.exact_duplicate,auto_merged:result.auto_merged,review:result.review};
       }});
-      if(step.status!=='PASS')return {status:'HOLD',reason:step.reason||'BATCH_WINDOW_FAILED',windows,listed,through:last};
+      if(step.status!=='PASS')return {status:'HOLD',reason:step.reason||'BATCH_WINDOW_FAILED',windows,listed,review,through:last};
       last=step.through;
-      if(step.done)return {status:'PASS',complete:true,windows,listed,through:last};
-      windows++;listed+=step.listed;
-      onProgress({...step,windows,listed_total:listed});
-      if(last===through)return {status:'PASS',complete:true,windows,listed,through:last};
+      if(step.done)return {status:'PASS',complete:true,windows,listed,review,through:last};
+      windows++;listed+=step.listed;review+=step.review;
+      onProgress({...step,windows,listed_total:listed,review_total:review});
+      if(last===through)return {status:'PASS',complete:true,windows,listed,review,through:last};
     }
-    return {status:'PASS',complete:false,windows,listed,through:last};
-  }catch(e){return {status:'HOLD',reason:safeReason(e),windows,listed,through:last};}
+    return {status:'PASS',complete:false,windows,listed,review,through:last};
+  }catch(e){return {status:'HOLD',reason:safeReason(e),windows,listed,review,through:last};}
 }
