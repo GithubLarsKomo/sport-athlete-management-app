@@ -3,7 +3,7 @@
   "projectId": "rowing-sport-os-journal",
   "repository": "GithubLarsKomo/sport-athlete-management-app",
   "memoryRoot": "docs/project-memory/INDEX.md",
-  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-cutover-prepared.md",
+  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-executor-rehearsal.md",
   "currentStage": "backlog",
   "canonicalArtifacts": [
     {
@@ -155,6 +155,12 @@
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-cutover-prepared.md",
       "status": "partial",
       "ref": "387fa561a936414f2bb12793b5abb0254d06f91f"
+    },
+    {
+      "type": "engineering-event",
+      "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-executor-rehearsal.md",
+      "status": "partial",
+      "ref": "0fc513640588100a327f4419d52cdcc39712127f"
     }
   ],
   "decisions": [
@@ -179,8 +185,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Real rehearsal passed; combined candidate CI and synthetic precommit/rollback passed; actual operational admission and execution remain gated.",
-      "nextAction": "A0.2d.2b.0 read-only admission and rollback-executor qualification; preserve all production fences and separate approvals."
+      "summary": "Synthetic archive-only executor, postcommit stage/swap rollback and quarantine retention PASS. Actual Coolify inventory and real archive rehearsal pending; live adapter not qualified.",
+      "nextAction": "Run pinned read-only inventory and archive-only isolated executor using verified existing backup; return aggregate markers, not private logs."
     }
   ],
   "lastVerified": {
@@ -193,14 +199,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_CUTOVER_PREPARATION_HOLD_EXECUTION",
+    "status": "PASS_SYNTHETIC_ISOLATED_EXECUTOR_HOLD_OPERATOR",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
-    "nextAction": "A0.2d.2b.0 read-only admission and rollback-executor qualification; preserve all production fences and separate approvals.",
+    "nextAction": "Run pinned read-only inventory and archive-only isolated executor using verified existing backup; return aggregate markers, not private logs.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
@@ -215,7 +221,7 @@
     "opsCIStatus": "PASS_SYNTHETIC_RESUME_REHEARSAL",
     "reviewedMain": "0a6e55d4b938dba007dd46da0f9efbe19288009c",
     "reviewedMainCI": 50325304733,
-    "cutoverDependency": "Verify live Coolify/host admission and separately qualify fresh fenced backup, production executor and postcommit scoped restore/swap before authorizing merge or cutover.",
+    "cutoverDependency": "Read-only actual Coolify/host inventory and real archive isolated executor; qualify fresh fenced backup and live target adapter before any merge/cutover.",
     "realBackup": "PASS_LOCAL_SCOPED_SNAPSHOT",
     "realRestore": "PASS_SOURCE_SNAPSHOT_MATCH",
     "realMigration": "PASS_LOCAL_BACKUP_ISOLATED_REHEARSAL",
@@ -227,6 +233,13 @@
     "cutoverOpsBranch": "ops/jsonb-a02d2a-cutover-20261218",
     "cutoverOpsRef": "3aeda39aea11f4ff8de0722d6344f9a962f086d4",
     "cutoverOpsCI": 50361084136,
-    "cutoverOpsCIStatus": "PASS_SYNTHETIC_ATOMIC_CUTOVER"
+    "cutoverOpsCIStatus": "PASS_SYNTHETIC_ATOMIC_CUTOVER",
+    "executorOpsBranch": "ops/jsonb-a02d2b0-20261218",
+    "executorOpsRef": "9cde350d4bfa1f466fe9093b59a8ec38736841d2",
+    "executorCI": 50371674409,
+    "executorCIStatus": "PASS_SYNTHETIC_ARCHIVE_AND_POSTCOMMIT_SWAP",
+    "actualCoolify": "NOT_CAPTURED",
+    "realExecutorRehearsal": "PENDING",
+    "productionExecutor": "NOT_QUALIFIED"
   }
 }
