@@ -32,7 +32,9 @@ test('explicit text casts preserve JSONB shapes, SQL NULL, JSON null and seriali
   assert.equal(row.cursor_text,text);
 });
 
-test('legacy and native JSONB journal evidence have identical logical API fields',async()=>{
+test('legacy and native JSONB journal evidence have identical logical API fields',{skip:process.env.JSONB_CI_LEGACY_SCHEMA!=='1'?'legacy fixture requires explicit 012 phase':false},async()=>{
+  const [ledger]=await db.query('SELECT count(*)::int AS n FROM schema_migrations');
+  assert.equal(ledger.n,12,'LEGACY_FIXTURE_REQUIRES_012');
   const athlete='jsonb-it-'+randomUUID(),activity=randomUUID(),source=randomUUID();
   const summary={duration_s:1800,distance_m:7500,avg_hr_bpm:140};
   const samples=[{elapsed_ms:0,heart_rate_bpm:140}];
