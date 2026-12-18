@@ -36,7 +36,7 @@ function decode(v,outer,want,counts){
   if(!want.split('|').includes(actual)){counts.wrong_shape++;return undefined;}
   return d;
 }
-function coverage(summary){
+function coverage(){
   const r={n:0,metrics:countObj(metrics),positive_duration:0,positive_distance:0};
   return r;
 }
@@ -80,7 +80,7 @@ try{
     stage='DRIVER_REPRO';
     const probe={duration_s:3600,tag:'synthetic'};
     const arr=[{elapsed_ms:0}];
-    const [driver]=await tx.unsafe("SELECT jsonb_typeof($1::jsonb) AS legacy_object,jsonb_typeof($2::jsonb) AS explicit_object,jsonb_typeof($3::text::jsonb) AS explicit_text_cast,jsonb_typeof($4::jsonb) AS legacy_array,jsonb_typeof($5::jsonb) AS explicit_array,($6::text=$7::text) AS text_cursor_unchanged",[JSON.stringify(probe),tx.json(probe),JSON.stringify(probe),JSON.stringify(arr),tx.json(arr),JSON.stringify(probe),JSON.stringify(probe)]);
+    const [driver]=await tx.unsafe("SELECT jsonb_typeof($1::jsonb) AS legacy_object,jsonb_typeof($2::jsonb) AS explicit_object,jsonb_typeof($3::text::jsonb) AS explicit_text_cast,jsonb_typeof($4::jsonb) AS legacy_array,jsonb_typeof($5::jsonb) AS explicit_array,(($6::text)::jsonb=$2::jsonb) AS text_cursor_unchanged",[JSON.stringify(probe),tx.json(probe),JSON.stringify(probe),JSON.stringify(arr),tx.json(arr),JSON.stringify(probe)]);
     const report={gate:'SPORT_ANALYTICS_A02A',status:'PASS_READONLY_CAPTURE',as_of_utc:new Date().toISOString(),scope:'one_active_bound_personal_athlete',database:{readonly:true,version:target.version,migrations:ledger.length,jsonb_columns:keys.length},driver,storage:[],decoded:{},canonical:coverage(),sports:{},sources:{},streams:{},integrity:{duration_summary_mismatch:0,distance_summary_mismatch:0,summary_duration_missing:0,summary_distance_missing:0},sync_state:bound[0].sync_state};
     const reason=bound[0].sync_hold_reason||'';
     report.sync_hold_reason=/^[A-Z0-9_]{1,64}$/.test(reason)?reason:null;
@@ -94,6 +94,7 @@ try{
     const fieldsFor=table=>Object.entries(expected[table]);
     const maxRows=10000;
     const totals={};
+    const deadline=Date.now()+180000;
     for(const table of ['activities','activity_sources','audit_log']){
       stage='DECODE_'+table.toUpperCase();
       const [n]=await q('SELECT count(*)::int AS n FROM public.'+table+' WHERE athlete_id=$1');
@@ -106,6 +107,7 @@ try{
       const extra=table==='activities'?',activity_type,duration_s,distance_m':table==='activity_sources'?',provider':'';
       const projections=fields.map(([c])=>"jsonb_typeof("+c+") AS "+c+"_type,"+c).join(',');
       for(;;){
+        if(Date.now()>deadline)fail('SCAN_TIME_BUDGET_EXCEEDED');
         const rows=await q('SELECT id::text AS page_id'+extra+','+projections+' FROM public.'+table+' WHERE athlete_id=$1 AND ($2::'+cursorCast+' IS NULL OR id>$2::'+cursorCast+') ORDER BY id LIMIT 16',[id,after]);
         if(!rows.length)break;
         for(const row of rows){
@@ -129,7 +131,8 @@ try{
             if(samples.length>25000||intervals.length>5000)fail('STREAM_BUDGET_EXCEEDED');
             if(samples.length)r.with_samples++;
             if(intervals.length)r.with_intervals++;
-            r.stored_samples+=samples.length;r.stored_intervals+=intervals.length;r.max_samples=Math.max(r.max_samples,samples.length);
+            r.stored_samples+=samples.length;r.stored_intervals+=intervals.length;
+            if(r.stored_samples>50000000||r.stored_intervals>5000000)fail('TOTAL_STREAM_BUDGET_EXCEEDED');r.max_samples=Math.max(r.max_samples,samples.length);
             if(finite(d.raw_payload_json?.record_count)&&d.raw_payload_json.record_count>samples.length)r.fit_records_exceed_stored++;
             const found=new Set();
             for(const p of samples)if(p&&shape(p)==='object')for(const k of points)if(finite(p[k])){r.field_points[k]++;found.add(k);}
