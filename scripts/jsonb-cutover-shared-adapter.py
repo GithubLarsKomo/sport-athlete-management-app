@@ -24,6 +24,7 @@ def sha(path):
 def durable_json(path,data):
     p=path.with_suffix(".partial")
     with p.open("x") as f:
+        os.fchmod(f.fileno(),0o600)
         json.dump(data,f,sort_keys=True,indent=2);f.write("\n");f.flush();os.fsync(f.fileno())
     os.replace(p,path)
     fd=os.open(path.parent,os.O_DIRECTORY)
@@ -347,6 +348,7 @@ def approval_contract(receipt,action,pins,prepared_sha=None,archive_sha=None,sta
     """Pure fail-closed approval predicate. Root-local receipts are operator
     attestations, not cryptographic proof of an offsite or ingress action."""
     check(action in ("prepare","migrate","rollback"),"APPROVAL_ACTION")
+    check(isinstance(receipt.get("approval_id"),str) and re.fullmatch(r"[a-f0-9]{32}",receipt["approval_id"]),"APPROVAL_ID_REQUIRED")
     check(receipt.get("action")==action and receipt.get("approved") is True
           and receipt.get("pins")==pins and receipt.get("candidate")==CANDIDATE
           and receipt.get("ingress_closed") is True and receipt.get("external_writers_frozen") is True
@@ -357,6 +359,21 @@ def approval_contract(receipt,action,pins,prepared_sha=None,archive_sha=None,sta
         check(receipt.get("prepared_sha256")==prepared_sha and receipt.get("archive_sha256")==archive_sha
               and receipt.get("stage_oid")==stage_oid and receipt.get("offsite_recovery_verified") is True
               and isinstance(receipt.get("offsite_evidence_ref"),str) and bool(receipt["offsite_evidence_ref"].strip()),"APPROVAL_RECOVERY_EVIDENCE_HOLD")
+
+def consume_approval(path,receipt):
+    # One-shot consumption. An uncertain process outcome cannot reuse the
+    # previous authorization. Hardlink creation is exclusive; no overwrite.
+    token=receipt["approval_id"];action=receipt["action"]
+    check(re.fullmatch(r"[a-f0-9]{32}",token) and action in ("prepare","migrate","rollback"),"APPROVAL_ID_REQUIRED")
+    dest=path.parent/("consumed-"+action+"-"+token+".json")
+    try:os.link(path,dest,follow_symlinks=False)
+    except FileExistsError:raise r.Hold("APPROVAL_ALREADY_CONSUMED")
+    fd=os.open(path.parent,os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+        path.unlink()
+        os.fsync(fd)
+    finally:os.close(fd)
 
 def coolify_fence_contract(settings,queue,tasks,executions,expected_pin):
     check(len(settings)==1,"COOLIFY_APP_NOT_UNIQUE")
@@ -375,6 +392,7 @@ class ProductionTarget(Target):
     """
     def __init__(self,container,image,system_identifier,source_oid,lease,deployment_pin):
         check(re.fullmatch(r"[a-f0-9]{40}",deployment_pin),"DEPLOYMENT_PIN_REQUIRED")
+        os.umask(0o077)
         self.deployment_pin=deployment_pin
         super().__init__(container,image,system_identifier,source_oid,"postgres-prod",lease)
     def scope(self):
@@ -390,7 +408,8 @@ class ProductionTarget(Target):
     def authorize(self,action,prepared_sha=None,archive_sha=None,stage_oid=None):
         self.verify()
         p=r.private_file(self.work/("approval-"+action+".json"))
-        approval_contract(json.loads(p.read_text()),action,self.pins(),prepared_sha,archive_sha,stage_oid)
+        receipt=json.loads(p.read_text())
+        approval_contract(receipt,action,self.pins(),prepared_sha,archive_sha,stage_oid)
         check(not r.run(["git","-C",str(r.ROOT),"status","--porcelain","--untracked-files=all"],name="production-code-clean"),"DIRTY_CHECKOUT")
         r.run(["git","-C",str(r.ROOT),"merge-base","--is-ancestor",CANDIDATE,"HEAD"],name="production-code-ancestor")
         check(not r.run(["git","-C",str(r.ROOT),"diff","--name-only",CANDIDATE,"HEAD","--","migrations","src","deploy","package.json","package-lock.json","Dockerfile"],name="production-code-diff"),"QUALIFIED_CODE_CHANGED")
@@ -399,6 +418,7 @@ class ProductionTarget(Target):
         elif action=="migrate":
             tree=r.run(["git","-C",str(r.ROOT),"show","-s","--format=%T",self.deployment_pin],name="production-deployment-tree")
             check(tree==CANDIDATE_TREE,"DEPLOYMENT_TREE_NOT_QUALIFIED")
+        consume_approval(p,receipt)
     def verify(self):
         self.scope();check(r.WORK==self.work,"TARGET_WORKSPACE_CHANGED")
         current=r.discover("postgres-prod")
