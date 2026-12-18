@@ -150,3 +150,48 @@ test('TCX rejects malformed XML, DTD, multiple activities, duplicate fields and 
     await assert.rejects(c.downloadFit('123'),reason);
   }
 });
+
+test('empty optional TCX measurements remain unknown, explicit zero remains zero',async()=>{
+  const text=tcx.toString()
+    .replace('<DistanceMeters>500</DistanceMeters>','<DistanceMeters/>')
+    .replace('<Calories>10</Calories>','<Calories> \n </Calories>')
+    .replace('<Value>100</Value>','<Value/>')
+    .replace('<Value>140</Value>','<Value> </Value>')
+    .replace('<DistanceMeters>250</DistanceMeters>','<DistanceMeters/>')
+    .replace('<Value>120</Value>','<Value/>')
+    .replace('<x:Watts>150</x:Watts>','<x:Watts> </x:Watts>')
+    .replace('<x:Speed>5</x:Speed>','<x:Speed>0</x:Speed>');
+  const bytes=Buffer.from(text);
+  const c=await createGarminClient('fake-key',mock(new Response(token),new Response(archive({data:bytes,name:'123.tcx'}))));
+  const a=await c.downloadFit('123');
+  assert.equal(a.durationS,180);
+  assert.equal(a.distanceM,null);
+  assert.equal(a.summary.distance_m,null);
+  assert.equal(a.summary.calories,null);
+  assert.equal(a.summary.avg_hr_bpm,null);
+  assert.equal(a.summary.max_hr_bpm,null);
+  assert.equal(a.intervals[0].distance_m,null);
+  assert.equal(a.intervals[0].avg_hr_bpm,null);
+  assert.equal(a.intervals[1].distance_m,900);
+  assert.equal(a.samples[0].distance_m,null);
+  assert.equal(a.samples[0].heart_rate_bpm,null);
+  assert.equal(a.samples[0].power_w,null);
+  assert.equal(a.samples[0].speed_mps,0);
+  assert.equal(a.rawSha256,createHash('sha256').update(bytes).digest('hex'));
+});
+test('empty required TCX values and duplicate optional fields still fail closed',async()=>{
+  const text=tcx.toString();
+  const variants=[
+    text.replace('<Id>2025-01-15T12:00:00Z</Id>','<Id/>'),
+    text.replace('<TotalTimeSeconds>60</TotalTimeSeconds>','<TotalTimeSeconds> </TotalTimeSeconds>'),
+    text.replace('<Time>2025-01-15T12:00:30Z</Time>','<Time/>'),
+    text.replace('<DistanceMeters>500</DistanceMeters>','<DistanceMeters/><DistanceMeters>500</DistanceMeters>'),
+    text.replace('<DistanceMeters>500</DistanceMeters>','<DistanceMeters/><DistanceMeters/>'),
+    text.replace('<DistanceMeters>500</DistanceMeters>','<DistanceMeters>500</DistanceMeters><DistanceMeters/>'),
+    text.replace('<Lap StartTime="2025-01-15T12:00:00Z">','<Lap StartTime="">')
+  ];
+  for(const xml of variants){
+    const c=await createGarminClient('fake-key',mock(new Response(token),new Response(archive({data:Buffer.from(xml),name:'123.tcx'}))));
+    await assert.rejects(c.downloadFit('123'),/TCX_SHAPE/);
+  }
+});
