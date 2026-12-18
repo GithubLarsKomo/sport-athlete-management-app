@@ -136,4 +136,6 @@ Start VI-006 from current main.
 - [Writer candidate](events/EVT-20261218-analytics-jsonb-writer-candidate.md)
 - [Isolated migration qualification](events/EVT-20261218-analytics-jsonb-migration-qualified.md) — A0.2b PASS; A0.2c synthetic PG18 qualification PASS; A0.2d operational rehearsal pending. Draft PR #54 remains unmerged.
 
+- [Host backup and rehearsal runner](events/EVT-20261218-analytics-jsonb-host-rehearsal-ready.md) — exact migration CI and synthetic host runner PASS; operator production snapshot/isolated restore pending; no merge.
+
 The global delivery status above is historical and requires separate reconciliation; the analytics workstream is independently verified.
