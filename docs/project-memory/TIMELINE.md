@@ -31,3 +31,5 @@
 - 2026-12-18 — [A0.2b writer / A0.2c isolated PG18 qualification](events/EVT-20261218-analytics-jsonb-migration-qualified.md) — both CI paths PASS on executable candidate; no production cutover; A0.2d restored-backup rehearsal pending.
 
 - 2026-12-18 — [A0.2d.1 host rehearsal runner](events/EVT-20261218-analytics-jsonb-host-rehearsal-ready.md) — exact migration CI and separate synthetic host rehearsal PASS; real-data operator execution pending.
+
+- 2026-12-18 — [A0.2d.2a combined candidate and cutover](events/EVT-20261218-analytics-jsonb-cutover-prepared.md) — combined CI and isolated transaction/rollback PASS; no production cutover.
