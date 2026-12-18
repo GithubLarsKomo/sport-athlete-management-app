@@ -148,7 +148,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-host-rehearsal-ready.md",
       "status": "partial",
-      "ref": "83b5411ebc2821acff4943defb1748076f3b6c96"
+      "ref": "b567d5cb3aedae1c9f6e1f0cb27a54b895c06a00"
     }
   ],
   "decisions": [
@@ -187,14 +187,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_LIVE_REVISION_REVIEW",
+    "status": "HOLD_OPERATOR_PRODUCTION_REHEARSAL",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "b3ab161d6448a4a85992fab8260be3c2a838c3b3",
-    "nextAction": "Verify actual live tag, check final ops CI, rerun pinned host rehearsal with strict admission.",
+    "nextAction": "Run revised pinned host rehearsal; verify printed live tag and aggregate markers before cutover.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fcf961892b42b07a6a7eae8935e24c254cde3d92",
@@ -206,7 +206,7 @@
     "opsBranch": "ops/jsonb-a02d1-rehearsal-20261218",
     "opsRef": "c7f9b11f09e8088dc46ce549807d75ebdd7fb0e9",
     "opsCI": 50353129249,
-    "opsCIStatus": "queued_at_capture",
+    "opsCIStatus": "PASS_SYNTHETIC_HOST_REHEARSAL",
     "reviewedMain": "0a6e55d4b938dba007dd46da0f9efbe19288009c",
     "reviewedMainCI": 50325304733,
     "cutoverDependency": "Synchronize PR #54 with current main and requalify before merge/cutover."
