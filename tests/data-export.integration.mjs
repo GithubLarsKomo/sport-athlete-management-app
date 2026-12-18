@@ -44,11 +44,11 @@ test('database export exposes provenance references but not raw provider telemet
 
   const activityId=randomUUID();
   await db.query(
-    'INSERT INTO activities (id, athlete_id, activity_type, started_at, ended_at, duration_s, distance_m, canonical_source, canonical_summary_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO activities (id, athlete_id, activity_type, started_at, ended_at, duration_s, distance_m, canonical_source, canonical_summary_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::text::jsonb)',
     [activityId,athleteId,'rowing',new Date().toISOString(),new Date().toISOString(),3600,14000,'garmin',JSON.stringify({avg_power_w:220})]
   );
   await db.query(
-    'INSERT INTO activity_sources (id, activity_id, athlete_id, provider, external_activity_id, raw_sha256, summary_json, intervals_json, samples_json, raw_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO activity_sources (id, activity_id, athlete_id, provider, external_activity_id, raw_sha256, summary_json, intervals_json, samples_json, raw_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?::text::jsonb, ?::text::jsonb, ?::text::jsonb, ?::text::jsonb)',
     [randomUUID(),activityId,athleteId,'garmin','garmin-42','a'.repeat(64),JSON.stringify({avg_hr_bpm:150}),JSON.stringify([{power:220}]),JSON.stringify([{hr:150}]),JSON.stringify({access_token:'provider-secret',huge:'raw'})]
   );
 

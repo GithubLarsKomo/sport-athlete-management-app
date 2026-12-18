@@ -15,7 +15,7 @@ BEGIN
  WHERE NOT d.datistemplate AND d.datallowconn AND d.datname NOT IN ('postgres','sport_athlete')
  AND has_database_privilege(r.name,d.oid,'CONNECT'))
  THEN RAISE EXCEPTION 'SIBLING_CONNECT_REVIEW_REQUIRED'; END IF;
- IF (SELECT count(*) FROM public.schema_migrations)<>12 OR NOT EXISTS(SELECT 1 FROM public.schema_migrations WHERE migration_name='012_garmin_sync_control.sql')
+ IF (SELECT count(*) FROM public.schema_migrations)<>13 OR NOT EXISTS(SELECT 1 FROM public.schema_migrations WHERE migration_name='013_native_jsonb_shapes.sql')
  OR (SELECT count(*) FROM pg_tables WHERE schemaname='public')<>27
  OR EXISTS(SELECT 1 FROM pg_tables WHERE schemaname='public' AND tableowner<>'sport_athlete_migrator')
  THEN RAISE EXCEPTION 'MIGRATION_OR_OWNER_REVIEW_REQUIRED'; END IF;

@@ -59,7 +59,7 @@ export async function bindGarminAccount({db,client,athleteId,referenceId,profile
       const existing=await conn.query('SELECT 1 FROM activity_sources WHERE athlete_id=? AND garmin_connect_activity_id IS NOT NULL LIMIT 1',[athleteId]);
       if(existing.length&&!anchor.length) fail('EXISTING_ACCOUNT_ANCHOR_REQUIRED');
       await conn.query('INSERT INTO garmin_personal_bindings (athlete_id,profile_fingerprint) VALUES (?,?)',[athleteId,fp]);
-      await conn.query("INSERT INTO audit_log (athlete_id,actor_subject,event_type,entity_type,entity_id,details_json) VALUES (?,?,'activity.garmin_account_bound','athlete',?,?)",[athleteId,actor,athleteId,JSON.stringify({provider:'garmin',method:'profile_fingerprint_v1',operator_reference_verified:true})]);
+      await conn.query("INSERT INTO audit_log (athlete_id,actor_subject,event_type,entity_type,entity_id,details_json) VALUES (?,?,'activity.garmin_account_bound','athlete',?,?::text::jsonb)",[athleteId,actor,athleteId,JSON.stringify({provider:'garmin',method:'profile_fingerprint_v1',operator_reference_verified:true})]);
       return {status:'PASS',mode:'bind',disposition:'bound'};
     });
   } catch(e){translate(e);}

@@ -25,7 +25,7 @@ export async function controlGarminSync({db,athleteId,action,expectedState,check
     if(action==='recover'&&(!['hold','running'].includes(current)||reconciled!==true||workersStopped!==true))fail('RECOVERY_PRECONDITION');
     const next=action==='arm'?'ready':'disabled';
     await conn.query('UPDATE garmin_personal_bindings SET sync_state=?,sync_claim=NULL,sync_hold_reason=NULL,sync_state_changed_at=CURRENT_TIMESTAMP WHERE athlete_id=?',[next,athleteId]);
-    await conn.query("INSERT INTO audit_log (athlete_id,actor_subject,event_type,entity_type,entity_id,details_json) VALUES (?,?,'activity.garmin_sync_control','athlete',?,?)",[athleteId,'operator:garmin-personal-api',athleteId,JSON.stringify({action,previous:current,next,reconciled:action==='recover'})]);
+    await conn.query("INSERT INTO audit_log (athlete_id,actor_subject,event_type,entity_type,entity_id,details_json) VALUES (?,?,'activity.garmin_sync_control','athlete',?,?::text::jsonb)",[athleteId,'operator:garmin-personal-api',athleteId,JSON.stringify({action,previous:current,next,reconciled:action==='recover'})]);
     return {status:'PASS',state:next};
   });
   if(!locked.acquired)fail('SYNC_RUNNING');

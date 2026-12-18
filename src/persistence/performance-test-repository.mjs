@@ -111,7 +111,7 @@ export function createPerformanceTestRepository(db) {
       try {
         await db.query(`INSERT INTO performance_test_protocols
           (id, version, athlete_id, name, modality, protocol_kind, definition_json, created_by_subject)
-          VALUES (?, ?, ?, ?, ?, 'staged', ?, ?)`,
+          VALUES (?, ?, ?, ?, ?, 'staged', ?::text::jsonb, ?)`,
           [id, version, athleteId, input.name, input.modality, JSON.stringify(definition), actor]);
       } catch (error) {
         if (error?.code === '23505') throw Object.assign(new Error('test_protocol_version_exists'), { statusCode: 409 });
@@ -138,7 +138,7 @@ export function createPerformanceTestRepository(db) {
         (id, athlete_id, protocol_id, protocol_version, protocol_source, protocol_snapshot_json, modality,
          status, scheduled_at, device, warm_up_json, environment_json, notes, expected_targets_json,
          planned_by_subject, retest_of_test_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?)`, [
+        VALUES (?, ?, ?, ?, ?, ?::text::jsonb, ?, 'planned', ?, ?, ?::text::jsonb, ?::text::jsonb, ?, ?::text::jsonb, ?, ?)`, [
           id, athleteId, protocol.protocol_id, protocol.version, protocol.source,
           JSON.stringify(protocol), protocol.modality, new Date(input.scheduled_at), input.device || null,
           JSON.stringify(input.warm_up || {}), JSON.stringify(input.environment || {}),
@@ -165,12 +165,12 @@ export function createPerformanceTestRepository(db) {
           status='performed',
           performed_at=?,
           device=?,
-          warm_up_json=?,
-          environment_json=?,
+          warm_up_json=?::text::jsonb,
+          environment_json=?::text::jsonb,
           termination_reason=?,
           notes=?,
-          result_json=?,
-          interpretation_refs_json=?,
+          result_json=?::text::jsonb,
+          interpretation_refs_json=?::text::jsonb,
           performed_by_subject=?,
           updated_at=CURRENT_TIMESTAMP
           WHERE athlete_id=? AND id=?`, [
@@ -191,7 +191,7 @@ export function createPerformanceTestRepository(db) {
           ]);
         await conn.query(`INSERT INTO audit_log
           (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json)
-          VALUES (?, ?, 'performance_test.performed', 'performance_test', ?, ?)`, [
+          VALUES (?, ?, 'performance_test.performed', 'performance_test', ?, ?::text::jsonb)`, [
             athleteId, actor, testId, JSON.stringify({
               protocol_id: current.protocol_id,
               protocol_version: current.protocol_version,
