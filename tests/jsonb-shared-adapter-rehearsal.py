@@ -98,7 +98,26 @@ try:
         t=a.Target(pg,image,sysid,oid,suffix,lease)
         rejects(lambda:t.command("neighbor_one"),"DATABASE_OUT_OF_SCOPE")
         rejects(lambda:a.Adapter(t).prepare(),"TARGET_WRITER_FENCE")
-        sql("sport_athlete","ALTER ROLE sport_athlete_app NOLOGIN;","fixture-fence")
+        spec=importlib.util.spec_from_file_location("fence",root/"scripts/jsonb-cutover-writer-fence.py")
+        fence=importlib.util.module_from_spec(spec);spec.loader.exec_module(fence)
+        fence.a=a;fence.r=r
+        pins={"system_identifier":sysid,"source_oid":oid}
+        catalog=fence.role_catalog(pg)
+        try:sql("sport_athlete",fence.role_sql({**pins,"source_oid":str(int(oid)+1)}),"fixture-fence-wrong-oid")
+        except r.Hold:pass
+        else:raise AssertionError("Wrong fence target accepted")
+        assert sql("postgres","SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_athlete_app';","fixture-login-unchanged")=="t"
+        sql("postgres","GRANT CONNECT ON DATABASE sport_athlete TO neighbor_one_app;","fixture-fence-cross-grant")
+        try:sql("sport_athlete",fence.role_sql(pins),"fixture-fence-cross-role")
+        except r.Hold:pass
+        else:raise AssertionError("Cross-access fence accepted")
+        sql("postgres","REVOKE CONNECT ON DATABASE sport_athlete FROM neighbor_one_app;","fixture-fence-cross-revoke")
+        assert sql("postgres","SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_athlete_app';","fixture-login-still-true")=="t"
+        sql("sport_athlete",fence.role_sql(pins),"fixture-fence")
+        assert sql("postgres","SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_athlete_app';","fixture-login-disabled")=="f"
+        assert fence.role_catalog(pg)==catalog
+        assert siblings()==sibling_before
+        print("A02D21B_ROLE_FENCE=PASS_EXACT_TARGET_CROSS_ACCESS_AND_SIBLINGS",flush=True)
         # A nonstandard DB setting is a pre-mutation HOLD.
         sql("postgres","ALTER DATABASE sport_athlete SET statement_timeout='5s';","fixture-meta-change")
         rejects(lambda:a.Adapter(t).prepare(),"DATABASE_METADATA_REVIEW_REQUIRED")
