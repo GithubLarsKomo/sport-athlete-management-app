@@ -3,7 +3,7 @@
   "projectId": "rowing-sport-os-journal",
   "repository": "GithubLarsKomo/sport-athlete-management-app",
   "memoryRoot": "docs/project-memory/INDEX.md",
-  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-host-runner.md",
+  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
   "currentStage": "backlog",
   "canonicalArtifacts": [
     {
@@ -173,6 +173,12 @@
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-host-runner.md",
       "status": "partial",
       "ref": "73e27795258ade6b051258c79f18d13bff73fa6b"
+    },
+    {
+      "type": "engineering-event",
+      "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
+      "status": "partial",
+      "ref": "350ab3f3dffab6daa72408aaeb1a22791f1e7909"
     }
   ],
   "decisions": [
@@ -197,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Renewed live admission and supported metadata PASS; actual writer fence and production backup/staging remain gated.",
-      "nextAction": "A0.2d.2b.1b prepare and qualify controlled Sport-only writer fence; no prepare/merge/migration or release yet."
+      "summary": "Writer fence qualified on disposable Traefik and multi-DB PG18; actual Sport-only maintenance and writer fence pending.",
+      "nextAction": "Pinned writer-fence image phase, disable Sport auto-deploy and Garmin task, pin observed old revision, close exact ingress, stop Sport only and seal runtime role; return aggregate markers, not private receipts."
     }
   ],
   "lastVerified": {
@@ -211,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_LIVE_ADMISSION_HOLD_WRITE_FENCE",
+    "status": "PASS_WRITER_FENCE_FIXTURE_HOLD_OPERATOR_PRODUCTION_FENCE",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "A0.2d.2b.1b prepare and qualify controlled Sport-only writer fence; no prepare/merge/migration or release yet.",
+    "nextAction": "Pinned writer-fence image phase, disable Sport auto-deploy and Garmin task, pin observed old revision, close exact ingress, stop Sport only and seal runtime role; return aggregate markers, not private receipts.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -233,7 +239,7 @@
     "opsCIStatus": "PASS_SYNTHETIC_RESUME_REHEARSAL",
     "reviewedMain": "93739a0341c08ecccaa63349c461d1d385ddf5bf",
     "reviewedMainCI": 50386309998,
-    "cutoverDependency": "Explicit Sport-only writer fence approval, retention of observed rollback image, actual ingress/external worker checks, exact local admission receipt and current release recheck; then fresh scoped backup/stage and independent offsite evidence before merge/migration.",
+    "cutoverDependency": "Execute explicit Sport-only operator phases image, Coolify UI settings, ingress and seal during approved outage. Verify external writers/alternate routes. Fresh scoped backup/stage and independent offsite recovery before merge/migration.",
     "realBackup": "PASS_LOCAL_SCOPED_SNAPSHOT",
     "realRestore": "PASS_SOURCE_SNAPSHOT_MATCH",
     "realMigration": "PASS_LOCAL_BACKUP_ISOLATED_REHEARSAL",
@@ -273,6 +279,11 @@
     "liveAdmission": "PASS_CAPTURE_ONLY",
     "liveAdmissionAsOf": "2026-12-18",
     "liveAdmissionSha256": "526deed0390e80d6dfe0b04c59191e0eb4dfebd2608b8f400b427d367d8c2c7e",
-    "sourceMetadata": "PASS_SUPPORTED_CLASS"
+    "sourceMetadata": "PASS_SUPPORTED_CLASS",
+    "writerFenceBranch": "ops/jsonb-a02d2b1b-20261218",
+    "writerFenceRef": "8e4803c1a33304b905331c5ba8ca50afebeed694",
+    "writerFenceCI": 50402658894,
+    "writerFenceCIStatus": "PASS_TRAEFIK_IMAGE_AND_PG18_FIXTURE",
+    "productionWriterFence": "NOT_EXECUTED"
   }
 }
