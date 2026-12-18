@@ -160,7 +160,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-executor-rehearsal.md",
       "status": "partial",
-      "ref": "6a90d38063a1057724ec513e33d1875395f8cf2f"
+      "ref": "dd819f7cc602e984e0c53fe5af53afaf02970379"
     }
   ],
   "decisions": [
@@ -186,7 +186,7 @@
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
       "summary": "Coolify 4.7.12 main/HEAD auto-deploy active, ledger and target PASS; queue query type defect corrected; real archive executor not run.",
-      "nextAction": "Confirm corrected typed queue/scheduling CI and rerun read-only inventory; independently run unchanged isolated executor against verified archive."
+      "nextAction": "Run corrected pinned read-only inventory and separate archive-only executor; retain live cutover hold until both accepted."
     }
   ],
   "lastVerified": {
@@ -206,7 +206,7 @@
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
-    "nextAction": "Confirm corrected typed queue/scheduling CI and rerun read-only inventory; independently run unchanged isolated executor against verified archive.",
+    "nextAction": "Run corrected pinned read-only inventory and separate archive-only executor; retain live cutover hold until both accepted.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
@@ -237,7 +237,7 @@
     "executorOpsBranch": "ops/jsonb-a02d2b0-20261218",
     "executorOpsRef": "dcd68d422edf8e6adddf374922428008393f7ee8",
     "executorCI": 50374061129,
-    "executorCIStatus": "IN_PROGRESS_AT_CAPTURE",
+    "executorCIStatus": "PASS_TYPED_COOLIFY_JOIN_AND_ISOLATED_EXECUTOR",
     "actualCoolify": "PARTIAL_CAPTURE_AUTO_DEPLOY_ACTIVE",
     "realExecutorRehearsal": "NOT_RUN",
     "productionExecutor": "NOT_QUALIFIED",
