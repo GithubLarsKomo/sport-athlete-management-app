@@ -138,4 +138,6 @@ Start VI-006 from current main.
 
 - [Host backup and rehearsal runner](events/EVT-20261218-analytics-jsonb-host-rehearsal-ready.md) — exact migration CI and synthetic host runner PASS; operator production snapshot/isolated restore pending; no merge.
 
+- [Combined candidate and cutover preparation](events/EVT-20261218-analytics-jsonb-cutover-prepared.md) — combined CI and synthetic precommit/rollback PASS; operational execution and recovery remain gated.
+
 The global delivery status above is historical and requires separate reconciliation; the analytics workstream is independently verified.
