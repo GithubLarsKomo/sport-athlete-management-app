@@ -3,7 +3,7 @@
   "projectId": "rowing-sport-os-journal",
   "repository": "GithubLarsKomo/sport-athlete-management-app",
   "memoryRoot": "docs/project-memory/INDEX.md",
-  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-shared-adapter.md",
+  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-host-runner.md",
   "currentStage": "backlog",
   "canonicalArtifacts": [
     {
@@ -167,6 +167,12 @@
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-shared-adapter.md",
       "status": "partial",
       "ref": "9f41a3ac9879445147b739c8d9f6ca79e3a53919"
+    },
+    {
+      "type": "engineering-event",
+      "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-host-runner.md",
+      "status": "partial",
+      "ref": "816663e496d090de0c838cde3305c4f5f09a3194"
     }
   ],
   "decisions": [
@@ -191,8 +197,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "PG18 shared-cluster fixture and production policy PASS; new Garmin Wellness main invalidates previous release pins; actual live target/host entry point and cutover pending.",
-      "nextAction": "A0.2d.2b.1a refresh read-only admission and release candidate pins, reconcile new main and prepare approved host entry point; no production mutation or merge."
+      "summary": "Wellness combined CI and host runner shared-cluster fixture PASS; actual live admission and operational cutover remain pending.",
+      "nextAction": "Run pinned host runner inventory only and return sanitized markers; do not activate any write phase."
     }
   ],
   "lastVerified": {
@@ -205,29 +211,29 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_SHARED_CLUSTER_FIXTURE_HOLD_CURRENT_RELEASE_PIN_AND_LIVE_BINDING",
+    "status": "PASS_COMBINED_CI_AND_RUNNER_FIXTURE_HOLD_LIVE_ADMISSION",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
-    "repairRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
-    "nextAction": "A0.2d.2b.1a refresh read-only admission and release candidate pins, reconcile new main and prepare approved host entry point; no production mutation or merge.",
+    "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
+    "nextAction": "Run pinned host runner inventory only and return sanitized markers; do not activate any write phase.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
-    "qualifiedCodeRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
+    "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
     "writerCI": 50282468645,
     "migrationCI": 50302606301,
-    "exactHeadCI": 50359749530,
+    "exactHeadCI": 50388301644,
     "exactHeadCIStatus": "success",
     "isolatedMigration": "PASS_SYNTHETIC_PG18",
     "opsBranch": "ops/jsonb-a02d1-rehearsal-20261218",
     "opsRef": "e06830167038f0eb9ce508e5e5d9e8dece916ffb",
     "opsCI": 50356598374,
     "opsCIStatus": "PASS_SYNTHETIC_RESUME_REHEARSAL",
-    "reviewedMain": "0a6e55d4b938dba007dd46da0f9efbe19288009c",
-    "reviewedMainCI": 50325304733,
-    "cutoverDependency": "Refresh actual live revision/image and metadata; synchronize PR #54 with new main, requalify combined candidate and adapter pins; qualify explicit host entry point, fresh fenced backup/staging and offsite evidence before separate cutover approvals.",
+    "reviewedMain": "93739a0341c08ecccaa63349c461d1d385ddf5bf",
+    "reviewedMainCI": 50386309998,
+    "cutoverDependency": "Pinned host runner inventory only; actual live image/metadata/admission, external writer and operational fence review, separate approvals and fresh recovery point/offsite evidence before merge/cutover.",
     "realBackup": "PASS_LOCAL_SCOPED_SNAPSHOT",
     "realRestore": "PASS_SOURCE_SNAPSHOT_MATCH",
     "realMigration": "PASS_LOCAL_BACKUP_ISOLATED_REHEARSAL",
@@ -235,7 +241,7 @@
     "realSemanticEquivalence": "PASS_26_TABLES_33_FIELDS",
     "realResourceGate": "PASS_NEAR_MEMORY_THRESHOLD",
     "realMigrationSeconds": 92.384,
-    "combinedTree": "3d9629d12af50161c09527eee6bce40d57367829",
+    "combinedTree": "059b72ebd9d7b401a2dee783df3da68239585c68",
     "cutoverOpsBranch": "ops/jsonb-a02d2a-cutover-20261218",
     "cutoverOpsRef": "3aeda39aea11f4ff8de0722d6344f9a962f086d4",
     "cutoverOpsCI": 50361084136,
@@ -246,7 +252,7 @@
     "executorCIStatus": "PASS_TYPED_COOLIFY_JOIN_AND_ISOLATED_EXECUTOR",
     "actualCoolify": "PASS_CAPTURE_ONLY_AUTO_DEPLOY_AND_GARMIN_TASK_ENABLED",
     "realExecutorRehearsal": "PASS_ARCHIVED_DATA_ISOLATED",
-    "productionExecutor": "LIBRARY_IMPLEMENTED_FIXTURE_QUALIFIED_LIVE_ENTRYPOINT_PENDING",
+    "productionExecutor": "RUNNER_IMPLEMENTED_FIXTURE_QUALIFIED_LIVE_ADMISSION_PENDING",
     "actualCoolifyAsOf": "2026-12-18",
     "realExecutorTransactionSeconds": 413.115,
     "realExecutorPeakBytes": 1408983040,
@@ -258,6 +264,10 @@
     "observedMain": "93739a0341c08ecccaa63349c461d1d385ddf5bf",
     "observedMainCI": 50386309998,
     "observedMainAsOf": "2026-12-18",
-    "mainDrift": "GARMIN_WELLNESS_7_FILES_NO_MIGRATION_DIFF_CURRENT_DEPLOYMENT_UNVERIFIED"
+    "mainDrift": "RECONCILED_IN_DRAFT_PR_LIVE_REVISION_UNVERIFIED",
+    "hostRunnerBranch": "ops/jsonb-a02d2b1a-20261218",
+    "hostRunnerRef": "2344851390e6a55c34dcd8fc5fe3f53c827293b5",
+    "hostRunnerCI": 50388813715,
+    "hostRunnerCIStatus": "PASS_SHARED_CLUSTER_RUNNER_FIXTURE"
   }
 }
