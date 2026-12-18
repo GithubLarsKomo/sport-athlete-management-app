@@ -114,8 +114,13 @@ finally:
         a=r.WORK/"live-snapshot-raw.txt"; b=r.WORK/"restored-raw.txt"
         if a.exists() and b.exists():
             x=set(a.read_text().splitlines());y=set(b.read_text().splitlines())
-            for line in sorted(x-y)[:40]:print("FIXTURE_SOURCE_ONLY "+line,flush=True)
-            for line in sorted(y-x)[:40]:print("FIXTURE_RESTORE_ONLY "+line,flush=True)
+            def show(line):
+                if line.startswith("existing_constraint|"):
+                    key,definition=line.rsplit("|",1)
+                    return key+"|"+bytes.fromhex(definition).decode()
+                return line
+            for line in sorted(x-y)[:40]:print("FIXTURE_SOURCE_ONLY "+show(line),flush=True)
+            for line in sorted(y-x)[:40]:print("FIXTURE_RESTORE_ONLY "+show(line),flush=True)
         for f in sorted(r.WORK.glob("*.stderr")):
             if f.stat().st_size:
                 print(f.name+": "+f.read_text(errors="replace")[-2000:],flush=True)
