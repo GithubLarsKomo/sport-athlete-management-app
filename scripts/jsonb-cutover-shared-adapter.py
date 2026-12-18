@@ -65,17 +65,23 @@ class Target:
         check(re.fullmatch(r"[a-zA-Z0-9_-]+",fixture_label),"TARGET_LABEL_FORMAT")
         self.container=container;self.image=image;self.system_identifier=system_identifier
         self.source_oid=str(source_oid);self.label=fixture_label;self.lease=lease;self.work=r.WORK
-        fixture_scope(self.work,lease);self.verify()
+        self.scope();self.verify()
+    def scope(self):fixture_scope(self.work,self.lease)
+    def authorize(self,action,prepared_sha=None,archive_sha=None,stage_oid=None):
+        self.scope()
+        check(action in ("prepare","migrate","rollback"),"ACTION_SCOPE")
     def command(self,db):
         check(db in NAMES,"DATABASE_OUT_OF_SCOPE")
         return r.DOCKER+["exec","-i",self.container,"sh","-ec",
             'u="$POSTGRES_USER"; test -n "$u" || u=postgres; exec psql -X -w -qAt -v ON_ERROR_STOP=1 -U "$u" -d "$1"',"sh",db]
     def verify(self):
-        fixture_scope(self.work,self.lease)
+        self.scope()
         check(r.WORK==self.work,"TARGET_WORKSPACE_CHANGED")
         v=r.docker("inspect","--format",'{{.Id}}|{{.Image}}|{{.HostConfig.NetworkMode}}|{{index .Config.Labels "sam.adapter.fixture"}}|{{.State.Running}}',self.container,name="adapter-target-identity")
         check(v==self.container+"|"+self.image+"|none|"+self.label+"|true","TARGET_CONTAINER_CHANGED")
         check(r.docker("inspect","--format","{{json .HostConfig.PortBindings}}",self.container,name="adapter-target-ports") in ("null","{}"),"TARGET_PORTS")
+        self.verify_cluster()
+    def verify_cluster(self):
         value=r.run(self.command("postgres"),data=r.session_sql("SELECT system_identifier::text||'|'||current_setting('server_version_num')||'|'||(NOT pg_is_in_recovery() AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper))::text FROM pg_control_system();"),name="adapter-cluster-pin")
         check(value==self.system_identifier+"|180006|true","TARGET_CLUSTER_CHANGED")
     def sql(self,db,body,name,limit=60,readonly=False):
@@ -189,7 +195,12 @@ class Adapter:
         self.phase="NEW"
     def prepare(self):
         t=self.t;check(self.phase=="NEW","ADAPTER_PHASE")
+        t.authorize("prepare")
         t.fence(t.source_oid);t.source_contract()
+        dbsize=int(t.sql(DB,"SELECT pg_database_size(current_database());","adapter-db-size",readonly=True))
+        docker_root=Path(r.docker("info","--format","{{.DockerRootDir}}",name="adapter-docker-root"))
+        check(dbsize>0 and docker_root.is_dir() and min(r.df(r.WORK),r.df(docker_root))>=6*r.GIB+10*dbsize,"ADAPTER_STORAGE_HEADROOM")
+        check(r.available_mem()>=2560*1024**2,"ADAPTER_RAM_HEADROOM")
         self.catalog=t.sibling_catalog()
         self.metadata=t.meta(DB);check_metadata(self.metadata)
         self.sequence=t.sequence(DB)
@@ -219,8 +230,33 @@ class Adapter:
             "system_identifier":t.system_identifier,"container":t.container,"image":t.image,"archive_sha256":self.backup_sha,
             "manifest":self.m,"sequence":self.sequence,"metadata":self.metadata,"source_raw":self.raw,
             "semantic":self.semantic,"stage_raw":self.stage_raw,"sibling_catalog":self.catalog})
+        self.prepared_sha=sha(r.WORK/"adapter-prepared.json")
         self.phase="PREPARED"
         mark("A02D2E_FRESH_BACKUP_STAGE=PASS_SOURCE_NAME_OID_UNCHANGED")
+    @classmethod
+    def resume(cls,t,expected_prepared_sha):
+        # Trust only the root-owned immutable evidence, then independently
+        # classify the current database. Never resume from a phase marker alone.
+        obj=cls(t)
+        check(re.fullmatch(r"[a-f0-9]{64}",expected_prepared_sha),"PREPARED_SHA_FORMAT")
+        path=r.private_file(r.WORK/"adapter-prepared.json")
+        check(sha(path)==expected_prepared_sha,"PREPARED_SHA_MISMATCH")
+        e=json.loads(path.read_text())
+        check(e["phase"]=="PREPARED" and e["source_oid"]==t.source_oid and e["system_identifier"]==t.system_identifier
+              and e["container"]==t.container and e["image"]==t.image and e["manifest"]==[list(x) for x in obj.m],"PREPARED_TARGET_MISMATCH")
+        check(re.fullmatch(r"[0-9]{1,10}",e["stage_oid"]) and e["stage_oid"]!=t.source_oid,"PREPARED_STAGE_PIN")
+        obj.stage_oid=e["stage_oid"];obj.raw=e["source_raw"];obj.semantic=e["semantic"];obj.stage_raw=e["stage_raw"]
+        obj.metadata=e["metadata"];obj.sequence=e["sequence"];obj.catalog=e["sibling_catalog"];obj.backup_sha=e["archive_sha256"]
+        obj.backup=r.private_file(r.WORK/"sport_athlete-012.dump");obj.prepared_sha=expected_prepared_sha
+        check_metadata(obj.metadata)
+        r.validate(obj.raw,obj.m[:-1]);r.validate(obj.semantic,obj.m[:-1],shapes=True);r.validate(obj.stage_raw,obj.m[:-1])
+        r.restore_equivalence(obj.raw,obj.stage_raw)
+        check(re.fullmatch(r"[a-f0-9]{64}",obj.backup_sha) and sha(obj.backup)==obj.backup_sha,"BACKUP_HASH_CHANGED")
+        state=obj.classify()
+        # Explicit new approval is still required by migrate()/rollback().
+        obj.phase="PREPARED" if state=="ABORTED_012" else state
+        mark("A02D2E_RESUME="+state)
+        return obj
     def classify(self):
         """Independent outcome resolution; never retry based on client exit."""
         t=self.t
@@ -243,7 +279,10 @@ class Adapter:
         return "UNKNOWN_HOLD"
     def migrate(self,fixture_late_fault=False,fixture_lost_receipt=False):
         check(self.phase=="PREPARED","ADAPTER_PHASE")
+        check(not isinstance(self.t,ProductionTarget) or not (fixture_late_fault or fixture_lost_receipt),"FIXTURE_FAULT_FORBIDDEN")
+        self.t.authorize("migrate",self.prepared_sha,self.backup_sha,self.stage_oid)
         check(self.classify()=="ABORTED_012","MIGRATION_BASELINE_HOLD")
+        self.verify_stage_closed()
         tx=cutover.build_transaction(self.raw,self.m)
         if fixture_late_fault:
             tx=tx.replace("\nCOMMIT;\n","\nDO $fault$ BEGIN RAISE EXCEPTION 'FIXTURE_LATE_FAILURE'; END $fault$;\nCOMMIT;\n")
@@ -267,7 +306,10 @@ class Adapter:
         t.fence(t.source_oid,stage_oid=self.stage_oid)
     def rollback(self,fixture_swap_fault=False):
         check(self.phase=="COMMITTED_013" and self.classify()=="COMMITTED_013","ROLLBACK_BOUNDARY_HOLD")
-        t=self.t;self.verify_stage_closed()
+        check(not isinstance(self.t,ProductionTarget) or not fixture_swap_fault,"FIXTURE_FAULT_FORBIDDEN")
+        t=self.t
+        t.authorize("rollback",self.prepared_sha,self.backup_sha,self.stage_oid)
+        self.verify_stage_closed()
         swap="""BEGIN;
 SET LOCAL lock_timeout='5s'; SET LOCAL statement_timeout='15s';
 ALTER DATABASE sport_athlete WITH ALLOW_CONNECTIONS false;
@@ -291,3 +333,75 @@ COMMIT;"""
         self.phase="RESTORED_012"
         mark("A02D2E_SWAP=PASS_012_RESTORED_013_QUARANTINED")
         return self.phase
+
+
+CANDIDATE="d99fe43f7dbef4b0064f377f6c7bf33ddb313b47"
+OLD_REVISION="0a6e55d4b938dba007dd46da0f9efbe19288009c"
+OLD_IMAGE="sha256:7c99ce58795c469fbdd1158bef9169c659f213e0d03577f48bb8efaed6aea2b6"
+
+def approval_contract(receipt,action,pins,prepared_sha=None,archive_sha=None,stage_oid=None):
+    """Pure fail-closed approval predicate. Root-local receipts are operator
+    attestations, not cryptographic proof of an offsite or ingress action."""
+    check(action in ("prepare","migrate","rollback"),"APPROVAL_ACTION")
+    check(receipt.get("action")==action and receipt.get("approved") is True
+          and receipt.get("pins")==pins and receipt.get("candidate")==CANDIDATE
+          and receipt.get("ingress_closed") is True and receipt.get("external_writers_frozen") is True
+          and receipt.get("no_productive_write_release") is True,"APPROVAL_SCOPE_HOLD")
+    if action!="prepare":
+        check(receipt.get("prepared_sha256")==prepared_sha and receipt.get("archive_sha256")==archive_sha
+              and receipt.get("stage_oid")==stage_oid and receipt.get("offsite_recovery_verified") is True
+              and isinstance(receipt.get("offsite_evidence_ref"),str) and bool(receipt["offsite_evidence_ref"].strip()),"APPROVAL_RECOVERY_EVIDENCE_HOLD")
+
+def coolify_fence_contract(settings,queue,tasks,executions):
+    check(len(settings)==1,"COOLIFY_APP_NOT_UNIQUE")
+    s=settings[0]
+    check(s.get("branch")=="main" and s.get("auto_deploy") is False and s.get("preview_deploy") is False
+          and s.get("pre_hook_present") is False and s.get("post_hook_present") is False
+          and s.get("build_pack")=="dockerfile" and re.fullmatch(r"[a-f0-9]{40}",s.get("commit_pin") or ""),"COOLIFY_DEPLOYMENT_FENCE")
+    check(all(k in {"finished","failed","cancelled-by-user","skipped"} or n==0 for k,n in queue.items()),"COOLIFY_QUEUE_BUSY")
+    check(all(t.get("enabled") is False for t in tasks),"COOLIFY_TASK_ENABLED")
+    check(all(k in {"success","failed"} or n==0 for k,n in executions.items()),"COOLIFY_TASK_BUSY")
+
+class ProductionTarget(Target):
+    """Explicit, pinned host binding for a future separately approved runner.
+    No CLI calls this class at the qualification gate. Every operation requires
+    canonical backup lease, private evidence and actual Coolify writer fence.
+    """
+    def __init__(self,container,image,system_identifier,source_oid,lease):
+        super().__init__(container,image,system_identifier,source_oid,"postgres-prod",lease)
+    def scope(self):
+        check(os.geteuid()==0 and os.environ.get("GITHUB_ACTIONS")!="true","PRODUCTION_ROOT_REQUIRED")
+        check(self.work.parent==Path("/var/backups") and self.work.name.startswith("sport-cutover.") and self.work.resolve()==self.work,"PRODUCTION_WORK_REQUIRED")
+        s=self.work.lstat()
+        check(stat.S_ISDIR(s.st_mode) and s.st_uid==0 and not(s.st_mode&0o077),"PRIVATE_EVIDENCE_DIRECTORY_REQUIRED")
+        check(self.lease.path==CANONICAL_LOCK,"CANONICAL_BACKUP_LEASE_REQUIRED")
+        self.lease.verify()
+    def pins(self):
+        return {"container":self.container,"image":self.image,"system_identifier":self.system_identifier,"source_oid":self.source_oid}
+    def authorize(self,action,prepared_sha=None,archive_sha=None,stage_oid=None):
+        self.verify()
+        p=r.private_file(self.work/("approval-"+action+".json"))
+        approval_contract(json.loads(p.read_text()),action,self.pins(),prepared_sha,archive_sha,stage_oid)
+    def verify(self):
+        self.scope();check(r.WORK==self.work,"TARGET_WORKSPACE_CHANGED")
+        current=r.discover("postgres-prod")
+        check(current==self.container,"TARGET_CONTAINER_CHANGED")
+        v=r.docker("inspect","--format",'{{.Id}}|{{.Image}}|{{index .Config.Labels "coolify.resourceName"}}|{{.State.Running}}',self.container,name="production-target-pin")
+        check(v==self.container+"|"+self.image+"|postgres-prod|true","TARGET_CONTAINER_CHANGED")
+        ports=json.loads(r.docker("inspect","--format","{{json .HostConfig.PortBindings}}",self.container,name="production-target-ports"))
+        check(not ports,"TARGET_PORTS")
+        check(r.docker("inspect","--format","{{.Id}}",OLD_IMAGE,name="production-old-image")==OLD_IMAGE,"OLD_IMAGE_NOT_RETAINED")
+        check(not r.docker("ps","--no-trunc","--filter","label=coolify.resourceName=sport-athlete-management-app","--format","{{.ID}}",name="production-app-fence"),"SPORT_CONTAINER_RUNNING")
+        self.verify_cluster()
+        # Actual installed Coolify database is read only. Unknown schemas or
+        # unrecognized settings remain HOLD. No SQL writes to Coolify.
+        spec=importlib.util.spec_from_file_location("coolify_inventory",Path(__file__).with_name("jsonb-cutover-readonly-inventory.py"))
+        inv=importlib.util.module_from_spec(spec);spec.loader.exec_module(inv)
+        check(r.docker("inspect","--format","{{.Config.Image}}","coolify",name="production-coolify-version")=="docker.io/coollabsio/coolify:4.7.12","COOLIFY_VERSION_CHANGED")
+        name=inv.run(inv.D+["exec","coolify-db","sh","-ec",'u="$POSTGRES_DB"; test -n "$u" || u=coolify; printf "%s" "$u"'])
+        check(re.fullmatch(r"[A-Za-z0-9_]+",name),"COOLIFY_DB_NAME")
+        data=[json.loads(inv.psql("coolify-db",name,q)) for q in (inv.SETTINGS,inv.QUEUE,inv.TASKS,inv.EXECUTIONS)]
+        coolify_fence_contract(*data)
+        # Exclusion lock remains held; do not start or stop the backup service.
+        check(r.run(["systemctl","is-active","hetzner-postgres-offsite.timer"],name="production-backup-timer")=="active","OFFSITE_TIMER_INACTIVE")
+        check(r.run(["systemctl","is-active","hetzner-postgres-offsite.service"],name="production-backup-service",ok=(0,3))=="inactive","POSTGRES_BACKUP_SERVICE_BUSY")
