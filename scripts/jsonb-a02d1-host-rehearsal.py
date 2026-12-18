@@ -183,7 +183,7 @@ def metadata_sql():
         "SELECT 'default_acl|'||pg_get_userbyid(defaclrole)||'|'||coalesce(n.nspname,'<GLOBAL>')||'|'||defaclobjtype::text||'|'||"+acl_expr("defaclacl")+" FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace ORDER BY 1",
         "SELECT 'binding|'||sync_state||'|'||count(*)||'|'||count(*) FILTER(WHERE sync_claim IS NOT NULL) FROM public.garmin_personal_bindings GROUP BY sync_state ORDER BY sync_state",
         "SELECT 'constraint|'||t.relname||'|'||c.conname||'|'||c.convalidated::text FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND c.contype='c' AND left(c.conname,9)='ck_jsonb_' ORDER BY 1",
-        "SELECT 'existing_constraint|'||t.relname||'|'||c.conname||'|'||c.convalidated::text||'|'||encode(sha256(convert_to(pg_get_constraintdef(c.oid),'UTF8')),'hex') FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND left(c.conname,9)<>'ck_jsonb_' ORDER BY 1",
+        "SELECT 'existing_constraint|'||t.relname||'|'||c.conname||'|'||c.convalidated::text||'|'||encode(convert_to(pg_get_constraintdef(c.oid),'UTF8'),'hex') FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND left(c.conname,9)<>'ck_jsonb_' ORDER BY 1",
     ]
 
 def snapshot_sql(normalized=False, include_shapes=False):
@@ -303,6 +303,10 @@ def verify_live(app,pg,m):
        AND NOT EXISTS(SELECT 1 FROM pg_auth_members a JOIN pg_roles r ON r.oid=a.member OR r.oid=a.roleid WHERE r.rolname IN ('sport_athlete_app','sport_athlete_migrator'))
        AND NOT EXISTS(SELECT 1 FROM pg_tables WHERE schemaname='public' AND tableowner<>'sport_athlete_migrator')
        AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('public','pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%' AND c.relkind IN ('r','p','S','v','m','f'))
+       AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('v','m','f','p'))
+       AND (SELECT count(*) FROM pg_sequences WHERE schemaname='public' AND sequencename='audit_log_id_seq')=1
+       AND (SELECT count(*) FROM pg_sequences WHERE schemaname='public')=1
+       AND NOT EXISTS(SELECT 1 FROM pg_largeobject_metadata)
        AND NOT EXISTS(SELECT 1 FROM pg_extension WHERE extname<>'plpgsql')
        AND NOT EXISTS(SELECT 1 FROM pg_trigger WHERE NOT tgisinternal)
        AND NOT EXISTS(SELECT 1 FROM pg_event_trigger)
