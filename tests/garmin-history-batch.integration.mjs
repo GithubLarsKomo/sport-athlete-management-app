@@ -8,6 +8,7 @@ import {bindGarminAccount,syncGarminWindow} from '../src/persistence/garmin-wind
 import {runManualGarmin} from '../src/persistence/garmin-manual-control.mjs';
 import {runHistoryBatch} from '../src/persistence/garmin-history-batch.mjs';
 import {GarminError} from '../src/domain/garmin-fit-archive.mjs';
+import {normalizeGarminTcx} from '../src/domain/garmin-tcx.mjs';
 
 const db=createDatabase(loadConfig()),other=createDatabase(loadConfig()),athletes=createRepository(db);
 test.after(async()=>{await db.close();await other.close();});
@@ -90,4 +91,36 @@ test('real PostgreSQL: distinct overlapping Garmin sources retained for review, 
   const review=rows.find(r=>r.match_state==='review');
   assert.ok(review);
   assert.equal(review.match_candidate_activity_id,rows.find(r=>r.match_state==='standalone').activity_id);
+});
+
+test('real PostgreSQL: mixed FIT/TCX history commits both source formats and replays idempotently',async()=>{
+  const {athleteId,client}=await setup();
+  const day='2021-05-28',hash=()=>createHash('sha256').update(randomUUID()).digest('hex');
+  const id=()=>String(BigInt('0x'+randomUUID().replaceAll('-','').slice(0,15))+1n);
+  const tcxId=id(),fitId=id();
+  const xml=Buffer.from('<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Running"><Id>'+day+'T08:00:00Z</Id><Lap StartTime="'+day+'T08:00:00Z"><TotalTimeSeconds>1800</TotalTimeSeconds><DistanceMeters>5000</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>');
+  const tcx=normalizeGarminTcx(xml,'garmin-'+tcxId+'.tcx');
+  tcx.rawPayload={...tcx.rawPayload,garmin_connect_activity_id:tcxId,ingestion:'garmin_personal_api'};
+  const fit={provider:'garmin',activityType:'indoor_rowing',externalActivityId:'fit:'+randomUUID(),
+    startedAt:day+'T12:00:00Z',endedAt:day+'T12:30:00Z',durationS:1800,distanceM:7500,
+    rawSha256:hash(),summary:{duration_s:1800,distance_m:7500,source_format:'fit'},intervals:[],samples:[],
+    rawPayload:{format:'fit',garmin_connect_activity_id:fitId,ingestion:'garmin_personal_api'}};
+  const items=[fit,tcx];
+  const provider={...client,listWindowPage:async({from,to,start,limit})=>items.map(x=>({id:x.rawPayload.garmin_connect_activity_id,date:day}))
+    .filter(x=>x.date>=from&&x.date<=to).slice(start,start+limit),
+    downloadFit:async id=>items.find(x=>x.rawPayload.garmin_connect_activity_id===id)};
+  const result=await runHistoryBatch({db,athleteId,first,through,profileDate,utcToday,clientFactory:async()=>provider,maxWindows:2});
+  assert.equal(result.status,'PASS');assert.equal(result.complete,true);assert.equal(result.listed,2);
+  assert.equal(result.review,0);assert.equal((await checkpoint(athleteId)).through,through);
+  const rows=await other.query('SELECT garmin_connect_activity_id,raw_sha256,summary_json FROM activity_sources WHERE athlete_id=?',[athleteId]);
+  assert.equal(rows.length,2);
+  for(const item of items){
+    const row=rows.find(r=>String(r.garmin_connect_activity_id)===item.rawPayload.garmin_connect_activity_id);
+    assert.ok(row);assert.equal(row.raw_sha256.trim(),item.rawSha256);
+    const summary=typeof row.summary_json==='string'?JSON.parse(row.summary_json):row.summary_json;
+    assert.equal(summary.source_format,item.rawPayload.format);
+  }
+  const repeated=await runManualGarmin({db,athleteId,operation:conn=>syncGarminWindow({db:conn,client:provider,athleteId,profileDate,from:day,to:day,apply:true})});
+  assert.equal(repeated.exact_duplicate,2);
+  assert.equal((await checkpoint(athleteId)).through,through);
 });
