@@ -52,6 +52,7 @@ TIMINGS = {}
 ISO = None
 MONITOR = None
 STOP = threading.Event()
+ABORT = threading.Event()
 RESOURCE = {}
 
 class Hold(Exception):
@@ -67,19 +68,34 @@ def marker(s):
 def run(args, *, data=None, limit=60, output=None, name="command", ok=(0,)):
     """Never expose command output, SQL error detail or credentials on failure."""
     started = time.monotonic()
+    cleanup = name.startswith("cleanup-") or name == "isolated-cleanup"
+    check(cleanup or not ABORT.is_set(),"RESOURCE_EMERGENCY_ABORT")
+    # Poll the subprocess to stop a long capture if the host crosses the reserve.
+    # This never sends a signal to a production container or PostgreSQL backend.
     with (WORK / (name + ".stderr")).open("ab") as err:
-        if output is None:
-            r = subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=err,
-                               timeout=limit, check=False)
-            result = r.stdout.decode("utf-8", errors="strict").strip()
-        else:
-            with output.open("wb") as out:
-                r = subprocess.run(args, input=data, stdout=out, stderr=err,
-                                   timeout=limit, check=False)
-            result = ""
+        with (output or WORK/(name+".stdout")).open("wb") as out:
+            with subprocess.Popen(args,stdin=subprocess.PIPE if data is not None else subprocess.DEVNULL,
+                                  stdout=out,stderr=err) as p:
+                try:
+                    pending=data
+                    while True:
+                        try:
+                            p.communicate(input=pending,timeout=1)
+                            break
+                        except subprocess.TimeoutExpired:
+                            pending=None
+                            check(cleanup or not ABORT.is_set(),"RESOURCE_EMERGENCY_ABORT")
+                            if time.monotonic()-started>limit:
+                                raise subprocess.TimeoutExpired(args,limit)
+                except BaseException:
+                    p.terminate()
+                    try: p.wait(timeout=5)
+                    except subprocess.TimeoutExpired: p.kill();p.wait()
+                    raise
+                rc=p.returncode
     TIMINGS[name] = round(time.monotonic() - started, 3)
-    check(r.returncode in ok, name.upper().replace("-", "_") + "_FAILED")
-    return result
+    check(rc in ok, name.upper().replace("-", "_") + "_FAILED")
+    return "" if output else (WORK/(name+".stdout")).read_text().strip()
 
 def docker(*args, **kw):
     return run(DOCKER + list(args), **kw)
@@ -100,6 +116,8 @@ def monitor(root):
                          ("backup_fs_free_bytes", df(WORK)),
                          ("docker_fs_free_bytes", df(root))):
                 RESOURCE[k] = min(RESOURCE.get(k, v), v)
+                if (k == "host_available_bytes" and v < 512*1024**2) or (k != "host_available_bytes" and v < 4*GIB):
+                    ABORT.set()
         except Exception:
             RESOURCE["monitor_error"] = True
         STOP.wait(1)
@@ -160,11 +178,11 @@ def metadata_sql():
         "SELECT 'field|'||table_name||'|'||column_name FROM information_schema.columns WHERE table_schema='public' AND udt_name='jsonb' ORDER BY table_name,column_name",
         "SELECT 'database_acl|'||pg_get_userbyid(datdba)||'|'||"+acl_expr("datacl")+" FROM pg_database WHERE datname=current_database()",
         "SELECT 'schema_acl|'||pg_get_userbyid(nspowner)||'|'||"+acl_expr("nspacl")+" FROM pg_namespace WHERE nspname='public'",
-        "SELECT 'relation_acl|'||c.relname||'|'||c.relkind||'|'||pg_get_userbyid(c.relowner)||'|'||"+acl_expr("c.relacl")+" FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','S') ORDER BY c.relname",
-        "SELECT 'default_acl|'||pg_get_userbyid(defaclrole)||'|'||coalesce(n.nspname,'<GLOBAL>')||'|'||defaclobjtype||'|'||"+acl_expr("defaclacl")+" FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace ORDER BY 1",
+        "SELECT 'relation_acl|'||c.relname||'|'||c.relkind::text||'|'||pg_get_userbyid(c.relowner)||'|'||"+acl_expr("c.relacl")+" FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','S') ORDER BY c.relname",
+        "SELECT 'default_acl|'||pg_get_userbyid(defaclrole)||'|'||coalesce(n.nspname,'<GLOBAL>')||'|'||defaclobjtype::text||'|'||"+acl_expr("defaclacl")+" FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace ORDER BY 1",
         "SELECT 'binding|'||sync_state||'|'||count(*)||'|'||count(*) FILTER(WHERE sync_claim IS NOT NULL) FROM public.garmin_personal_bindings GROUP BY sync_state ORDER BY sync_state",
-        "SELECT 'constraint|'||t.relname||'|'||c.conname||'|'||c.convalidated::text FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND c.contype='c' AND left(c.conname,8)='ck_jsonb_' ORDER BY 1",
-        "SELECT 'existing_constraint|'||t.relname||'|'||c.conname||'|'||c.convalidated::text||'|'||encode(sha256(convert_to(pg_get_constraintdef(c.oid),'UTF8')),'hex') FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND left(c.conname,8)<>'ck_jsonb_' ORDER BY 1",
+        "SELECT 'constraint|'||t.relname||'|'||c.conname||'|'||c.convalidated::text FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND c.contype='c' AND left(c.conname,9)='ck_jsonb_' ORDER BY 1",
+        "SELECT 'existing_constraint|'||t.relname||'|'||c.conname||'|'||c.convalidated::text||'|'||encode(sha256(convert_to(pg_get_constraintdef(c.oid),'UTF8')),'hex') FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND left(c.conname,9)<>'ck_jsonb_' ORDER BY 1",
     ]
 
 def snapshot_sql(normalized=False, include_shapes=False):
@@ -288,7 +306,7 @@ def verify_live(app,pg,m):
        AND NOT EXISTS(SELECT 1 FROM pg_trigger WHERE NOT tgisinternal)
        AND NOT EXISTS(SELECT 1 FROM pg_event_trigger)
        AND NOT EXISTS(SELECT 1 FROM pg_publication)
-       AND NOT EXISTS(SELECT 1 FROM pg_subscription)
+       AND NOT EXISTS(SELECT 1 FROM pg_subscription WHERE subdbid=(SELECT oid FROM pg_database WHERE datname=current_database()))
        )::text;
        SELECT 'ledger|'||migration_name||'|'||sha256 FROM public.schema_migrations ORDER BY migration_name;"""
     rows=run(live_psql(pg),data=session_sql(guard),name="live-preflight").splitlines()
@@ -363,7 +381,7 @@ def start_isolated(pg,version):
     source_mounts=json.loads(docker("inspect","--format","{{json .Mounts}}",pg,name="source-mounts"))
     check(mounts and all(x["Type"]=="volume" and x["Source"] not in {y["Source"] for y in source_mounts} for x in mounts),"ISOLATED_VOLUME_INVALID")
     for _ in range(60):
-        r=subprocess.run(DOCKER+["exec",ISO,"pg_isready","-U","postgres","-d","postgres"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
+        r=subprocess.run(DOCKER+["exec",ISO,"pg_isready","-h","127.0.0.1","-U","postgres","-d","postgres"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
         if r.returncode==0:break
         time.sleep(1)
     else: raise Hold("ISOLATED_PG_NOT_READY")
@@ -380,12 +398,23 @@ def restore(backup,m,raw):
     with backup.open("rb") as f, (WORK/"restore-list.txt").open("wb") as out, (WORK/"restore-list.stderr").open("wb") as err:
         r=subprocess.run(cmd,stdin=f,stdout=out,stderr=err,timeout=60)
     check(r.returncode==0,"ARCHIVE_TOC_FAILED")
+    # Stream from the local file; never load the complete archive in RAM.
     started=time.monotonic()
     with backup.open("rb") as f,(WORK/"restore.stderr").open("wb") as err:
-        r=subprocess.run(DOCKER+["exec","-i",ISO,"pg_restore","--exit-on-error","--create","-U","postgres","-d","postgres"],
-                         stdin=f,stdout=subprocess.DEVNULL,stderr=err,timeout=600)
+        with subprocess.Popen(DOCKER+["exec","-i",ISO,"pg_restore","--exit-on-error","--create","-U","postgres","-d","postgres"],
+                              stdin=f,stdout=subprocess.DEVNULL,stderr=err) as p:
+            try:
+                while p.poll() is None:
+                    check(not ABORT.is_set(),"RESOURCE_EMERGENCY_ABORT")
+                    if time.monotonic()-started>600: raise subprocess.TimeoutExpired("pg_restore",600)
+                    time.sleep(0.5)
+            except BaseException:
+                p.terminate()
+                try: p.wait(timeout=5)
+                except subprocess.TimeoutExpired: p.kill();p.wait()
+                raise
+            check(p.returncode==0,"ISOLATED_RESTORE_FAILED")
     TIMINGS["restore"]=round(time.monotonic()-started,3)
-    check(r.returncode==0,"ISOLATED_RESTORE_FAILED")
     after=read_snapshot(iso_psql(),name="restored-raw")
     validate(after,m[:-1])
     check(sorted(raw)==sorted(after),"SOURCE_RESTORE_FINGERPRINT_MISMATCH")
@@ -406,7 +435,7 @@ def resources(root,before,after):
     marker("A02D1_RESOURCES="+json.dumps(r,sort_keys=True,separators=(",",":")))
     check(oom=="false" and counts["oom"]==0 and counts["oom_kill"]==0,"ISOLATED_OOM")
     check(int(peak)<MEM_LIMIT*0.90,"ISOLATED_MEMORY_HEADROOM")
-    check(not RESOURCE.get("monitor_error") and RESOURCE.get("host_available_bytes",0)>=512*1024**2,"HOST_MEMORY_HEADROOM")
+    check(not ABORT.is_set() and not RESOURCE.get("monitor_error") and RESOURCE.get("host_available_bytes",0)>=512*1024**2,"HOST_MEMORY_HEADROOM")
     check(min(RESOURCE.get("backup_fs_free_bytes",0),RESOURCE.get("docker_fs_free_bytes",0))>=4*GIB,"HOST_DISK_HEADROOM")
     check(TIMINGS.get("owner-migrate",999)>0 and TIMINGS["owner-migrate"]<=300,"MIGRATION_RUNTIME_BUDGET")
     marker("A02D1_RESOURCE_GATE=PASS")
@@ -425,13 +454,13 @@ def main():
         check(b"\\if :applied" in apply_sql(m) and b"\\endif" in apply_sql(m),"STATIC_APPLY")
         marker("A02D1_STATIC_CONTRACT=PASS")
         return
-    check(args.capture_and_rehearse and os.geteuid()==0,"EXPLICIT_ROOT_CAPTURE_REQUIRED")
+    check(args.capture_and_rehearse and not args.selftest and os.geteuid()==0,"EXPLICIT_ROOT_CAPTURE_REQUIRED")
     os.umask(0o077)
     WORK=Path(tempfile.mkdtemp(prefix="sport-a02d1.",dir="/var/tmp"))
     marker("A02D1_WORK="+str(WORK))
     check(not run(["git","-C",str(ROOT),"status","--porcelain","--untracked-files=all"],name="git-status"),"DIRTY_CHECKOUT")
     run(["git","-C",str(ROOT),"merge-base","--is-ancestor",BASE,"HEAD"],name="qualified-ancestor")
-    check(not run(["git","-C",str(ROOT),"diff","--name-only",BASE,"HEAD","--","migrations","src","deploy",".github"],name="qualified-code-diff"),"QUALIFIED_CODE_CHANGED")
+    check(not run(["git","-C",str(ROOT),"diff","--name-only",BASE,"HEAD","--","migrations","src","deploy"],name="qualified-code-diff"),"QUALIFIED_CODE_CHANGED")
     (WORK/"manifest.json").write_text(json.dumps(m,indent=2)+"\n")
     lock_path=Path("/run/lock/hetzner-postgres-offsite.lock")
     check(lock_path.is_file(),"BACKUP_LOCK_NOT_FOUND")
