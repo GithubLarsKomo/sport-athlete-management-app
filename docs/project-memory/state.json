@@ -3,7 +3,7 @@
   "projectId": "rowing-sport-os-journal",
   "repository": "GithubLarsKomo/sport-athlete-management-app",
   "memoryRoot": "docs/project-memory/INDEX.md",
-  "latestEvent": "docs/project-memory/events/EVT-20261217-analytics-a0-static.md",
+  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-hold.md",
   "currentStage": "backlog",
   "canonicalArtifacts": [
     {
@@ -125,6 +125,12 @@
       "path": "docs/project-memory/events/EVT-20261217-analytics-a0-static.md",
       "status": "partial",
       "ref": "bb4fe8e09ed1244d2ab796f3a5711ed82e877ba9"
+    },
+    {
+      "type": "wayfinding-event",
+      "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-hold.md",
+      "status": "partial",
+      "ref": "afe17913860b207504bf88e0cf0b048d2cd61d38"
     }
   ],
   "decisions": [
@@ -149,8 +155,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "A0 live aggregate evidence pending; static inventory verified on pinned baseline.",
-      "nextAction": "Run read-only scripts/analytics-a0-inventory.mjs against explicitly selected running personal app container; evaluate aggregate coverage."
+      "summary": "A0 live capture succeeded; confirmed sampled JSONB representation defect; complete repair scope pending.",
+      "nextAction": "Run pinned A0.2a read-only probe and evaluate scope/coverage."
     }
   ],
   "lastVerified": {
@@ -163,9 +169,13 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_LIVE_EVIDENCE",
+    "status": "HOLD_JSONB_REPAIR_QUALIFICATION",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
-    "globalDeliveryState": "stale-review; reconcile separately"
+    "globalDeliveryState": "stale-review; reconcile separately",
+    "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
+    "repairBranch": "fix/jsonb-persistence-a02-20261218",
+    "repairRef": "71d83dba032139174cf325f5cedbe9cdf0dab1f2",
+    "nextAction": "Run pinned A0.2a read-only probe; evaluate driver reproduction and full scoped coverage."
   }
 }
