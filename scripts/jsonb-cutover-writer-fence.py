@@ -67,7 +67,9 @@ def live_app(e):
     check(len(routes)==1 and list(routes.values())==["Host(\x60"+HOST+"\x60)"],"SPORT_ROUTER_REVIEW")
     key=next(iter(routes)).removesuffix(".rule")
     check(labels.get(key+".entrypoints")=="https" and labels.get(key+".middlewares")=="sport-preview-chain@file" and labels.get("traefik.enable")=="true","SPORT_ROUTER_REVIEW")
-    check(not any(k.startswith(("traefik.tcp.routers.","traefik.udp.routers.","caddy")) for k in labels if k.startswith(("traefik.tcp.routers.","traefik.udp.routers."))),"ALTERNATE_ROUTER")
+    check(not any(k.startswith(("traefik.tcp.routers.","traefik.udp.routers.")) for k in labels),"ALTERNATE_ROUTER")
+    # Do not assume dormant Caddy labels imply an active Caddy listener; the
+    # operator must verify no alternate ingress before sealing.
     return app
 def image_verify(path,expected):
     with tarfile.open(path,"r:") as t:
@@ -103,7 +105,7 @@ def dynamic_dir():
     check(DYNAMIC.resolve()==DYNAMIC and DYNAMIC.is_dir(),"DYNAMIC_DIRECTORY_REVIEW")
     v=json.loads(inv.run(inv.D+["inspect","--format","{{json .Config.Cmd}}","coolify-proxy"]))
     args=[x.split("=",1)[1] for x in (v or []) if x.lower().startswith("--providers.file.directory=")]
-    check(len(args)==1 and args[0].startswith("/"),"FILE_PROVIDER_DIRECTORY_REVIEW")
+    check(len(args)==1 and args[0].startswith("/") and not any(x.lower()=="--providers.file.watch=false" for x in v),"FILE_PROVIDER_DIRECTORY_REVIEW")
     inside=Path(args[0]);mounts=json.loads(inv.run(inv.D+["inspect","--format","{{json .Mounts}}","coolify-proxy"]))
     matches=[m for m in mounts if inside==Path(m["Destination"]) or Path(m["Destination"]) in inside.parents]
     check(bool(matches),"FILE_PROVIDER_MOUNT_REVIEW")
@@ -164,13 +166,14 @@ AND NOT EXISTS(SELECT 1 FROM pg_database WHERE datname IN ('sport_athlete_rb_sta
 def role_sql(e):
     check(re.fullmatch(r"[0-9]{10,25}",e["system_identifier"]) and re.fullmatch(r"[0-9]{1,10}",e["source_oid"]),"PG_PIN_FORMAT")
     pin="current_database()='sport_athlete' AND NOT pg_is_in_recovery() AND current_setting('server_version_num')='180006' AND (SELECT system_identifier::text FROM pg_control_system())='"+e["system_identifier"]+"' AND (SELECT oid::text FROM pg_database WHERE datname=current_database())='"+e["source_oid"]+"' AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper)"
-    return "BEGIN;\nSET LOCAL lock_timeout='5s'; SET LOCAL statement_timeout='15s';\n"+r.ledger_guard(r.manifest()[:-1])+"\nDO $fence$ BEGIN IF ("+pin+" AND "+ROLE_GUARD+") IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'SPORT_FENCE_GUARD'; END IF; END $fence$;\nALTER ROLE sport_athlete_app NOLOGIN;\nDO $fence$ BEGIN IF ("+ROLE_GUARD+" AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='sport_athlete_app' AND NOT rolcanlogin)) IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'SPORT_FENCE_POST'; END IF; END $fence$;\nCOMMIT;\n"
+    return "BEGIN;\nSET LOCAL lock_timeout='5s'; SET LOCAL statement_timeout='15s';\n"+r.ledger_guard(r.manifest()[:-1])+"\nDO $fence$ BEGIN IF ("+pin+" AND "+ROLE_GUARD+") IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'SPORT_FENCE_GUARD'; END IF; END $fence$;\nALTER ROLE sport_athlete_app NOLOGIN;\nSELECT pg_stat_clear_snapshot();\nDO $fence$ BEGIN IF ("+ROLE_GUARD+" AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='sport_athlete_app' AND NOT rolcanlogin)) IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'SPORT_FENCE_POST'; END IF; END $fence$;\nCOMMIT;\n"
 def role_catalog(pg):
     q="""SELECT encode(sha256(convert_to(jsonb_build_object('roles',(SELECT jsonb_agg(CASE WHEN rolname='sport_athlete_app' THEN to_jsonb(p)-'rolcanlogin' ELSE to_jsonb(p) END ORDER BY oid) FROM pg_roles p),'db',(SELECT jsonb_agg(to_jsonb(d)-'datfrozenxid'-'datminmxid' ORDER BY oid) FROM pg_database d),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY roleid,member,grantor) FROM pg_auth_members m))::text,'UTF8')),'hex');"""
     return inv.psql(pg,"postgres",q)
 def seal(e,digest):
     require_image(e);target(e);settings(e,True)
-    check(r.private_file(r.WORK/"ingress-fence.json"),"INGRESS_RECEIPT_REQUIRED")
+    receipt=json.loads(r.private_file(r.WORK/"ingress-fence.json").read_text())
+    check(receipt=={"overlay_sha256":hashlib.sha256(OVERLAY.encode()).hexdigest(),"host":HOST,"status":418},"INGRESS_RECEIPT_REQUIRED")
     verify_overlay(dynamic_dir());ingress_probe()
     check(not inv.run(inv.D+["ps","--no-trunc","--filter","label=coolify.resourceName="+inv.APP,"--format","{{.ID}}"]),"SPORT_CONTAINER_RUNNING")
     root=Path(r.docker("info","--format","{{.DockerRootDir}}",name="fence-docker-root"))
@@ -181,6 +184,7 @@ def seal(e,digest):
             check(r.run(["systemctl","is-active","hetzner-postgres-offsite.timer"],name="fence-backup-timer")=="active","BACKUP_TIMER")
             check(r.run(["systemctl","is-active","hetzner-postgres-offsite.service"],name="fence-backup-service",ok=(0,3))=="inactive","BACKUP_BUSY")
             target(e);settings(e,True);ingress_probe()
+            check(not inv.run(inv.D+["ps","--no-trunc","--filter","label=coolify.resourceName="+inv.APP,"--format","{{.ID}}"]),"SPORT_CONTAINER_RUNNING")
             before=role_catalog(e["container"])
             original=inv.psql(e["container"],"postgres","SELECT rolcanlogin::text FROM pg_roles WHERE rolname='sport_athlete_app';")
             check(original=="true","RUNTIME_ORIGINAL_LOGIN_REVIEW")
