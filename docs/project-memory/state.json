@@ -148,7 +148,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-host-rehearsal-ready.md",
       "status": "partial",
-      "ref": "42ee866b8e15b2bbf7a42c7318aa10d468e5bf6b"
+      "ref": "a878d7ce6fbbda3eba5f66cc12007f10fd81cc06"
     }
   ],
   "decisions": [
@@ -204,8 +204,11 @@
     "exactHeadCIStatus": "success",
     "isolatedMigration": "PASS_SYNTHETIC_PG18",
     "opsBranch": "ops/jsonb-a02d1-rehearsal-20261218",
-    "opsRef": "2df13e23a72dd8020edcf2ec43adf7bd473c5e25",
-    "opsCI": 50309547380,
-    "opsCIStatus": "PASS_SYNTHETIC_HOST_REHEARSAL"
+    "opsRef": "a37adf2dfe9d3f378cfba38fcdcadfb66c300e8a",
+    "opsCI": 50309970626,
+    "opsCIStatus": "PASS_SYNTHETIC_HOST_REHEARSAL",
+    "reviewedMain": "a7623bb4d93107e7a21f39ec513baf159ae94240",
+    "reviewedMainCI": 50307502310,
+    "cutoverDependency": "Synchronize PR #54 with current main and requalify before merge/cutover."
   }
 }
