@@ -95,7 +95,22 @@ try:
     r.MONITOR.start()
     r.STAGE="CAPTURE"
     backup,raw=r.capture(pg,m)
-    r.rehearse(pg,version,m,backup,raw,docker_root)
+    # Exercise the actual archive reuse contract, with no live SQL in resume.
+    (r.WORK/"manifest.json").write_text(r.json.dumps(m,indent=2)+"\n")
+    r.docker("inspect","--format","{{.Image}}",pg,name="pg-image-id")
+    r.docker("inspect","--format","{{json .Mounts}}",pg,name="source-mounts")
+    sha=(r.WORK/"SHA256SUMS").read_text().split()[0]
+    try:
+        r.verify_resume_archive(r.WORK,"0"*64,m)
+    except r.Hold as exc:
+        assert str(exc)=="RESUME_RECORDED_HASH_MISMATCH"
+    else:
+        raise AssertionError("Wrong backup SHA accepted")
+    restored=r.verify_resume_archive(r.WORK,sha,m)
+    assert restored[:4]==(backup,raw,version,dbsize)
+    print("A02D1_RESUME_ARCHIVE_CONTRACT=PASS",flush=True)
+    r.rehearse(None,restored[2],m,restored[0],restored[1],docker_root,
+               captured_image=restored[4],captured_mounts=restored[5])
     assert r.STAGE=="COMPLETE"
     success=True
 finally:
