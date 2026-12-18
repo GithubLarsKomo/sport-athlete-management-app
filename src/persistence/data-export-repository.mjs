@@ -169,12 +169,12 @@ export function createDataExportRepository(db) {
         if (!athlete[0]) return { deleted: false, reason: 'athlete_not_found' };
 
         await conn.query(
-          'UPDATE audit_log SET details_json=? WHERE athlete_id=?',
+          'UPDATE audit_log SET details_json=?::text::jsonb WHERE athlete_id=?',
           [JSON.stringify({ privacy_redacted: true, event_metadata_retained: true }), athleteId]
         );
 
         await conn.query(
-          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)',
           [athleteId, actorSubject, 'privacy.deletion_started', 'athlete', athleteId, JSON.stringify({ procedure: 'operator-v1', historical_audit_details_redacted: true })]
         );
 
@@ -205,7 +205,7 @@ export function createDataExportRepository(db) {
         await conn.query('DELETE FROM athletes WHERE id=?', [athleteId]);
 
         await conn.query(
-          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)',
           [athleteId, actorSubject, 'privacy.deletion_completed', 'athlete', athleteId, JSON.stringify({ retained_security_audit: true, primary_data_deleted: true })]
         );
 
