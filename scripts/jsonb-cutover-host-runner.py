@@ -83,6 +83,15 @@ def execute_phase(t,action,prepared_sha=None):
     if action=="migrate":return obj.migrate()
     return obj.rollback()
 
+def validate_phase_args(args):
+    check(args.action in ("prepare","classify","migrate","rollback"),"ACTION_SCOPE")
+    check(args.work is not None and args.confirm=="SPORT_CUTOVER_"+args.action.upper(),"EXPLICIT_PHASE_CONFIRMATION_REQUIRED")
+    check(re.fullmatch(r"[a-f0-9]{64}",args.admission_sha256 or ""),"ADMISSION_SHA_REQUIRED")
+    check(re.fullmatch(r"[a-f0-9]{40}",args.deployment_pin or ""),"DEPLOYMENT_PIN_REQUIRED")
+    check((args.prepared_sha256 is not None)==(args.action!="prepare"),"PREPARED_EVIDENCE_ARGUMENT")
+    if args.prepared_sha256 is not None:
+        check(re.fullmatch(r"[a-f0-9]{64}",args.prepared_sha256),"PREPARED_SHA_FORMAT")
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("action",choices=("inventory","prepare","classify","migrate","rollback"))
@@ -98,15 +107,13 @@ def main():
         check(not any((args.work,args.admission_sha256,args.prepared_sha256,args.deployment_pin,args.confirm)),"INVENTORY_ARGUMENTS")
         path=Path(tempfile.mkdtemp(prefix="sport-cutover.",dir="/var/backups"))
         print("A02D21_WORK="+str(path),flush=True)
-        capture_admission(path)
-        # Established inventory also captures actual Coolify queue/settings.
+        # No admission receipt if the established Coolify inventory fails.
         inv.main()
+        capture_admission(path)
         return
-    check(args.work is not None and args.confirm=="SPORT_CUTOVER_"+args.action.upper(),"EXPLICIT_PHASE_CONFIRMATION_REQUIRED")
+    validate_phase_args(args)
     workspace(args.work)
     e=read_evidence(args.work,args.admission_sha256)
-    check(re.fullmatch(r"[a-f0-9]{40}",args.deployment_pin or ""),"DEPLOYMENT_PIN_REQUIRED")
-    check((args.prepared_sha256 is not None)==(args.action!="prepare"),"PREPARED_EVIDENCE_ARGUMENT")
     check(not r.run(["git","-C",str(ROOT),"status","--porcelain","--untracked-files=all"],name="runner-clean"),"DIRTY_CHECKOUT")
     r.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",a.CANDIDATE,"HEAD"],name="runner-ancestor")
     check(not r.run(["git","-C",str(ROOT),"diff","--name-only",a.CANDIDATE,"HEAD","--","migrations","src","deploy","package.json","package-lock.json","Dockerfile"],name="runner-diff"),"QUALIFIED_CODE_CHANGED")
