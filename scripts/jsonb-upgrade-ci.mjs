@@ -1,7 +1,7 @@
 // Disposable CI only; never use with production data or credentials.
 // Test the actual 012 -> 013 migrator on the integration suite's synthetic DB.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { loadConfig } from '../src/config.mjs';
 import { createDatabase } from '../src/persistence/db.mjs';
@@ -91,11 +91,12 @@ try {
     await verifyLedger(db,legacy);
     const prepared=await db.transaction(async q=>{
       await q.query("INSERT INTO public.audit_log(athlete_id,actor_subject,event_type,entity_type,details_json) VALUES (NULL,'synthetic-jsonb-upgrade','synthetic.native','fixture','{\"nested\":[1,null,2],\"text\":\"unicode α\"}'::jsonb),(NULL,'synthetic-jsonb-upgrade','synthetic.legacy','fixture','{\"large\":9007199254740993,\"nested\":{\"null\":null}}'::jsonb)");
-      // Explicit nullable fixture coverage, preserving one native array result.
-      const runs=await q.query("SELECT id FROM public.specialist_reasoning_runs ORDER BY id LIMIT 2");
-      assert.ok(runs.length>=2,'NULL_FIXTURE_COVERAGE');
-      await q.query("UPDATE public.specialist_reasoning_runs SET result_json=NULL WHERE id=?",[runs[0].id]);
-      await q.query("UPDATE public.specialist_reasoning_runs SET result_json='null'::jsonb WHERE id=?",[runs[1].id]);
+      // Dedicated synthetic fixtures for SQL NULL, JSON null and arrays.
+      const [athlete]=await q.query("SELECT id FROM public.athletes ORDER BY id LIMIT 1");
+      assert.ok(athlete,'NULL_FIXTURE_ATHLETE_MISSING');
+      for(const value of [null,'null','[]']){
+        await q.query("INSERT INTO public.specialist_reasoning_runs(id,athlete_id,trigger_type,selected_types_json,status,result_json,created_by_subject) VALUES (?,?,'synthetic-jsonb-upgrade','[]'::jsonb,'completed',?::text::jsonb,'synthetic-jsonb-upgrade')",[randomUUID(),athlete.id,value]);
+      }
       const native=await counts(q);
       assert.equal(native.fields,33);assert.equal(native.strings,0);
       const before=await snapshot(q,true);
