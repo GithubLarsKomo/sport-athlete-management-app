@@ -364,7 +364,7 @@ def start_isolated(pg,version):
     pgimage=docker("inspect","--format","{{.Image}}",pg,name="pg-image-id")
     check(re.fullmatch(r"sha256:[0-9a-f]{64}",pgimage),"PG_IMAGE_ID_INVALID")
     suffix=WORK.name.rsplit(".",1)[-1]
-    name="sam-a02d1-pg-"+suffix.lower()
+    name="sam-a02d1-pg-"+suffix.lower().replace("_","-")
     check(re.fullmatch(r"[a-z0-9-]+",name),"ISOLATED_NAME_INVALID")
     # Reuse exact locally installed production PG image, but no production
     # volume/env, no published ports, no network connectivity and no restart.
