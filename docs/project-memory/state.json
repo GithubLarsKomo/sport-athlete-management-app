@@ -3,7 +3,7 @@
   "projectId": "rowing-sport-os-journal",
   "repository": "GithubLarsKomo/sport-athlete-management-app",
   "memoryRoot": "docs/project-memory/INDEX.md",
-  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-executor-rehearsal.md",
+  "latestEvent": "docs/project-memory/events/EVT-20261218-analytics-jsonb-shared-adapter.md",
   "currentStage": "backlog",
   "canonicalArtifacts": [
     {
@@ -161,6 +161,12 @@
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-executor-rehearsal.md",
       "status": "partial",
       "ref": "dc7bf84779a39106baa738ab475eba77612c951c"
+    },
+    {
+      "type": "engineering-event",
+      "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-shared-adapter.md",
+      "status": "partial",
+      "ref": "9f41a3ac9879445147b739c8d9f6ca79e3a53919"
     }
   ],
   "decisions": [
@@ -185,8 +191,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Actual Coolify inventory and real archived-data executor PASS; auto-deploy and one Garmin task enabled, production adapter and fresh fenced rollback point still outstanding.",
-      "nextAction": "A0.2d.2b.0e qualify production adapter and fresh fenced backup/staging contract in disposable shared-cluster fixture; no production mutation or merge."
+      "summary": "PG18 shared-cluster fixture and production policy PASS; new Garmin Wellness main invalidates previous release pins; actual live target/host entry point and cutover pending.",
+      "nextAction": "A0.2d.2b.1a refresh read-only admission and release candidate pins, reconcile new main and prepare approved host entry point; no production mutation or merge."
     }
   ],
   "lastVerified": {
@@ -199,14 +205,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_REAL_ISOLATED_EXECUTOR_HOLD_PRODUCTION_ADAPTER",
+    "status": "PASS_SHARED_CLUSTER_FIXTURE_HOLD_CURRENT_RELEASE_PIN_AND_LIVE_BINDING",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
-    "nextAction": "A0.2d.2b.0e qualify production adapter and fresh fenced backup/staging contract in disposable shared-cluster fixture; no production mutation or merge.",
+    "nextAction": "A0.2d.2b.1a refresh read-only admission and release candidate pins, reconcile new main and prepare approved host entry point; no production mutation or merge.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "d99fe43f7dbef4b0064f377f6c7bf33ddb313b47",
@@ -221,7 +227,7 @@
     "opsCIStatus": "PASS_SYNTHETIC_RESUME_REHEARSAL",
     "reviewedMain": "0a6e55d4b938dba007dd46da0f9efbe19288009c",
     "reviewedMainCI": 50325304733,
-    "cutoverDependency": "Qualify production-target adapter and fresh fenced rollback capture/stage import without live DB rename, with lock/target/sibling safeguards and unknown commit handling. Verify external writers and actual Coolify controls before authorized fencing.",
+    "cutoverDependency": "Refresh actual live revision/image and metadata; synchronize PR #54 with new main, requalify combined candidate and adapter pins; qualify explicit host entry point, fresh fenced backup/staging and offsite evidence before separate cutover approvals.",
     "realBackup": "PASS_LOCAL_SCOPED_SNAPSHOT",
     "realRestore": "PASS_SOURCE_SNAPSHOT_MATCH",
     "realMigration": "PASS_LOCAL_BACKUP_ISOLATED_REHEARSAL",
@@ -240,10 +246,18 @@
     "executorCIStatus": "PASS_TYPED_COOLIFY_JOIN_AND_ISOLATED_EXECUTOR",
     "actualCoolify": "PASS_CAPTURE_ONLY_AUTO_DEPLOY_AND_GARMIN_TASK_ENABLED",
     "realExecutorRehearsal": "PASS_ARCHIVED_DATA_ISOLATED",
-    "productionExecutor": "NOT_QUALIFIED",
+    "productionExecutor": "LIBRARY_IMPLEMENTED_FIXTURE_QUALIFIED_LIVE_ENTRYPOINT_PENDING",
     "actualCoolifyAsOf": "2026-12-18",
     "realExecutorTransactionSeconds": 413.115,
     "realExecutorPeakBytes": 1408983040,
-    "realExecutorResourceGate": "PASS_NEAR_MEMORY_THRESHOLD"
+    "realExecutorResourceGate": "PASS_NEAR_MEMORY_THRESHOLD",
+    "productionAdapterBranch": "ops/jsonb-a02d2b0e-20261218",
+    "productionAdapterRef": "fd6afa7bc7e5535e6f14a244342dfade76abfb02",
+    "productionAdapterCI": 50386393661,
+    "productionAdapterCIStatus": "PASS_SHARED_CLUSTER_FIXTURE",
+    "observedMain": "93739a0341c08ecccaa63349c461d1d385ddf5bf",
+    "observedMainCI": 50386309998,
+    "observedMainAsOf": "2026-12-18",
+    "mainDrift": "GARMIN_WELLNESS_7_FILES_NO_MIGRATION_DIFF_CURRENT_DEPLOYMENT_UNVERIFIED"
   }
 }
