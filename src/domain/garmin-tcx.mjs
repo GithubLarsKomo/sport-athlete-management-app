@@ -111,8 +111,11 @@ export function normalizeGarminTcx(bytes,filename='activity.tcx'){
       const [scope,key]=f.field,target=scope==='activity'?activity:scope==='lap'?lap:point;
       requireShape(target&&!own(target,key));
       const value=f.text.trim();
-      requireShape(value.length>0);
-      target[key]=value;
+      // Empty optional measurements are missing, never zero. Preserve the own
+      // property even when undefined so repeated empty/nonempty fields fail.
+      const required=scope==='activity'||(scope==='lap'&&key==='duration')||(scope==='point'&&key==='time');
+      requireShape(!required||value.length>0);
+      target[key]=value.length?value:undefined;
     }
     if(f.path===P){
       points.push({
