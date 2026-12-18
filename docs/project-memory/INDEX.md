@@ -143,3 +143,5 @@ Start VI-006 from current main.
 - [Isolated executor and post-COMMIT rollback](events/EVT-20261218-analytics-jsonb-executor-rehearsal.md) — synthetic archive/stage/migrate/swap/retention PASS; actual Coolify inventory and real archive operator run pending.
 
 The global delivery status above is historical and requires separate reconciliation; the analytics workstream is independently verified.
+
+- [Shared-cluster target adapter](events/EVT-20261218-analytics-jsonb-shared-adapter.md) — fresh direct stage restore, outcome resolution, one-shot approvals and neighboring DB protection PASS in PG18 fixture; live release pin HOLD.
