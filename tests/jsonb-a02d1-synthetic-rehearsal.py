@@ -111,6 +111,11 @@ finally:
         print("A02D1_SYNTHETIC_HOLD stage="+r.STAGE,flush=True)
         # All files in this fixture are synthetic. Print bounded diagnostics
         # only in this CI harness, never from a production host execution.
+        a=r.WORK/"live-snapshot-raw.txt"; b=r.WORK/"restored-raw.txt"
+        if a.exists() and b.exists():
+            x=set(a.read_text().splitlines());y=set(b.read_text().splitlines())
+            for line in sorted(x-y)[:40]:print("FIXTURE_SOURCE_ONLY "+line,flush=True)
+            for line in sorted(y-x)[:40]:print("FIXTURE_RESTORE_ONLY "+line,flush=True)
         for f in sorted(r.WORK.glob("*.stderr")):
             if f.stat().st_size:
                 print(f.name+": "+f.read_text(errors="replace")[-2000:],flush=True)
