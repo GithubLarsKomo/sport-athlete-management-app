@@ -401,6 +401,52 @@ def start_isolated(pg,version):
     run(admin,data=b"CREATE ROLE sport_athlete_migrator NOLOGIN NOINHERIT; CREATE ROLE sport_athlete_app NOLOGIN NOINHERIT;\n",name="isolated-roles")
     marker("A02D1_ISOLATION=PASS_NETWORK_NONE_NEW_VOLUME_PG_MATCH")
 
+# PostgreSQL 18 pg_dump/restore deparses these reviewed varchar enum checks
+# as a text[] cast of an array OR the identical per-element text casts.
+# Permit exactly the observed textual transformation; all other text, literals,
+# keys, validation flags, row hashes and ACLs must remain identical.
+ENUM_CHECKS = {
+    ("activities","activities_match_state_check"),
+    ("activity_journal_entries","ck_activity_journal_expectation_match"),
+    ("activity_sources","activity_sources_provider_check"),
+    ("adaptation_decisions","ck_adaptation_level"),
+    ("adaptation_decisions","ck_adaptation_safety"),
+    ("app_principals","ck_app_principals_role"),
+    ("competitions","ck_competitions_priority"),
+    ("completed_sessions","ck_completed_status"),
+    ("garmin_personal_bindings","garmin_sync_state_valid"),
+    ("goals","ck_goals_status"), ("goals","ck_goals_type"),
+    ("performance_test_protocols","ck_test_protocol_modality"),
+    ("performance_tests","ck_performance_test_modality"),
+    ("performance_tests","ck_performance_test_source"),
+    ("performance_tests","ck_performance_test_status"),
+    ("planned_sessions","ck_sessions_status"),
+    ("seasons","ck_seasons_status"),
+}
+ENUM_CAST = re.compile(r"\(\(ARRAY\[('[A-Za-z0-9_-]+'::character varying(?:, '[A-Za-z0-9_-]+'::character varying)*)\]\)::text\[\]\)")
+
+def restore_equivalence(raw, restored):
+    if sorted(raw)==sorted(restored):
+        return 0
+    check(len(raw)==len(set(raw)) and len(restored)==len(set(restored)),"DUPLICATE_SNAPSHOT_LINE")
+    old=set(raw)-set(restored)
+    new=set(restored)-set(raw)
+    check(len(old)==len(new) and len(old)<=len(ENUM_CHECKS),"SOURCE_RESTORE_FINGERPRINT_MISMATCH")
+    for line in old:
+        parts=line.split("|")
+        check(len(parts)==5 and parts[0]=="existing_constraint" and
+              (parts[1],parts[2]) in ENUM_CHECKS and parts[3]=="true",
+              "SOURCE_RESTORE_FINGERPRINT_MISMATCH")
+        definition=bytes.fromhex(parts[4]).decode("utf-8")
+        check(definition.startswith("CHECK ("),"UNEXPECTED_ENUM_CHECK")
+        replacement,n=ENUM_CAST.subn(lambda m:"(ARRAY["+", ".join("("+v+")::text" for v in m.group(1).split(", "))+"])",definition)
+        check(n==1,"UNEXPECTED_ENUM_CHECK")
+        target="|".join(parts[:4]+[replacement.encode("utf-8").hex()])
+        check(target in new,"ENUM_CHECK_DEFINITION_MISMATCH")
+        new.remove(target)
+    check(not new,"SOURCE_RESTORE_FINGERPRINT_MISMATCH")
+    return len(old)
+
 def restore(backup,m,raw):
     # No --no-owner / --no-acl: recreate the source database and restore its ACLs.
     # Feed archive from private host file, no bind mounts.
@@ -427,7 +473,8 @@ def restore(backup,m,raw):
     TIMINGS["restore"]=round(time.monotonic()-started,3)
     after=read_snapshot(iso_psql(),name="restored-raw")
     validate(after,m[:-1])
-    check(sorted(raw)==sorted(after),"SOURCE_RESTORE_FINGERPRINT_MISMATCH")
+    changes=restore_equivalence(raw,after)
+    marker("A02D1_RESTORE_ENUM_CAST_EQUIVALENCE="+str(changes))
     marker("A02D1_RESTORE=PASS_SOURCE_SNAPSHOT_MATCH")
 
 def resources(root,before,after):
@@ -463,6 +510,17 @@ def main():
     if args.selftest:
         check(len(constraint_lines())==33 and len(shape_lines())==33,"STATIC_CONTRACT")
         check(b"\\if :applied" in apply_sql(m) and b"\\endif" in apply_sql(m),"STATIC_APPLY")
+        key="existing_constraint|activities|activities_match_state_check|true|"
+        old=key+"CHECK (((match_state)::text = ANY ((ARRAY['standalone'::character varying, 'review'::character varying])::text[])))".encode().hex()
+        new=key+"CHECK (((match_state)::text = ANY (ARRAY[('standalone'::character varying)::text, ('review'::character varying)::text])))".encode().hex()
+        check(restore_equivalence([old],[new])==1,"ENUM_STATIC_POSITIVE")
+        bad=key+"CHECK (((match_state)::text = ANY (ARRAY[('standalone'::character varying)::text, ('changed'::character varying)::text])))".encode().hex()
+        try:
+            restore_equivalence([old],[bad])
+        except Hold:
+            pass
+        else:
+            raise Hold("ENUM_STATIC_NEGATIVE")
         marker("A02D1_STATIC_CONTRACT=PASS")
         return
     check(args.capture_and_rehearse and not args.selftest and os.geteuid()==0,"EXPLICIT_ROOT_CAPTURE_REQUIRED")
