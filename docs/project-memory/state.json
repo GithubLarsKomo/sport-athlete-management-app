@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "350ab3f3dffab6daa72408aaeb1a22791f1e7909"
+      "ref": "fdfaa40260efa30e4170c8c0ffaaa8418ec91524"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Writer fence qualified on disposable Traefik and multi-DB PG18; actual Sport-only maintenance and writer fence pending.",
-      "nextAction": "Pinned writer-fence image phase, disable Sport auto-deploy and Garmin task, pin observed old revision, close exact ingress, stop Sport only and seal runtime role; return aggregate markers, not private receipts."
+      "summary": "Phase A local rollback image archive accepted; Phase B Coolify fence, ingress and runtime NOLOGIN pending.",
+      "nextAction": "Phase B: disable Sport auto-deploy and Garmin task using Coolify UI, pin old commit; read-only settings acceptance before ingress closure."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_WRITER_FENCE_FIXTURE_HOLD_OPERATOR_PRODUCTION_FENCE",
+    "status": "PASS_ROLLBACK_IMAGE_ARCHIVE_HOLD_COOLIFY_FENCE",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Pinned writer-fence image phase, disable Sport auto-deploy and Garmin task, pin observed old revision, close exact ingress, stop Sport only and seal runtime role; return aggregate markers, not private receipts.",
+    "nextAction": "Phase B: disable Sport auto-deploy and Garmin task using Coolify UI, pin old commit; read-only settings acceptance before ingress closure.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -284,6 +284,10 @@
     "writerFenceRef": "8e4803c1a33304b905331c5ba8ca50afebeed694",
     "writerFenceCI": 50402658894,
     "writerFenceCIStatus": "PASS_TRAEFIK_IMAGE_AND_PG18_FIXTURE",
-    "productionWriterFence": "NOT_EXECUTED"
+    "productionWriterFence": "IMAGE_ARCHIVED_COOLIFY_INGRESS_RUNTIME_PENDING",
+    "rollbackImageArchive": "PASS_LOCAL_ARCHIVE",
+    "rollbackImageArchiveBytes": 62915584,
+    "rollbackImageArchiveSha256": "4b6f1070a0c08b8e3051e32a8fa36b0409bdeef0a7bf499a9ba1188f14b0d7ae",
+    "rollbackImageArchiveAsOf": "2026-12-19"
   }
 }
