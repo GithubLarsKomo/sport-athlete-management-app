@@ -118,6 +118,18 @@ try:
         assert fence.role_catalog(pg)==catalog
         assert siblings()==sibling_before
         print("A02D21B_ROLE_FENCE=PASS_EXACT_TARGET_CROSS_ACCESS_AND_SIBLINGS",flush=True)
+        # Persist an original intent as if the post-commit port check failed.
+        digest="a"*64
+        e={**pins,"container":pg,"old_image":image}
+        intent={"admission_sha256":digest,"original_runtime_login":True,"catalog":catalog,"image":image,"operator_external_writers_frozen":True}
+        a.durable_json(r.WORK/"writer-fence-intent.json",intent)
+        assert fence.resume_intent(r.WORK,e,digest)==catalog
+        rejects(lambda:fence.resume_intent(r.WORK,e,"b"*64),"FENCE_INTENT_MISMATCH")
+        rejects(lambda:fence.final_role_fence(t,e,"0"*64),"NEIGHBOR_CATALOG_CHANGED")
+        fence.final_role_fence(t,e,catalog)
+        assert sql("postgres","SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_athlete_app';","fixture-resume-still-nologin")=="f"
+        assert siblings()==sibling_before
+        print("A02D21B_SEAL_RESUME_FIXTURE=PASS_INTENT_NOLOGIN_AND_FINAL_GUARD",flush=True)
         # A nonstandard DB setting is a pre-mutation HOLD.
         sql("postgres","ALTER DATABASE sport_athlete SET statement_timeout='5s';","fixture-meta-change")
         rejects(lambda:a.Adapter(t).prepare(),"DATABASE_METADATA_REVIEW_REQUIRED")
@@ -203,6 +215,17 @@ try:
     rejects(lambda:a.coolify_fence_contract([s],{"unknown":1},[],{},a.OLD_REVISION),"COOLIFY_QUEUE_BUSY")
     rejects(lambda:a.coolify_fence_contract([s],{},[{"enabled":True}],{},a.OLD_REVISION),"COOLIFY_TASK_ENABLED")
     rejects(lambda:a.coolify_fence_contract([s],{},[],{"running":1},a.OLD_REVISION),"COOLIFY_TASK_BUSY")
+    exact={"5432/tcp":[{"HostIp":"127.0.0.1","HostPort":"55432"}]}
+    assert a.production_port_contract(exact,exact,"coolify",False)=="LOOPBACK_55432"
+    assert a.production_port_contract({},{"5432/tcp":None},"coolify",False)=="UNPUBLISHED"
+    for host,port in (("0.0.0.0","55432"),("::","55432"),("","55432"),("127.0.0.1","5432"),("::1","55432")):
+        bad={"5432/tcp":[{"HostIp":host,"HostPort":port}]}
+        rejects(lambda:a.production_port_contract(bad,bad,"coolify",False),"TARGET_PORTS")
+    rejects(lambda:a.production_port_contract(exact,{"5432/tcp":None},"coolify",False),"TARGET_EFFECTIVE_PORTS")
+    rejects(lambda:a.production_port_contract(exact,{**exact,"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"80"}]},"coolify",False),"TARGET_EFFECTIVE_PORTS")
+    rejects(lambda:a.production_port_contract(exact,exact,"host",False),"TARGET_NETWORK_MODE")
+    rejects(lambda:a.production_port_contract(exact,exact,"coolify",True),"TARGET_NETWORK_MODE")
+    print("A02D21B_PORT_POLICY=PASS_EXACT_LOOPBACK_AND_NEGATIVES",flush=True)
     print("A02D2E_PRODUCTION_POLICY=PASS_RECEIPTS_ONE_SHOT_AND_COOLIFY_FENCE",flush=True)
     from types import SimpleNamespace
     args=SimpleNamespace(action="migrate",work=r.WORK,confirm="SPORT_CUTOVER_MIGRATE",admission_sha256="b"*64,prepared_sha256=prepared_sha,deployment_pin=a.CANDIDATE)
