@@ -23,6 +23,16 @@ OVERLAY="""http:
       service: noop@internal
       tls: {}
 """
+HTTP_NAME="sport-jsonb-cutover-maintenance-http.yaml"
+HTTP_OVERLAY="""http:
+  routers:
+    sport-jsonb-cutover-maintenance-http:
+      rule: "Host(\x60sport.ratzeburg-ai.de\x60)"
+      entryPoints:
+        - http
+      priority: 2147480000
+      service: noop@internal
+"""
 EXPECTED_ADMISSION="526deed0390e80d6dfe0b04c59191e0eb4dfebd2608b8f400b427d367d8c2c7e"
 EXPECTED_REV="93739a0341c08ecccaa63349c461d1d385ddf5bf"
 EXPECTED_IMAGE="sha256:cf26535ede1de277e6b13cb1575b57112195bd6ec63fb7e943861590cc349744"
@@ -162,42 +172,68 @@ def dynamic_dir():
         p=DYNAMIC/n
         check(p.resolve()==p and p.is_file(),"SPORT_FILE_PROVIDER_REVIEW")
     return DYNAMIC
-def install_overlay(directory):
-    dest=directory/NAME
+def install_overlay(directory,name=NAME,content=OVERLAY):
+    check((name,content) in ((NAME,OVERLAY),(HTTP_NAME,HTTP_OVERLAY)),"OVERLAY_SCOPE")
+    dest=directory/name
     check(not dest.exists() and not dest.is_symlink(),"MAINTENANCE_FILE_EXISTS")
     fd,p=tempfile.mkstemp(prefix=".sport-cutover-",suffix=".tmp",dir=directory)
     try:
         with os.fdopen(fd,"wb") as f:
-            os.fchmod(f.fileno(),0o600);f.write(OVERLAY.encode());f.flush();os.fsync(f.fileno())
+            os.fchmod(f.fileno(),0o600);f.write(content.encode());f.flush();os.fsync(f.fileno())
         os.link(p,dest,follow_symlinks=False)
         d=os.open(directory,os.O_DIRECTORY)
         try:os.fsync(d)
         finally:os.close(d)
     finally:os.unlink(p)
-def verify_overlay(directory):
-    p=directory/NAME
-    check(p.resolve()==p and p.is_file() and p.stat().st_uid==0 and p.read_text()==OVERLAY,"MAINTENANCE_FILE_MISMATCH")
+def verify_overlay(directory,name=NAME,content=OVERLAY):
+    check((name,content) in ((NAME,OVERLAY),(HTTP_NAME,HTTP_OVERLAY)),"OVERLAY_SCOPE")
+    p=directory/name
+    check(p.resolve()==p and p.is_file() and p.stat().st_uid==0 and p.stat().st_mode&0o077==0 and p.read_text()==content,"MAINTENANCE_FILE_MISMATCH")
+def verify_ingress_files(directory):
+    verify_overlay(directory)
+    verify_overlay(directory,HTTP_NAME,HTTP_OVERLAY)
+def http_entrypoint():
+    v=json.loads(inv.run(inv.D+["inspect","--format","{{json .Config.Cmd}}","coolify-proxy"]))
+    args=[x.split("=",1)[1] for x in (v or []) if x.lower().startswith("--entrypoints.http.address=")]
+    check(len(args)==1 and args[0] in (":80","0.0.0.0:80","[::]:80","80/tcp"),"HTTP_ENTRYPOINT_REVIEW")
+def http_closed(result,path):
+    # No follow of arbitrary redirects, and no blanket acceptance of 503.
+    return result=="418|" or any(result==str(code)+"|https://"+HOST+path for code in (301,302,307,308))
 def ingress_probe():
     paths=("/","/healthz","/api/v1/deployment-check","/outpost.goauthentik.io/ping")
     for local in (True,False):
-        for path in paths:
-            args=["curl","--noproxy","*","--silent","--show-error","--max-time","8","--output","/dev/null","--write-out","%{http_code}"]
-            if local:args+=["--resolve",HOST+":443:127.0.0.1"]
-            check(inv.run(args+["https://"+HOST+path])=="418","INGRESS_NOT_CLOSED")
-    # HTTP must not reach the application either; allow only redirect to
-    # canonical HTTPS or explicit deny. Follow the HTTPS redirect with TLS.
-    check(inv.run(["curl","--noproxy","*","--silent","--show-error","--max-time","10","--location","--max-redirs","2","--proto-redir","=https","--output","/dev/null","--write-out","%{http_code}|%{url_effective}","http://"+HOST+"/"])=="418|https://"+HOST+"/","HTTP_ROUTE_NOT_CLOSED")
-def close_ingress(e):
+        for scheme,port in (("https",443),("http",80)):
+            for path in paths:
+                args=["curl","--noproxy","*","--silent","--show-error","--max-time","8","--output","/dev/null","--write-out","%{http_code}|%{redirect_url}"]
+                if local:args+=["--resolve",HOST+":"+str(port)+":127.0.0.1"]
+                result=inv.run(args+[scheme+"://"+HOST+path])
+                ok=result=="418|" if scheme=="https" else http_closed(result,path)
+                # Sanitized status only, no headers, location values or body.
+                print("A02D21B_PROBE="+("LOCAL" if local else "DNS")+"|"+scheme+"|"+path+"|"+(result.split("|")[0] if re.fullmatch(r"[0-9]{3}",result.split("|")[0]) else "UNKNOWN")+"|"+("PASS" if ok else "HOLD"),flush=True)
+                check(ok,"INGRESS_"+scheme.upper()+"_NOT_CLOSED")
+def ingress_receipt():
+    return {"overlay_sha256":hashlib.sha256(OVERLAY.encode()).hexdigest(),"http_overlay_sha256":hashlib.sha256(HTTP_OVERLAY.encode()).hexdigest(),"host":HOST,"status":418,"http_policy":"EXACT_418_OR_CANONICAL_HTTPS_REDIRECT"}
+def close_ingress(e,resume=False):
     require_image(e);target(e);settings(e,True);live_app(e)
-    directory=dynamic_dir();install_overlay(directory)
-    verify_overlay(directory)
-    # A provider reload is asynchronous; use a bounded synchronous probe.
+    directory=dynamic_dir();http_entrypoint()
+    check(not (r.WORK/"ingress-fence.json").exists(),"INGRESS_RECEIPT_EXISTS")
+    if resume:
+        # The existing exact HTTPS overlay is a prerequisite; never rewrite it.
+        verify_overlay(directory)
+    else:
+        install_overlay(directory)
+    p=directory/HTTP_NAME
+    if resume and (p.exists() or p.is_symlink()):
+        verify_overlay(directory,HTTP_NAME,HTTP_OVERLAY)
+    else:
+        install_overlay(directory,HTTP_NAME,HTTP_OVERLAY)
+    verify_ingress_files(directory)
     for i in range(10):
         try:ingress_probe();break
         except (r.Hold,RuntimeError,subprocess.TimeoutExpired):
             if i==9:raise r.Hold("INGRESS_RELOAD_NOT_VERIFIED")
             time.sleep(2)
-    a.durable_json(r.WORK/"ingress-fence.json",{"overlay_sha256":hashlib.sha256(OVERLAY.encode()).hexdigest(),"host":HOST,"status":418})
+    a.durable_json(r.WORK/"ingress-fence.json",ingress_receipt())
     print("A02D21B_INGRESS=PASS_CLOSED_418",flush=True)
 # This role is global to the cluster; guard its entire usage and memberships.
 ROLE_GUARD="""(SELECT count(*) FROM pg_roles WHERE rolname IN ('sport_athlete_app','sport_athlete_migrator') AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls OR rolinherit))=2
@@ -219,8 +255,8 @@ def role_catalog(pg):
 def seal(e,digest):
     require_image(e);target(e);settings(e,True)
     receipt=json.loads(r.private_file(r.WORK/"ingress-fence.json").read_text())
-    check(receipt=={"overlay_sha256":hashlib.sha256(OVERLAY.encode()).hexdigest(),"host":HOST,"status":418},"INGRESS_RECEIPT_REQUIRED")
-    verify_overlay(dynamic_dir());ingress_probe()
+    check(receipt==ingress_receipt(),"INGRESS_RECEIPT_REQUIRED")
+    verify_ingress_files(dynamic_dir());ingress_probe()
     check(not inv.run(inv.D+["ps","--no-trunc","--filter","label=coolify.resourceName="+inv.APP,"--format","{{.ID}}"]),"SPORT_CONTAINER_RUNNING")
     root=Path(r.docker("info","--format","{{.DockerRootDir}}",name="fence-docker-root"))
     check(r.available_mem()>=2560*1024**2 and min(r.df(r.WORK),r.df(root))>=6*r.GIB,"FENCE_HEADROOM")
@@ -243,20 +279,20 @@ def seal(e,digest):
             t=a.ProductionTarget(e["container"],e["image"],e["system_identifier"],e["source_oid"],lease,e["old_revision"],e["old_revision"],e["old_image"])
             t.fence(e["source_oid"])
             check(role_catalog(e["container"])==before,"NEIGHBOR_CATALOG_CHANGED")
-            verify_overlay(dynamic_dir());ingress_probe()
+            verify_ingress_files(dynamic_dir());ingress_probe()
             a.durable_json(r.WORK/"writer-fence.json",{"admission_sha256":digest,"runtime_nologin":True,"ingress_closed":True,"operator_external_writers_frozen":True,"catalog":before,"image":e["old_image"],"captured_epoch":int(time.time())})
             mark("A02D21B_FENCE_SHA256",a.sha(r.WORK/"writer-fence.json"))
     finally:r.STOP.set();r.MONITOR.join(timeout=3)
     print("A02D21B_WRITER_FENCE=PASS_SPORT_ONLY",flush=True)
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=("image","ingress","seal"))
+    p.add_argument("action",choices=("image","ingress","ingress-resume","seal"))
     p.add_argument("--admission-sha256",required=True)
     p.add_argument("--confirm",required=True)
     args=p.parse_args()
     check(os.geteuid()==0 and os.environ.get("GITHUB_ACTIONS")!="true","PRODUCTION_ROOT_REQUIRED")
     os.umask(0o077)
-    check(args.confirm=={"image":"SPORT_SAVE_IMAGE","ingress":"SPORT_CLOSE_INGRESS","seal":"SPORT_STOPPED_EXTERNAL_WRITERS_FROZEN"}[args.action],"EXPLICIT_FENCE_CONFIRMATION")
+    check(args.confirm=={"image":"SPORT_SAVE_IMAGE","ingress":"SPORT_CLOSE_INGRESS","ingress-resume":"SPORT_RESUME_INGRESS","seal":"SPORT_STOPPED_EXTERNAL_WRITERS_FROZEN"}[args.action],"EXPLICIT_FENCE_CONFIRMATION")
     check(args.admission_sha256==EXPECTED_ADMISSION,"ADMISSION_NOT_QUALIFIED")
     path=locate(args.admission_sha256);h.workspace(path)
     e=h.read_evidence(path,args.admission_sha256)
@@ -265,6 +301,7 @@ def main():
     check(not r.run(["git","-C",str(h.ROOT),"status","--porcelain","--untracked-files=all"],name="fence-code-clean"),"DIRTY_CHECKOUT")
     if args.action=="image":save_image(e)
     elif args.action=="ingress":close_ingress(e)
+    elif args.action=="ingress-resume":close_ingress(e,resume=True)
     else:seal(e,args.admission_sha256)
 if __name__=="__main__":
     try:main()
