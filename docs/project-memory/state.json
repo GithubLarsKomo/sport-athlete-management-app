@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "c48d83d7fd03baf4e6e831698d5167bd00a94a34"
+      "ref": "71c042445d46e25281048750dec30bd0c2de519d"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "HTTPS 418 verified, HTTP 503 unaccepted; corrected exact-host HTTP resume CI PASS, live resume pending.",
-      "nextAction": "Run exact corrected ingress-resume on host; preserve existing TLS overlay, no stop until both schemes PASS."
+      "summary": "Phase C actual HTTP/HTTPS ingress fence PASS; Sport stop and runtime NOLOGIN pending.",
+      "nextAction": "Phase D: confirm external/manual writers and alternate access excluded; stop Sport only, run corrected pinned seal, return final markers. No prepare/merge/migration."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_INGRESS_RESUME_FIXTURE_HOLD_LIVE_RESUME",
+    "status": "PASS_INGRESS_FENCE_HOLD_RUNTIME_NOLOGIN",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Run exact corrected ingress-resume on host; preserve existing TLS overlay, no stop until both schemes PASS.",
+    "nextAction": "Phase D: confirm external/manual writers and alternate access excluded; stop Sport only, run corrected pinned seal, return final markers. No prepare/merge/migration.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -284,10 +284,12 @@
     "writerFenceRef": "b25e2dcb4a513e74ba6a775f72b2a153ea53fc4a",
     "writerFenceCI": 50507898008,
     "writerFenceCIStatus": "PASS_TRAEFIK_382_HTTP_RESUME_AND_PG18_FIXTURE",
-    "productionWriterFence": "IMAGE_ARCHIVED_COOLIFY_FENCED_HTTPS_418_HTTP_503_RESUME_PENDING",
+    "productionWriterFence": "IMAGE_ARCHIVED_COOLIFY_FENCED_HTTP_HTTPS_418_RUNTIME_PENDING",
     "rollbackImageArchive": "PASS_LOCAL_ARCHIVE",
     "rollbackImageArchiveBytes": 62915584,
     "rollbackImageArchiveSha256": "4b6f1070a0c08b8e3051e32a8fa36b0409bdeef0a7bf499a9ba1188f14b0d7ae",
-    "rollbackImageArchiveAsOf": "2026-12-19"
+    "rollbackImageArchiveAsOf": "2026-12-19",
+    "ingressFence": "PASS_CLOSED_418",
+    "ingressFenceAsOf": "2026-12-20"
   }
 }
