@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "0f2e16f3e968d90ad3ad0b5d33ababcff5b65ef3"
+      "ref": "c48d83d7fd03baf4e6e831698d5167bd00a94a34"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Phase C overlay installed; aggregate ingress verification HOLD, exact failing check unknown.",
-      "nextAction": "Read-only individual ingress probes and file-provider diagnostics; no retry/install/delete/proxy restart/app stop until exact failure understood."
+      "summary": "HTTPS 418 verified, HTTP 503 unaccepted; corrected exact-host HTTP resume CI PASS, live resume pending.",
+      "nextAction": "Run exact corrected ingress-resume on host; preserve existing TLS overlay, no stop until both schemes PASS."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_INGRESS_RELOAD_NOT_VERIFIED",
+    "status": "PASS_INGRESS_RESUME_FIXTURE_HOLD_LIVE_RESUME",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Read-only individual ingress probes and file-provider diagnostics; no retry/install/delete/proxy restart/app stop until exact failure understood.",
+    "nextAction": "Run exact corrected ingress-resume on host; preserve existing TLS overlay, no stop until both schemes PASS.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -281,10 +281,10 @@
     "liveAdmissionSha256": "526deed0390e80d6dfe0b04c59191e0eb4dfebd2608b8f400b427d367d8c2c7e",
     "sourceMetadata": "PASS_SUPPORTED_CLASS",
     "writerFenceBranch": "ops/jsonb-a02d2b1b-20261218",
-    "writerFenceRef": "8e4803c1a33304b905331c5ba8ca50afebeed694",
-    "writerFenceCI": 50402658894,
-    "writerFenceCIStatus": "PASS_TRAEFIK_IMAGE_AND_PG18_FIXTURE",
-    "productionWriterFence": "IMAGE_ARCHIVED_COOLIFY_FENCED_INGRESS_OVERLAY_INSTALLED_EFFECT_UNVERIFIED",
+    "writerFenceRef": "b25e2dcb4a513e74ba6a775f72b2a153ea53fc4a",
+    "writerFenceCI": 50507898008,
+    "writerFenceCIStatus": "PASS_TRAEFIK_382_HTTP_RESUME_AND_PG18_FIXTURE",
+    "productionWriterFence": "IMAGE_ARCHIVED_COOLIFY_FENCED_HTTPS_418_HTTP_503_RESUME_PENDING",
     "rollbackImageArchive": "PASS_LOCAL_ARCHIVE",
     "rollbackImageArchiveBytes": 62915584,
     "rollbackImageArchiveSha256": "4b6f1070a0c08b8e3051e32a8fa36b0409bdeef0a7bf499a9ba1188f14b0d7ae",
