@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "8d7769fa0915295bd9cb1d4c4239156812a1fb24"
+      "ref": "c3c8040fa16555fbe55b0dbf289f1ecc764a0d1d"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Phase D port guard HOLD after successful role SQL return; verify live role/ports and intent, keep fences.",
-      "nextAction": "Read-only verify actual runtime NOLOGIN, exact PG configured/effective port bindings, intent/catalog and absent final receipt; no seal retry or port mutation."
+      "summary": "Both roles NOLOGIN and original catalog unchanged; exact loopback binding diagnosed. Final receipt requires qualified seal-resume.",
+      "nextAction": "Verify exact corrected port/intent resume CI; only then run seal-resume without role SQL; keep all fences, no prepare/merge/migration."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_TARGET_PORTS_AFTER_ROLE_TRANSACTION",
+    "status": "PASS_RUNTIME_NOLOGIN_HOLD_SEAL_RESUME_CI",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Read-only verify actual runtime NOLOGIN, exact PG configured/effective port bindings, intent/catalog and absent final receipt; no seal retry or port mutation.",
+    "nextAction": "Verify exact corrected port/intent resume CI; only then run seal-resume without role SQL; keep all fences, no prepare/merge/migration.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -284,12 +284,15 @@
     "writerFenceRef": "b25e2dcb4a513e74ba6a775f72b2a153ea53fc4a",
     "writerFenceCI": 50507898008,
     "writerFenceCIStatus": "PASS_TRAEFIK_382_HTTP_RESUME_AND_PG18_FIXTURE",
-    "productionWriterFence": "INGRESS_AND_COOLIFY_FENCED_ROLE_SQL_RETURNED_SUCCESS_POSTFLIGHT_HOLD",
+    "productionWriterFence": "IMAGE_COOLIFY_INGRESS_PASS_RUNTIME_NOLOGIN_CONFIRMED_FINAL_RECEIPT_PENDING",
     "rollbackImageArchive": "PASS_LOCAL_ARCHIVE",
     "rollbackImageArchiveBytes": 62915584,
     "rollbackImageArchiveSha256": "4b6f1070a0c08b8e3051e32a8fa36b0409bdeef0a7bf499a9ba1188f14b0d7ae",
     "rollbackImageArchiveAsOf": "2026-12-19",
     "ingressFence": "PASS_CLOSED_418",
-    "ingressFenceAsOf": "2026-12-20"
+    "ingressFenceAsOf": "2026-12-20",
+    "writerFenceCandidateRef": "47e720baec930a1c45647cd4f567f79c3c7d17bb",
+    "writerFenceCandidateCI": 50553451932,
+    "writerFenceCandidateCIStatus": "PENDING_FINAL_QUALIFICATION"
   }
 }
