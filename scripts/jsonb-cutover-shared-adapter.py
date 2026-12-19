@@ -388,6 +388,26 @@ def coolify_fence_contract(settings,queue,tasks,executions,expected_pin):
     check(all(t.get("enabled") is False for t in tasks),"COOLIFY_TASK_ENABLED")
     check(all(k in {"success","failed"} or n==0 for k,n in executions.items()),"COOLIFY_TASK_BUSY")
 
+# Host-specific reviewed exception: the existing private administration
+# endpoint is loopback-only, exactly TCP/55432 -> PG TCP/5432. Not permission
+# to publish a new port or relax the generic isolated fixture policy.
+REVIEWED_LOOPBACK_PORTS={"5432/tcp":[{"HostIp":"127.0.0.1","HostPort":"55432"}]}
+
+def production_port_contract(configured,effective,network,publish_all):
+    check(network=="coolify" and publish_all is False,"TARGET_NETWORK_MODE")
+    check(configured==REVIEWED_LOOPBACK_PORTS or configured in (None,{}),"TARGET_PORTS")
+    check(effective is None or isinstance(effective,dict),"TARGET_EFFECTIVE_PORTS")
+    # Docker reports exposed but unpublished ports as null. They are not
+    # published bindings; do not treat empty or malformed arrays as null.
+    actual={k:v for k,v in (effective or {}).items() if v is not None}
+    check(actual==(configured or {}),"TARGET_EFFECTIVE_PORTS")
+    return "LOOPBACK_55432" if configured else "UNPUBLISHED"
+
+def production_ports(container):
+    values=json.loads(r.docker("inspect","--format",'[{{json .HostConfig.PortBindings}},{{json .NetworkSettings.Ports}},{{json .HostConfig.NetworkMode}},{{json .HostConfig.PublishAllPorts}}]',container,name="production-target-ports"))
+    check(isinstance(values,list) and len(values)==4,"TARGET_PORT_INSPECT")
+    return production_port_contract(*values)
+
 class ProductionTarget(Target):
     """Explicit, pinned host binding for a future separately approved runner.
     No CLI calls this class at the qualification gate. Every operation requires
@@ -431,8 +451,7 @@ class ProductionTarget(Target):
         check(current==self.container,"TARGET_CONTAINER_CHANGED")
         v=r.docker("inspect","--format",'{{.Id}}|{{.Image}}|{{index .Config.Labels "coolify.resourceName"}}|{{.State.Running}}',self.container,name="production-target-pin")
         check(v==self.container+"|"+self.image+"|postgres-prod|true","TARGET_CONTAINER_CHANGED")
-        ports=json.loads(r.docker("inspect","--format","{{json .HostConfig.PortBindings}}",self.container,name="production-target-ports"))
-        check(not ports,"TARGET_PORTS")
+        production_ports(self.container)
         check(r.docker("image","inspect","--format","{{.Id}}",self.old_image,name="production-old-image")==self.old_image,"OLD_IMAGE_NOT_RETAINED")
         check(not r.docker("ps","--no-trunc","--filter","label=coolify.resourceName=sport-athlete-management-app","--format","{{.ID}}",name="production-app-fence"),"SPORT_CONTAINER_RUNNING")
         self.verify_cluster()
