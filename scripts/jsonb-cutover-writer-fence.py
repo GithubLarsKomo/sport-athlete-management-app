@@ -252,8 +252,20 @@ def role_sql(e):
 def role_catalog(pg):
     q="""SELECT encode(sha256(convert_to(jsonb_build_object('roles',(SELECT jsonb_agg(CASE WHEN rolname='sport_athlete_app' THEN to_jsonb(p)-'rolcanlogin' ELSE to_jsonb(p) END ORDER BY oid) FROM pg_roles p),'db',(SELECT jsonb_agg(to_jsonb(d)-'datfrozenxid'-'datminmxid' ORDER BY oid) FROM pg_database d),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY roleid,member,grantor) FROM pg_auth_members m))::text,'UTF8')),'hex');"""
     return inv.psql(pg,"postgres",q)
-def seal(e,digest):
+def resume_intent(work,e,digest):
+    p=r.private_file(work/"writer-fence-intent.json")
+    intent=json.loads(p.read_text())
+    check(intent.get("admission_sha256")==digest and intent.get("image")==e["old_image"] and intent.get("original_runtime_login") is True and intent.get("operator_external_writers_frozen") is True and re.fullmatch(r"[a-f0-9]{64}",intent.get("catalog","")),"FENCE_INTENT_MISMATCH")
+    return intent["catalog"]
+def final_role_fence(t,e,before):
+    t.fence(e["source_oid"])
+    value=t.sql("sport_athlete","SELECT ("+ROLE_GUARD+" AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='sport_athlete_app' AND NOT rolcanlogin))::text;","fence-final-role-guard",readonly=True)
+    check(value=="true","RUNTIME_FINAL_GUARD")
+    check(role_catalog(e["container"])==before,"NEIGHBOR_CATALOG_CHANGED")
+def seal(e,digest,resume=False):
     require_image(e);target(e);settings(e,True)
+    check(not (r.WORK/"writer-fence.json").exists(),"FENCE_RECEIPT_EXISTS")
+    mark("A02D21B_PG_PORT_POLICY",a.production_ports(e["container"]))
     receipt=json.loads(r.private_file(r.WORK/"ingress-fence.json").read_text())
     check(receipt==ingress_receipt(),"INGRESS_RECEIPT_REQUIRED")
     verify_ingress_files(dynamic_dir());ingress_probe()
@@ -267,32 +279,39 @@ def seal(e,digest):
             check(r.run(["systemctl","is-active","hetzner-postgres-offsite.service"],name="fence-backup-service",ok=(0,3))=="inactive","BACKUP_BUSY")
             target(e);settings(e,True);ingress_probe()
             check(not inv.run(inv.D+["ps","--no-trunc","--filter","label=coolify.resourceName="+inv.APP,"--format","{{.ID}}"]),"SPORT_CONTAINER_RUNNING")
-            before=role_catalog(e["container"])
-            original=inv.psql(e["container"],"postgres","SELECT rolcanlogin::text FROM pg_roles WHERE rolname='sport_athlete_app';")
-            check(original=="true","RUNTIME_ORIGINAL_LOGIN_REVIEW")
-            check(not (r.WORK/"writer-fence-intent.json").exists(),"FENCE_INTENT_EXISTS")
-            a.durable_json(r.WORK/"writer-fence-intent.json",{"admission_sha256":digest,"original_runtime_login":True,"catalog":before,"image":e["old_image"],"operator_external_writers_frozen":True})
-            lease.verify()
-            args=r.DOCKER+["exec","-i",e["container"],"sh","-ec",'u="$POSTGRES_USER"; test -n "$u" || u=postgres; exec psql -X -w -qAt -v ON_ERROR_STOP=1 -U "$u" -d sport_athlete']
-            r.run(args,data=role_sql(e).encode(),limit=60,name="fence-runtime-role")
-            # Full actual production binding and all adapter fence invariants.
+            # Preflight the full host binding before any role mutation.
             t=a.ProductionTarget(e["container"],e["image"],e["system_identifier"],e["source_oid"],lease,e["old_revision"],e["old_revision"],e["old_image"])
-            t.fence(e["source_oid"])
-            check(role_catalog(e["container"])==before,"NEIGHBOR_CATALOG_CHANGED")
+            original=inv.psql(e["container"],"postgres","SELECT rolcanlogin::text FROM pg_roles WHERE rolname='sport_athlete_app';")
+            if resume:
+                before=resume_intent(r.WORK,e,digest)
+                check(original=="false","RESUME_RUNTIME_NOT_FENCED")
+                check(role_catalog(e["container"])==before,"NEIGHBOR_CATALOG_CHANGED")
+                print("A02D21B_ROLE_TRANSACTION=SKIPPED_ALREADY_NOLOGIN",flush=True)
+            else:
+                before=role_catalog(e["container"])
+                check(original=="true","RUNTIME_ORIGINAL_LOGIN_REVIEW")
+                check(not (r.WORK/"writer-fence-intent.json").exists(),"FENCE_INTENT_EXISTS")
+                a.durable_json(r.WORK/"writer-fence-intent.json",{"admission_sha256":digest,"original_runtime_login":True,"catalog":before,"image":e["old_image"],"operator_external_writers_frozen":True})
+                lease.verify()
+                args=r.DOCKER+["exec","-i",e["container"],"sh","-ec",'u="$POSTGRES_USER"; test -n "$u" || u=postgres; exec psql -X -w -qAt -v ON_ERROR_STOP=1 -U "$u" -d sport_athlete']
+                r.run(args,data=role_sql(e).encode(),limit=60,name="fence-runtime-role")
+            final_role_fence(t,e,before)
             verify_ingress_files(dynamic_dir());ingress_probe()
+            target(e);final_role_fence(t,e,before)
+            check(not (r.WORK/"writer-fence.json").exists(),"FENCE_RECEIPT_EXISTS")
             a.durable_json(r.WORK/"writer-fence.json",{"admission_sha256":digest,"runtime_nologin":True,"ingress_closed":True,"operator_external_writers_frozen":True,"catalog":before,"image":e["old_image"],"captured_epoch":int(time.time())})
             mark("A02D21B_FENCE_SHA256",a.sha(r.WORK/"writer-fence.json"))
     finally:r.STOP.set();r.MONITOR.join(timeout=3)
     print("A02D21B_WRITER_FENCE=PASS_SPORT_ONLY",flush=True)
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=("image","ingress","ingress-resume","seal"))
+    p.add_argument("action",choices=("image","ingress","ingress-resume","seal","seal-resume"))
     p.add_argument("--admission-sha256",required=True)
     p.add_argument("--confirm",required=True)
     args=p.parse_args()
     check(os.geteuid()==0 and os.environ.get("GITHUB_ACTIONS")!="true","PRODUCTION_ROOT_REQUIRED")
     os.umask(0o077)
-    check(args.confirm=={"image":"SPORT_SAVE_IMAGE","ingress":"SPORT_CLOSE_INGRESS","ingress-resume":"SPORT_RESUME_INGRESS","seal":"SPORT_STOPPED_EXTERNAL_WRITERS_FROZEN"}[args.action],"EXPLICIT_FENCE_CONFIRMATION")
+    check(args.confirm=={"image":"SPORT_SAVE_IMAGE","ingress":"SPORT_CLOSE_INGRESS","ingress-resume":"SPORT_RESUME_INGRESS","seal":"SPORT_STOPPED_EXTERNAL_WRITERS_FROZEN","seal-resume":"SPORT_RESUME_FENCED_EXTERNAL_WRITERS_FROZEN"}[args.action],"EXPLICIT_FENCE_CONFIRMATION")
     check(args.admission_sha256==EXPECTED_ADMISSION,"ADMISSION_NOT_QUALIFIED")
     path=locate(args.admission_sha256);h.workspace(path)
     e=h.read_evidence(path,args.admission_sha256)
@@ -302,7 +321,7 @@ def main():
     if args.action=="image":save_image(e)
     elif args.action=="ingress":close_ingress(e)
     elif args.action=="ingress-resume":close_ingress(e,resume=True)
-    else:seal(e,args.admission_sha256)
+    else:seal(e,args.admission_sha256,resume=args.action=="seal-resume")
 if __name__=="__main__":
     try:main()
     except Exception as exc:
