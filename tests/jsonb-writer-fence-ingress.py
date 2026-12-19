@@ -12,12 +12,13 @@ r.WORK=w
 d=w/"dynamic";d.mkdir()
 cid=None
 def docker(*args):return subprocess.check_output(["docker",*args],text=True).strip()
-def status(host,path="/",extra=()):
-    return subprocess.check_output(["curl","--noproxy","*","-k","-sS","--max-time","5","-o","/dev/null","-w","%{http_code}","--resolve",host+":"+port+":127.0.0.1",*extra,"https://"+host+":"+port+path],text=True).strip()
-def eventually(host,path,expected):
+def status(host,path="/",extra=(),scheme="https"):
+    p=port if scheme=="https" else http_port
+    return subprocess.check_output(["curl","--noproxy","*","-k","-sS","--max-time","5","-o","/dev/null","-w","%{http_code}","--resolve",host+":"+p+":127.0.0.1",*extra,scheme+"://"+host+":"+p+path],text=True).strip()
+def eventually(host,path,expected,scheme="https"):
     for _ in range(25):
         try:
-            if status(host,path)==expected:return
+            if status(host,path,scheme=scheme)==expected:return
         except subprocess.CalledProcessError:pass
         time.sleep(1)
     raise AssertionError("Unexpected status for "+host+path)
@@ -35,6 +36,14 @@ try:
       entryPoints: [https]
       service: ping@internal
       tls: {}
+    sport-http-base:
+      rule: "Host(\x60sport.ratzeburg-ai.de\x60)"
+      entryPoints: [http]
+      service: ping@internal
+    sibling-http:
+      rule: "Host(\x60neighbor.invalid\x60)"
+      entryPoints: [http]
+      service: ping@internal
     sibling:
       rule: "Host(\x60neighbor.invalid\x60)"
       entryPoints: [https]
@@ -42,23 +51,48 @@ try:
       tls: {}
 """)
     # Real binary, loopback-only random port on disposable CI runner.
-    cid=docker("run","-d","--label","sam.fence.fixture="+w.name,"-p","127.0.0.1::8443","-v",str(d)+":/dynamic:ro","traefik:v3.6.25","--entrypoints.https.address=:8443","--providers.file.directory=/dynamic","--providers.file.watch=true","--ping=true","--ping.manualrouting=true")
+    cid=docker("run","-d","--label","sam.fence.fixture="+w.name,"-p","127.0.0.1::8443","-p","127.0.0.1::8080","-v",str(d)+":/dynamic:ro","traefik:v3.8.2","--entrypoints.https.address=:8443","--entrypoints.http.address=:8080","--providers.file.directory=/dynamic","--providers.file.watch=true","--ping=true","--ping.manualrouting=true")
     port=docker("port",cid,"8443/tcp").rsplit(":",1)[-1]
-    assert re.fullmatch(r"[0-9]+",port)
+    http_port=docker("port",cid,"8080/tcp").rsplit(":",1)[-1]
+    assert re.fullmatch(r"[0-9]+",port) and re.fullmatch(r"[0-9]+",http_port)
     # ping@internal handles /ping; all other paths may be 404.
     eventually(f.HOST,"/ping","200")
     eventually("neighbor.invalid","/ping","200")
+    eventually(f.HOST,"/ping","200",scheme="http")
+    eventually("neighbor.invalid","/ping","200",scheme="http")
     f.install_overlay(d);f.verify_overlay(d)
+    original=(d/f.NAME).read_bytes()
     eventually(f.HOST,"/ping","418")
     for p in ("/","/healthz","/api/v1/deployment-check","/outpost.goauthentik.io/ping"):
         assert status(f.HOST,p,("-H","X-Authentik-Uid: fixture"))=="418"
     assert status("neighbor.invalid","/ping")=="200"
+    assert status(f.HOST,"/ping",scheme="http")=="200"
+    # Resume adds only HTTP overlay and retains exact TLS overlay bytes.
+    f.install_overlay(d,f.HTTP_NAME,f.HTTP_OVERLAY)
+    f.verify_ingress_files(d)
+    assert (d/f.NAME).read_bytes()==original
+    eventually(f.HOST,"/ping","418",scheme="http")
+    for p in ("/","/healthz","/api/v1/deployment-check","/outpost.goauthentik.io/ping"):
+        assert status(f.HOST,p,("-H","X-Authentik-Uid: fixture"),scheme="http")=="418"
+    assert status("neighbor.invalid","/ping",scheme="http")=="200"
+    for p in ("/","/healthz"):
+        assert f.http_closed("418|",p)
+        assert f.http_closed("308|https://"+f.HOST+p,p)
+        assert not f.http_closed("503|",p)
+        assert not f.http_closed("302|https://neighbor.invalid"+p,p)
+        assert not f.http_closed("200|",p)
+    try:f.install_overlay(d,f.HTTP_NAME,f.HTTP_OVERLAY)
+    except r.Hold:pass
+    else:raise AssertionError("Existing HTTP overlay overwritten")
+    print("A02D21B_HTTP_RESUME_FIXTURE=PASS_EXACT_HOST_BOTH_SCHEMES_503_REJECTED",flush=True)
     try:f.install_overlay(d)
     except r.Hold:pass
     else:raise AssertionError("Existing maintenance overlay overwritten")
     # Cleanup only the fixture overlay, never production files.
     (d/f.NAME).unlink()
+    (d/f.HTTP_NAME).unlink()
     eventually(f.HOST,"/ping","200")
+    eventually(f.HOST,"/ping","200",scheme="http")
     assert status("neighbor.invalid","/ping")=="200"
     print("A02D21B_INGRESS_FIXTURE=PASS_EXACT_HOST_TLS_CALLBACK_NEIGHBOR_RELOAD",flush=True)
     image=docker("inspect","--format","{{.Image}}",cid)
