@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "71c042445d46e25281048750dec30bd0c2de519d"
+      "ref": "8d7769fa0915295bd9cb1d4c4239156812a1fb24"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Phase C actual HTTP/HTTPS ingress fence PASS; Sport stop and runtime NOLOGIN pending.",
-      "nextAction": "Phase D: confirm external/manual writers and alternate access excluded; stop Sport only, run corrected pinned seal, return final markers. No prepare/merge/migration."
+      "summary": "Phase D port guard HOLD after successful role SQL return; verify live role/ports and intent, keep fences.",
+      "nextAction": "Read-only verify actual runtime NOLOGIN, exact PG configured/effective port bindings, intent/catalog and absent final receipt; no seal retry or port mutation."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_INGRESS_FENCE_HOLD_RUNTIME_NOLOGIN",
+    "status": "HOLD_TARGET_PORTS_AFTER_ROLE_TRANSACTION",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Phase D: confirm external/manual writers and alternate access excluded; stop Sport only, run corrected pinned seal, return final markers. No prepare/merge/migration.",
+    "nextAction": "Read-only verify actual runtime NOLOGIN, exact PG configured/effective port bindings, intent/catalog and absent final receipt; no seal retry or port mutation.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -284,7 +284,7 @@
     "writerFenceRef": "b25e2dcb4a513e74ba6a775f72b2a153ea53fc4a",
     "writerFenceCI": 50507898008,
     "writerFenceCIStatus": "PASS_TRAEFIK_382_HTTP_RESUME_AND_PG18_FIXTURE",
-    "productionWriterFence": "IMAGE_ARCHIVED_COOLIFY_FENCED_HTTP_HTTPS_418_RUNTIME_PENDING",
+    "productionWriterFence": "INGRESS_AND_COOLIFY_FENCED_ROLE_SQL_RETURNED_SUCCESS_POSTFLIGHT_HOLD",
     "rollbackImageArchive": "PASS_LOCAL_ARCHIVE",
     "rollbackImageArchiveBytes": 62915584,
     "rollbackImageArchiveSha256": "4b6f1070a0c08b8e3051e32a8fa36b0409bdeef0a7bf499a9ba1188f14b0d7ae",
