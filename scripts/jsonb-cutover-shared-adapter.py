@@ -459,10 +459,7 @@ class ProductionTarget(Target):
         # unrecognized settings remain HOLD. No SQL writes to Coolify.
         spec=importlib.util.spec_from_file_location("coolify_inventory",Path(__file__).with_name("jsonb-cutover-readonly-inventory.py"))
         inv=importlib.util.module_from_spec(spec);spec.loader.exec_module(inv)
-        check(r.docker("inspect","--format","{{.Config.Image}}","coolify",name="production-coolify-version")=="docker.io/coollabsio/coolify:4.7.12","COOLIFY_VERSION_CHANGED")
-        name=inv.run(inv.D+["exec","coolify-db","sh","-ec",'u="$POSTGRES_DB"; test -n "$u" || u=coolify; printf "%s" "$u"'])
-        check(re.fullmatch(r"[A-Za-z0-9_]+",name),"COOLIFY_DB_NAME")
-        data=[json.loads(inv.psql("coolify-db",name,q)) for q in (inv.SETTINGS,inv.QUEUE,inv.TASKS,inv.EXECUTIONS)]
+        data=inv.coolify_snapshot()
         coolify_fence_contract(*data,self.deployment_pin)
         # Exclusion lock remains held; do not start or stop the backup service.
         check(r.run(["systemctl","is-active","hetzner-postgres-offsite.timer"],name="production-backup-timer")=="active","OFFSITE_TIMER_INACTIVE")
