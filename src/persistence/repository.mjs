@@ -42,7 +42,7 @@ async function writePlanPackage(conn, athleteId, plan, { preserveFinalized = fal
 
   await assertOwnedVersion('seasons', plan.season.id, plan.season.version);
   await conn.query(`INSERT INTO seasons (id, athlete_id, name, start_date, end_date, status, version, payload_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?::text::jsonb)
     ON CONFLICT (id) DO UPDATE SET
       name=EXCLUDED.name,
       start_date=EXCLUDED.start_date,
@@ -55,7 +55,7 @@ async function writePlanPackage(conn, athleteId, plan, { preserveFinalized = fal
 
   await assertOwnedVersion('mesocycles', plan.mesocycle.id, plan.mesocycle.version);
   await conn.query(`INSERT INTO mesocycles (id, athlete_id, season_id, start_date, end_date, primary_adaptation, version, payload_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?::text::jsonb)
     ON CONFLICT (id) DO UPDATE SET
       season_id=EXCLUDED.season_id,
       start_date=EXCLUDED.start_date,
@@ -68,7 +68,7 @@ async function writePlanPackage(conn, athleteId, plan, { preserveFinalized = fal
 
   await assertOwnedVersion('microcycles', plan.microcycle.id, plan.microcycle.version);
   await conn.query(`INSERT INTO microcycles (id, athlete_id, mesocycle_id, start_date, end_date, focus, version, payload_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?::text::jsonb)
     ON CONFLICT (id) DO UPDATE SET
       mesocycle_id=EXCLUDED.mesocycle_id,
       start_date=EXCLUDED.start_date,
@@ -116,7 +116,7 @@ async function writePlanPackage(conn, athleteId, plan, { preserveFinalized = fal
     }
     const payload = plannedPayload(session);
     await conn.query(`INSERT INTO planned_sessions (id, athlete_id, microcycle_id, local_date, planned_start, session_type, objective, planned_duration_min, planned_rpe, status, version, payload_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::text::jsonb)
       ON CONFLICT (id) DO UPDATE SET
         microcycle_id=EXCLUDED.microcycle_id,
         local_date=EXCLUDED.local_date,
@@ -205,7 +205,7 @@ export function createRepository(db) {
           [identity.subject, identity.email || null, identity.displayName || identity.subject]);
 
         await conn.query(
-          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (NULL, ?, ?, ?, ?, ?)',
+          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (NULL, ?, ?, ?, ?, ?::text::jsonb)',
           [actor, 'coach.principal.provisioned', 'app_principal', identity.subject, JSON.stringify({ role: 'coach' })]
         );
 
@@ -243,7 +243,7 @@ export function createRepository(db) {
             [id, coachSubject, athleteId, actor]
           );
           await conn.query(
-            'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)',
+            'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)',
             [athleteId, actor, 'coach.assignment.granted', 'coach_athlete_assignment', id, JSON.stringify({ coach_subject: coachSubject })]
           );
           return { assignment_id: id, coach_subject: coachSubject, athlete_id: athleteId, active: true, changed: true };
@@ -255,7 +255,7 @@ export function createRepository(db) {
           [current[0].id]
         );
         await conn.query(
-          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)',
           [athleteId, actor, 'coach.assignment.revoked', 'coach_athlete_assignment', current[0].id, JSON.stringify({ coach_subject: coachSubject })]
         );
         return { assignment_id: current[0].id, coach_subject: coachSubject, athlete_id: athleteId, active: false, changed: true };
@@ -305,8 +305,8 @@ export function createRepository(db) {
         const version = Number(rows[0].version) + 1;
         payload.profile_version = version;
         payload.valid_from = new Date().toISOString();
-        await conn.query('INSERT INTO athlete_profiles (athlete_id, profile_version, valid_from, payload_json) VALUES (?, ?, ?, ?)', [athleteId, version, new Date(), JSON.stringify(payload)]);
-        await conn.query('INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)', [athleteId, actor, 'profile.updated', 'athlete_profile', `${athleteId}:${version}`, JSON.stringify({ version })]);
+        await conn.query('INSERT INTO athlete_profiles (athlete_id, profile_version, valid_from, payload_json) VALUES (?, ?, ?, ?::text::jsonb)', [athleteId, version, new Date(), JSON.stringify(payload)]);
+        await conn.query('INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)', [athleteId, actor, 'profile.updated', 'athlete_profile', `${athleteId}:${version}`, JSON.stringify({ version })]);
         return payload;
       });
     },
@@ -326,7 +326,7 @@ export function createRepository(db) {
       return db.transaction(async conn => {
         const applied = await writePlanPackage(conn, athleteId, plan);
         await conn.query(
-          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)',
           [athleteId, actor, 'plan.imported', 'microcycle', plan.microcycle.id, JSON.stringify({
             season_id: plan.season.id,
             mesocycle_id: plan.mesocycle.id,
@@ -350,7 +350,7 @@ export function createRepository(db) {
         if (existing[0]) {
           const row = existing[0];
           await conn.query(
-            'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)',
+            'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)',
             [athleteId, actor, 'plan.canonical_import_unchanged', 'training_plan_import', row.id, JSON.stringify({
               revision: Number(row.revision),
               content_hash: row.content_hash,
@@ -386,7 +386,7 @@ export function createRepository(db) {
         await conn.query(
           `INSERT INTO training_plan_imports
             (id, athlete_id, revision, content_hash, producer_json, source_refs_json, bundle_json, imported_by_subject, supersedes_import_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?::text::jsonb, ?::text::jsonb, ?::text::jsonb, ?, ?)`,
           [
             importId,
             athleteId,
@@ -400,7 +400,7 @@ export function createRepository(db) {
           ]
         );
         await conn.query(
-          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)',
           [athleteId, actor, 'plan.canonical_imported', 'training_plan_import', importId, JSON.stringify({
             revision,
             content_hash: normalized.contentHash,
@@ -497,7 +497,7 @@ export function createRepository(db) {
 
     async saveCheckin(athleteId, payload, actor) {
       const id = randomUUID();
-      await db.query(`INSERT INTO daily_checkins (id, athlete_id, local_date, payload_json) VALUES (?, ?, ?, ?)
+      await db.query(`INSERT INTO daily_checkins (id, athlete_id, local_date, payload_json) VALUES (?, ?, ?, ?::text::jsonb)
         ON CONFLICT (athlete_id, local_date) DO UPDATE SET
           payload_json=EXCLUDED.payload_json,
           updated_at=CURRENT_TIMESTAMP`, [id, athleteId, payload.local_date, JSON.stringify(payload)]);
@@ -510,10 +510,10 @@ export function createRepository(db) {
         const owned = await conn.query('SELECT id, status FROM planned_sessions WHERE id=? AND athlete_id=? FOR UPDATE', [plannedSessionId, athleteId]);
         if (!owned[0]) throw Object.assign(new Error('planned_session_not_found'), { statusCode: 404 });
         if (!new Set(['planned', 'modified']).has(owned[0].status)) throw Object.assign(new Error('planned_session_already_finalized'), { statusCode: 409 });
-        await conn.query('INSERT INTO completed_sessions (id, athlete_id, planned_session_id, started_at, completed_at, duration_min, session_rpe, session_load, completion_status, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [payload.completed_session_id, athleteId, plannedSessionId, new Date(payload.started_at), new Date(payload.completed_at), payload.duration_min, payload.session_rpe, payload.session_load, payload.completion_status, JSON.stringify(payload)]);
+        await conn.query('INSERT INTO completed_sessions (id, athlete_id, planned_session_id, started_at, completed_at, duration_min, session_rpe, session_load, completion_status, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::text::jsonb)', [payload.completed_session_id, athleteId, plannedSessionId, new Date(payload.started_at), new Date(payload.completed_at), payload.duration_min, payload.session_rpe, payload.session_load, payload.completion_status, JSON.stringify(payload)]);
         const finalStatus = payload.completion_status === 'not_started' ? 'cancelled' : 'completed';
         await conn.query('UPDATE planned_sessions SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND athlete_id=?', [finalStatus, plannedSessionId, athleteId]);
-        await conn.query('INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)', [athleteId, actor, 'session.completed', 'completed_session', payload.completed_session_id, JSON.stringify({ planned_session_id: plannedSessionId, session_load: payload.session_load })]);
+        await conn.query('INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)', [athleteId, actor, 'session.completed', 'completed_session', payload.completed_session_id, JSON.stringify({ planned_session_id: plannedSessionId, session_load: payload.session_load })]);
         return payload;
       });
     },
@@ -524,7 +524,7 @@ export function createRepository(db) {
     },
 
     async saveAdaptation(athleteId, decision, actor) {
-      await db.query('INSERT INTO adaptation_decisions (id, athlete_id, decision_level, action, safety_state, trigger_text, input_snapshot_json, previous_plan_json, decision_json, revised_plan_json, rationale, confidence, human_override, engine_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [decision.adaptation_decision_id, athleteId, decision.decision_level, decision.action, decision.safety_state, decision.trigger, JSON.stringify(decision.input_snapshot), JSON.stringify(decision.previous_plan ?? null), JSON.stringify(decision), JSON.stringify(decision.revised_plan ?? null), decision.rationale, decision.confidence, decision.human_override, decision.engine_version || 'unknown']);
+      await db.query('INSERT INTO adaptation_decisions (id, athlete_id, decision_level, action, safety_state, trigger_text, input_snapshot_json, previous_plan_json, decision_json, revised_plan_json, rationale, confidence, human_override, engine_version) VALUES (?, ?, ?, ?, ?, ?, ?::text::jsonb, ?::text::jsonb, ?::text::jsonb, ?::text::jsonb, ?, ?, ?, ?)', [decision.adaptation_decision_id, athleteId, decision.decision_level, decision.action, decision.safety_state, decision.trigger, JSON.stringify(decision.input_snapshot), JSON.stringify(decision.previous_plan ?? null), JSON.stringify(decision), JSON.stringify(decision.revised_plan ?? null), decision.rationale, decision.confidence, decision.human_override, decision.engine_version || 'unknown']);
       await this.audit(athleteId, actor, 'adaptation.recorded', 'adaptation_decision', decision.adaptation_decision_id, { action: decision.action, safety_state: decision.safety_state });
       return decision;
     },
@@ -564,11 +564,11 @@ export function createRepository(db) {
           planned_rpe: rpe
         };
         const newVersion = Number(row.version) + 1;
-        await conn.query('UPDATE planned_sessions SET local_date=?, planned_start=?, objective=?, planned_duration_min=?, planned_rpe=?, status=?, version=?, payload_json=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND athlete_id=?', [localDate, plannedStart, objective, duration, rpe, status, newVersion, JSON.stringify(payload), row.id, athleteId]);
+        await conn.query('UPDATE planned_sessions SET local_date=?, planned_start=?, objective=?, planned_duration_min=?, planned_rpe=?, status=?, version=?, payload_json=?::text::jsonb, updated_at=CURRENT_TIMESTAMP WHERE id=? AND athlete_id=?', [localDate, plannedStart, objective, duration, rpe, status, newVersion, JSON.stringify(payload), row.id, athleteId]);
         const revisionId = randomUUID();
-        await conn.query('INSERT INTO training_plan_revisions (id, athlete_id, affected_entity_type, affected_entity_id, prior_version, new_version, adaptation_decision_id, revision_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [revisionId, athleteId, 'planned_session', row.id, Number(row.version), newVersion, decisionId, JSON.stringify(command)]);
+        await conn.query('INSERT INTO training_plan_revisions (id, athlete_id, affected_entity_type, affected_entity_id, prior_version, new_version, adaptation_decision_id, revision_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?::text::jsonb)', [revisionId, athleteId, 'planned_session', row.id, Number(row.version), newVersion, decisionId, JSON.stringify(command)]);
         await conn.query('UPDATE adaptation_decisions SET applied_at=CURRENT_TIMESTAMP, applied_by_subject=? WHERE id=? AND athlete_id=?', [actor, decisionId, athleteId]);
-        await conn.query('INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)', [athleteId, actor, 'adaptation.applied', 'planned_session', row.id, JSON.stringify({ decision_id: decisionId, prior_version: Number(row.version), new_version: newVersion, revision_id: revisionId })]);
+        await conn.query('INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)', [athleteId, actor, 'adaptation.applied', 'planned_session', row.id, JSON.stringify({ decision_id: decisionId, prior_version: Number(row.version), new_version: newVersion, revision_id: revisionId })]);
         return { revision_id: revisionId, session_id: row.id, prior_version: Number(row.version), new_version: newVersion, status, local_date: localDate, planned_start: plannedStart.toISOString(), objective, planned_duration_min: duration, planned_rpe: rpe };
       });
     },
@@ -585,7 +585,7 @@ export function createRepository(db) {
     },
 
     async audit(athleteId, actor, eventType, entityType, entityId, details) {
-      await db.query('INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)', [athleteId, actor, eventType, entityType, entityId, JSON.stringify(details || {})]);
+      await db.query('INSERT INTO audit_log (athlete_id, actor_subject, event_type, entity_type, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?::text::jsonb)', [athleteId, actor, eventType, entityType, entityId, JSON.stringify(details || {})]);
     }
   };
 }
