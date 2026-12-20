@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "a9c65d0be5d7d624d927b89bf10ff103a73752f0"
+      "ref": "3b73b372776482a84fa714bd3aa22b08193e6668"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Full offsite recovery PASS; explicit controlled merge authorization recorded, final receipt readback pending.",
-      "nextAction": "Receive exact offsite receipt SHA readback; reverify PR/base/head and CI, retain fences, then controlled merge under existing approval. No deploy/migrate."
+      "summary": "PR #54 merged; exact tree/main verified; post-merge CI and migration gate pending.",
+      "nextAction": "Verify exact merged main push CI. Then separately authorize migration phase, revalidate live fences and recovery, bind deployment pin to qualified merged tree, and execute only approved migration. No app start or writer release."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_OFFSITE_MERGE_AUTHORIZED_HOLD_RECEIPT_READBACK",
+    "status": "PASS_CONTROLLED_MERGE_HOLD_MAIN_CI_MIGRATION",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Receive exact offsite receipt SHA readback; reverify PR/base/head and CI, retain fences, then controlled merge under existing approval. No deploy/migrate.",
+    "nextAction": "Verify exact merged main push CI. Then separately authorize migration phase, revalidate live fences and recovery, bind deployment pin to qualified merged tree, and execute only approved migration. No app start or writer release.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -319,6 +319,14 @@
       "head": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
       "base": "93739a0341c08ecccaa63349c461d1d385ddf5bf",
       "approved": true,
+      "date": "2026-12-20"
+    },
+    "offsiteReceiptReadback": "PASS_EXACT_SHA256",
+    "controlledMerge": {
+      "pr": 54,
+      "commit": "d0e83ee60d922884504a1bd39d75644d91a13a16",
+      "tree": "059b72ebd9d7b401a2dee783df3da68239585c68",
+      "verified": true,
       "date": "2026-12-20"
     }
   }
