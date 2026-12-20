@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "ade93264bee3c646ada176daf92495e59a39f8dc"
+      "ref": "9af52d7990653240d9c498d37ac71aff6744ae8a"
     }
   ],
   "decisions": [
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_WRITER_FENCE_HOLD_OPERATOR_PREPARE_OFFSITE",
+    "status": "HOLD_RECOVERY_OLD_IMAGE_LOOKUP",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Run pinned prepare and scoped encrypted Restic recovery verification; sealed stage excluded by routine pg_dumpall; no merge or migration until actual recovery evidence accepted.",
+    "nextAction": "Restore exact old image from verified archive if absent; verify exact ID and existing fences; only then retry recovery preflight if prepare evidence absent.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
