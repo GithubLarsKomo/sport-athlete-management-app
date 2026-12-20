@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "9af52d7990653240d9c498d37ac71aff6744ae8a"
+      "ref": "a13cad7694c3475ba0d014d4a25a7daa1dce76f6"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Full productive Sport-only writer fence PASS, fresh recovery point/stage and offsite evidence pending.",
-      "nextAction": "A0.2d.2b.2 review canonical backup compatibility with sealed stage, verify fence receipt and current target, prepare fresh scoped backup/verified rollback stage and independent encrypted offsite recovery evidence; separate approval before merge/migration."
+      "summary": "Old image restored exact; active Coolify upgraded to 4.7.13, requalification pending.",
+      "nextAction": "Verify exact CI and actual Coolify 4.7.13 read-only fenced admission; preserve all writer fences and old image. No prepare until passed."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_RECOVERY_OLD_IMAGE_LOOKUP",
+    "status": "PASS_IMAGE_RELOAD_HOLD_COOLIFY_4713_QUALIFICATION",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Restore exact old image from verified archive if absent; verify exact ID and existing fences; only then retry recovery preflight if prepare evidence absent.",
+    "nextAction": "Verify exact CI and actual Coolify 4.7.13 read-only fenced admission; preserve all writer fences and old image. No prepare until passed.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -256,7 +256,7 @@
     "executorOpsRef": "dcd68d422edf8e6adddf374922428008393f7ee8",
     "executorCI": 50374061129,
     "executorCIStatus": "PASS_TYPED_COOLIFY_JOIN_AND_ISOLATED_EXECUTOR",
-    "actualCoolify": "PASS_AUTO_DEPLOY_DISABLED_COMMIT_PINNED_GARMIN_TASK_DISABLED",
+    "actualCoolify": "4.7.13",
     "realExecutorRehearsal": "PASS_ARCHIVED_DATA_ISOLATED",
     "productionExecutor": "RUNNER_FIXTURE_QUALIFIED_LIVE_ADMISSION_PASS_WRITE_PHASE_NOT_RUN",
     "actualCoolifyAsOf": "2026-12-19",
@@ -295,6 +295,9 @@
     "writerFenceCandidateCI": 50553451932,
     "writerFenceCandidateCIStatus": "success",
     "productionWriterFenceSha256": "d3c95960327e2d948410aa91703e1cc6de455c9aea973580a25fd25d831a350f",
-    "productionWriterFenceAsOf": "2026-12-20"
+    "productionWriterFenceAsOf": "2026-12-20",
+    "recoveryImageLoad": "PASS_EXACT_IMAGE_ID",
+    "recoveryCandidateRef": "52594b55864a171f128d5b6043a6c1ad827c7a61",
+    "recoveryCandidateCI": 50601140561
   }
 }
