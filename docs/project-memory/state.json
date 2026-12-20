@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "d94a445e2c3838414183840be861162b0a5fad26"
+      "ref": "ade93264bee3c646ada176daf92495e59a39f8dc"
     }
   ],
   "decisions": [
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_PRODUCTION_WRITER_FENCE_HOLD_FRESH_RECOVERY",
+    "status": "PASS_WRITER_FENCE_HOLD_OPERATOR_PREPARE_OFFSITE",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "A0.2d.2b.2 review canonical backup compatibility with sealed stage, verify fence receipt and current target, prepare fresh scoped backup/verified rollback stage and independent encrypted offsite recovery evidence; separate approval before merge/migration.",
+    "nextAction": "Run pinned prepare and scoped encrypted Restic recovery verification; sealed stage excluded by routine pg_dumpall; no merge or migration until actual recovery evidence accepted.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
