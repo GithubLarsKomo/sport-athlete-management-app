@@ -49,10 +49,7 @@ def locate(digest):
     check(len(found)==1,"ADMISSION_NOT_UNIQUE")
     return found[0]
 def settings(e,closed=False):
-    check(inv.run(inv.D+["inspect","--format","{{.Config.Image}}","coolify"])=="docker.io/coollabsio/coolify:4.7.12","COOLIFY_VERSION_CHANGED")
-    name=inv.run(inv.D+["exec","coolify-db","sh","-ec",'u="$POSTGRES_DB"; test -n "$u" || u=coolify; printf "%s" "$u"'])
-    check(re.fullmatch(r"[A-Za-z0-9_]+",name),"COOLIFY_DB_NAME")
-    data=[json.loads(inv.psql("coolify-db",name,q)) for q in (inv.SETTINGS,inv.QUEUE,inv.TASKS,inv.EXECUTIONS)]
+    data=inv.coolify_snapshot()
     if closed:a.coolify_fence_contract(*data,e["old_revision"])
     else:
         check(len(data[0])==1 and data[0][0]["branch"]=="main","COOLIFY_APP_SCOPE")
