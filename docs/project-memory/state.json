@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "ff7b39dbfec71543d0b4b21aad99853bdd110a69"
+      "ref": "3ac9df31e9a46cc6eea5edc668c1ff5b970f9695"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Actual Coolify 4.7.13 revalidation and all ingress probes PASS; pre-prepare assertion HOLD, exact cause pending.",
-      "nextAction": "Split read-only post-ingress assertions into explicit markers; verify historical catalog equality and current individual role guards, app stopped and no prepare evidence. Do not waive drift or retry prepare."
+      "summary": "Existing prepare receipt, dump and consumed approval discovered; stage-aware classification required before offsite.",
+      "nextAction": "Classify existing prepared receipt and dump under canonical lease with stage-aware fences, consumed approval, historical catalog excluding only admitted stage and actual source 012 fingerprints. No repeat prepare or stage reopening."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_LIVE_COOLIFY_4713_HOLD_PREPARE_ASSERTION",
+    "status": "HOLD_EXISTING_PREPARE_EVIDENCE_CLASSIFICATION",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Split read-only post-ingress assertions into explicit markers; verify historical catalog equality and current individual role guards, app stopped and no prepare evidence. Do not waive drift or retry prepare.",
+    "nextAction": "Classify existing prepared receipt and dump under canonical lease with stage-aware fences, consumed approval, historical catalog excluding only admitted stage and actual source 012 fingerprints. No repeat prepare or stage reopening.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
