@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "ca919db8d474690dd30df8801f5ca99531d52811"
+      "ref": "4a9859e3fae37f20f4d52f592ef92402cae34fa5"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Existing prepare independently classified 012; historical stage-only audit and encrypted remote recovery pending.",
-      "nextAction": "Pinned live audit using a6ee0139ac406a033da24dbed70d650b2f0f0417, then scoped offsite transfer/download and isolated SQL restore after actual audit PASS."
+      "summary": "Live stage-aware audit and historical catalog PASS; local recovery accepted, offsite recovery pending.",
+      "nextAction": "A0.2d.2b.2b pinned recovery runner offsite using exact prepared digest; verify encrypted remote snapshot, retrieved bytes and isolated SQL restore, postflight and receipt. No repeat prepare, merge or migration."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_EXISTING_PREPARE_CLASSIFICATION_AND_AUDIT_FIXTURE_HOLD_LIVE_AUDIT",
+    "status": "PASS_LIVE_LOCAL_RECOVERY_HOLD_OFFSITE",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Pinned live audit using a6ee0139ac406a033da24dbed70d650b2f0f0417, then scoped offsite transfer/download and isolated SQL restore after actual audit PASS.",
+    "nextAction": "A0.2d.2b.2b pinned recovery runner offsite using exact prepared digest; verify encrypted remote snapshot, retrieved bytes and isolated SQL restore, postflight and receipt. No repeat prepare, merge or migration.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -305,6 +305,10 @@
     "recoveryClassificationRef": "52594b55864a171f128d5b6043a6c1ad827c7a61",
     "recoveryAuditRef": "a6ee0139ac406a033da24dbed70d650b2f0f0417",
     "recoveryAuditCI": 50666750471,
-    "recoveryAuditCIStatus": "success"
+    "recoveryAuditCIStatus": "success",
+    "recoveryLiveAudit": "PASS_EXISTING_VERIFIED_STAGE",
+    "preparedSha256": "b3e6e4179bb1e415f36f4c277101afaf420cb3b82404094661d0a1ca77c64aae",
+    "archiveSha256": "4c3b0a555c89835ae3132ee22fca9a16903d1b1577cb33afcbfee423eb28876a",
+    "stageOid": "40644"
   }
 }
