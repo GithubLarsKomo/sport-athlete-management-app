@@ -43,6 +43,50 @@ TASKS=TARGET+"""SELECT coalesce(json_agg(json_build_object('enabled',to_jsonb(t)
        'garmin_recent_sync',coalesce(to_jsonb(t)->>'command','') LIKE '%garmin-recent-sync.mjs%')),'[]') FROM public.scheduled_tasks t JOIN a ON t.application_id=a.id;"""
 EXECUTIONS=TARGET+"""SELECT coalesce(json_object_agg(status,n),'{}') FROM (SELECT coalesce(to_jsonb(e)->>'status','unknown') AS status,count(*) AS n FROM public.scheduled_task_executions e JOIN public.scheduled_tasks t ON e.scheduled_task_id=t.id JOIN a ON t.application_id=a.id GROUP BY 1) z;"""
 
+# Reviewed upstream 4.7.12 -> 4.7.13 models and deployment status enum.
+# Image identities are exact Docker IDs observed on this host. 4.7.13
+# additionally matches the official coollabsio package index digest.
+COOLIFY_IMAGES={
+    "docker.io/coollabsio/coolify:4.7.12":"sha256:05694e662811a0dce6ffec5d8ddd2b3c48bcc53fe60af99ffa7d212edd83ed79",
+    "docker.io/coollabsio/coolify:4.7.13":"sha256:2a6d994513284cae8b5d8a07ae02f981d78fd286e096a0157a2fd38e482191f4",
+}
+REQUIRED_COLUMNS={
+    "applications":("id","name","git_branch","git_commit_sha","pre_deployment_command","post_deployment_command","build_pack"),
+    "application_settings":("application_id","is_auto_deploy_enabled","is_preview_deployments_enabled"),
+    "application_deployment_queues":("application_id","status"),
+    "scheduled_tasks":("id","application_id","enabled","frequency","command"),
+    "scheduled_task_executions":("scheduled_task_id","status"),
+}
+SCHEMA_SQL="""SELECT coalesce(json_object_agg(table_name||'.'||column_name,data_type),'{}')
+FROM information_schema.columns WHERE table_schema='public' AND table_name IN
+('applications','application_settings','application_deployment_queues','scheduled_tasks','scheduled_task_executions');"""
+APP_COUNT=TARGET+"SELECT count(*) FROM a;"
+def require(value,code):
+    if not value:raise RuntimeError(code)
+def coolify_image_contract(value):
+    parts=value.split("|")
+    require(len(parts)==3 and parts[0] in COOLIFY_IMAGES and COOLIFY_IMAGES[parts[0]]==parts[1] and parts[2]=="true","COOLIFY_VERSION_CHANGED")
+    return parts[0]
+def coolify_schema_contract(columns):
+    require(isinstance(columns,dict) and all(t+"."+k in columns for t,ks in REQUIRED_COLUMNS.items() for k in ks),"COOLIFY_SCHEMA_REVIEW")
+    require(columns.get("application_deployment_queues.application_id") in ("character varying","text") and all(columns.get(k)=="bigint" for k in ("applications.id","application_settings.application_id","scheduled_tasks.id","scheduled_tasks.application_id","scheduled_task_executions.scheduled_task_id")),"COOLIFY_JOIN_SCHEMA_REVIEW")
+    require(all(columns.get(k)=="boolean" for k in ("application_settings.is_auto_deploy_enabled","application_settings.is_preview_deployments_enabled","scheduled_tasks.enabled")),"COOLIFY_FLAG_SCHEMA_REVIEW")
+def coolify_snapshot():
+    fmt="{{.Config.Image}}|{{.Image}}|{{.State.Running}}"
+    before=run(D+["inspect","--format",fmt,"coolify"])
+    coolify_image_contract(before)
+    require(run(D+["inspect","--format","{{.State.Running}}","coolify-db"])=="true","COOLIFY_DB_NOT_RUNNING")
+    dbname=run(D+["exec","coolify-db","sh","-ec",'printf "%s" "\${POSTGRES_DB:-coolify}"'])
+    require(re.fullmatch(r"[A-Za-z0-9_]+",dbname),"COOLIFY_DB_NAME")
+    # One repeatable read snapshot, not four unrelated transactions.
+    rows=psql("coolify-db",dbname,"\n".join((SCHEMA_SQL,APP_COUNT,SETTINGS,QUEUE,TASKS,EXECUTIONS))).splitlines()
+    require(len(rows)==6,"COOLIFY_SNAPSHOT_FORMAT")
+    coolify_schema_contract(json.loads(rows[0]))
+    require(rows[1]=="1","COOLIFY_APP_NOT_UNIQUE")
+    data=[json.loads(x) for x in rows[2:]]
+    require(run(D+["inspect","--format",fmt,"coolify"])==before,"COOLIFY_VERSION_CHANGED")
+    return data
+
 PHASE='HOST_INVENTORY'
 
 def main():
