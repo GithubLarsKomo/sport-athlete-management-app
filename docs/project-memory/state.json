@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "a13cad7694c3475ba0d014d4a25a7daa1dce76f6"
+      "ref": "9cc8b9b2a9cf88706f3ac3c1c3d700da0c7d6d95"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Old image restored exact; active Coolify upgraded to 4.7.13, requalification pending.",
-      "nextAction": "Verify exact CI and actual Coolify 4.7.13 read-only fenced admission; preserve all writer fences and old image. No prepare until passed."
+      "summary": "Old image restored exact, corrected Coolify 4.7.13 CI PASS, live revalidation/prepare pending.",
+      "nextAction": "Pinned live revalidate exact Coolify 4.7.13 image/schema/fences and image archive; prepare-only approval and fresh backup/stage, then separate encrypted offsite verification."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_IMAGE_RELOAD_HOLD_COOLIFY_4713_QUALIFICATION",
+    "status": "PASS_COOLIFY_4713_FIXTURE_HOLD_LIVE_PREPARE",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Verify exact CI and actual Coolify 4.7.13 read-only fenced admission; preserve all writer fences and old image. No prepare until passed.",
+    "nextAction": "Pinned live revalidate exact Coolify 4.7.13 image/schema/fences and image archive; prepare-only approval and fresh backup/stage, then separate encrypted offsite verification.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -298,6 +298,7 @@
     "productionWriterFenceAsOf": "2026-12-20",
     "recoveryImageLoad": "PASS_EXACT_IMAGE_ID",
     "recoveryCandidateRef": "52594b55864a171f128d5b6043a6c1ad827c7a61",
-    "recoveryCandidateCI": 50601140561
+    "recoveryCandidateCI": 50601140561,
+    "recoveryCandidateCIStatus": "success"
   }
 }
