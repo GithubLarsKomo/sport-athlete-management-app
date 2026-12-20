@@ -76,7 +76,7 @@ def coolify_snapshot():
     before=run(D+["inspect","--format",fmt,"coolify"])
     coolify_image_contract(before)
     require(run(D+["inspect","--format","{{.State.Running}}","coolify-db"])=="true","COOLIFY_DB_NOT_RUNNING")
-    dbname=run(D+["exec","coolify-db","sh","-ec",'printf "%s" "\${POSTGRES_DB:-coolify}"'])
+    dbname=run(D+["exec","coolify-db","sh","-ec",'printf "%s" "${POSTGRES_DB:-coolify}"'])
     require(re.fullmatch(r"[A-Za-z0-9_]+",dbname),"COOLIFY_DB_NAME")
     # One repeatable read snapshot, not four unrelated transactions.
     rows=psql("coolify-db",dbname,"\n".join((SCHEMA_SQL,APP_COUNT,SETTINGS,QUEUE,TASKS,EXECUTIONS))).splitlines()
