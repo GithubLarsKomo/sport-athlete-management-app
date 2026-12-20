@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "c508c11c9373f0c5af033e62bf827a4b2ca89203"
+      "ref": "ca919db8d474690dd30df8801f5ca99531d52811"
     }
   ],
   "decisions": [
@@ -204,7 +204,7 @@
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
       "summary": "Existing prepare independently classified 012; historical stage-only audit and encrypted remote recovery pending.",
-      "nextAction": "Verify exact CI; run GitHub-pinned recovery audit (historical stage-only catalog and sealed metadata), record prepared SHA, then scoped Restic upload/download/isolated SQL recovery. No repeat prepare, merge, or migration."
+      "nextAction": "Pinned live audit using a6ee0139ac406a033da24dbed70d650b2f0f0417, then scoped offsite transfer/download and isolated SQL restore after actual audit PASS."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_EXISTING_PREPARE_CLASSIFICATION_HOLD_HISTORICAL_AUDIT_OFFSITE",
+    "status": "PASS_EXISTING_PREPARE_CLASSIFICATION_AND_AUDIT_FIXTURE_HOLD_LIVE_AUDIT",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Verify exact CI; run GitHub-pinned recovery audit (historical stage-only catalog and sealed metadata), record prepared SHA, then scoped Restic upload/download/isolated SQL recovery. No repeat prepare, merge, or migration.",
+    "nextAction": "Pinned live audit using a6ee0139ac406a033da24dbed70d650b2f0f0417, then scoped offsite transfer/download and isolated SQL restore after actual audit PASS.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -304,6 +304,7 @@
     "recoveryClassification": "ABORTED_012",
     "recoveryClassificationRef": "52594b55864a171f128d5b6043a6c1ad827c7a61",
     "recoveryAuditRef": "a6ee0139ac406a033da24dbed70d650b2f0f0417",
-    "recoveryAuditCI": 50666750471
+    "recoveryAuditCI": 50666750471,
+    "recoveryAuditCIStatus": "success"
   }
 }
