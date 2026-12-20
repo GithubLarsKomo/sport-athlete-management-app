@@ -143,11 +143,30 @@ try:
         rejects(lambda:a.Adapter(t).prepare(),"TARGET_WRITER_FENCE")
         sql("postgres","REVOKE CONNECT ON DATABASE sport_athlete FROM neighbor_one_app;","fixture-cross-revoke")
         print("A02D2E_NEGATIVE_ADMISSION=PASS_LOCK_PIN_SCOPE_LOGIN_METADATA_COLLISION_CROSS_ACCESS",flush=True)
+        spec=importlib.util.spec_from_file_location("recovery",root/"scripts/jsonb-cutover-recovery.py")
+        recovery=importlib.util.module_from_spec(spec);spec.loader.exec_module(recovery)
+        historical_before=recovery.f.role_catalog(pg)
+        assert sql("postgres",recovery.HISTORICAL_SQL,"fixture-historical-before")==historical_before
         assert runner.execute_phase(t,"prepare")=="PREPARED"
         prepared_sha=a.sha(r.WORK/"adapter-prepared.json")
         adapter=a.Adapter.resume(t,prepared_sha)
         assert t.inventory()["sport_athlete"]["oid"]==oid
         assert t.inventory()["sport_athlete_rb_stage"]["allow"] is False
+        assert recovery.f.role_catalog(pg)!=historical_before
+        assert sql("postgres",recovery.HISTORICAL_SQL,"fixture-historical-stage")==historical_before
+        stage_meta=json.loads(t.sql("postgres",a.DB_METADATA_SQL.replace("datname=current_database()","datname='sport_athlete_rb_stage'"),"fixture-stage-metadata",readonly=True))
+        assert stage_meta=={**adapter.metadata,"allow":False}
+        sql("postgres","ALTER DATABASE neighbor_one CONNECTION LIMIT 9;","fixture-historical-drift")
+        assert sql("postgres",recovery.HISTORICAL_SQL,"fixture-historical-drift-check")!=historical_before
+        sql("postgres","ALTER DATABASE neighbor_one CONNECTION LIMIT -1;","fixture-historical-reset")
+        assert sql("postgres",recovery.HISTORICAL_SQL,"fixture-historical-reset-check")==historical_before
+        sid="a"*64; paths=["/private/dump","/private/receipt"]
+        snapshots=[{"id":sid,"paths":paths},{"id":"b"*64,"paths":["/other"]}]
+        assert recovery.snapshot_id(snapshots,sid[:8],paths)==sid
+        try:recovery.snapshot_id(snapshots,sid[:8],["/wrong"])
+        except recovery.r.Hold as exc:assert str(exc)=="SNAPSHOT_SCOPE"
+        else:raise AssertionError("snapshot scope accepted")
+        print("A02D22_RECOVERY_AUDIT_FIXTURE=PASS_STAGE_ONLY_CATALOG_METADATA_DRIFT_AND_SNAPSHOT_SCOPE",flush=True)
         assert siblings()==sibling_before
         # Late transaction fault rolls back exactly. No automatic retry.
         assert adapter.migrate(fixture_late_fault=True)=="ABORTED_012"
