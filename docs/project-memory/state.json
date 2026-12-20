@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "554a7aaa736c8d10c11836e041200b44217d0c1f"
+      "ref": "a9c65d0be5d7d624d927b89bf10ff103a73752f0"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Fresh local recovery and independent encrypted offsite restore PASS; controlled merge pending.",
-      "nextAction": "Read back exact offsite receipt SHA/fields and retain writer fences; A0.2d.2b.3 controlled PR #54 merge with separate authorization, exact reviewed tree and CI. No automatic deployment or migration."
+      "summary": "Full offsite recovery PASS; explicit controlled merge authorization recorded, final receipt readback pending.",
+      "nextAction": "Receive exact offsite receipt SHA readback; reverify PR/base/head and CI, retain fences, then controlled merge under existing approval. No deploy/migrate."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_LIVE_OFFSITE_RECOVERY_HOLD_CONTROLLED_MERGE",
+    "status": "PASS_OFFSITE_MERGE_AUTHORIZED_HOLD_RECEIPT_READBACK",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Read back exact offsite receipt SHA/fields and retain writer fences; A0.2d.2b.3 controlled PR #54 merge with separate authorization, exact reviewed tree and CI. No automatic deployment or migration.",
+    "nextAction": "Receive exact offsite receipt SHA readback; reverify PR/base/head and CI, retain fences, then controlled merge under existing approval. No deploy/migrate.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -313,6 +313,13 @@
     "offsiteRecovery": "PASS_FRESH_STAGE_ENCRYPTED_OFFSITE_RESTORE",
     "offsiteSnapshot": "f5d94b5db2c02deeca07bd4028dc5a53822e3f34a604988b0a546f46a9e95438",
     "offsiteRecoverySha256": "e2b628fd6c3383b4a0219a941e8b57706ffe35f7047395379ad6d8a4cd0fa879",
-    "offsitePeakBytes": 797446144
+    "offsitePeakBytes": 797446144,
+    "controlledMergeAuthorization": {
+      "pr": 54,
+      "head": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
+      "base": "93739a0341c08ecccaa63349c461d1d385ddf5bf",
+      "approved": true,
+      "date": "2026-12-20"
+    }
   }
 }
