@@ -226,6 +226,71 @@ try:
     rejects(lambda:a.production_port_contract(exact,exact,"host",False),"TARGET_NETWORK_MODE")
     rejects(lambda:a.production_port_contract(exact,exact,"coolify",True),"TARGET_NETWORK_MODE")
     print("A02D21B_PORT_POLICY=PASS_EXACT_LOOPBACK_AND_NEGATIVES",flush=True)
+    # Execute the real Coolify queries on the disposable PG cluster with
+    # the reviewed schema and unrelated application/task/queue rows.
+    ci=runner.inv
+    fixture="""BEGIN;
+      CREATE TABLE public.applications(id bigint,name text,git_branch text,git_commit_sha text,pre_deployment_command text,post_deployment_command text,build_pack text);
+      CREATE TABLE public.application_settings(application_id bigint,is_auto_deploy_enabled boolean,is_preview_deployments_enabled boolean);
+      CREATE TABLE public.application_deployment_queues(application_id varchar,status text);
+      CREATE TABLE public.scheduled_tasks(id bigint,application_id bigint,enabled boolean,frequency text,command text);
+      CREATE TABLE public.scheduled_task_executions(scheduled_task_id bigint,status text);
+      INSERT INTO applications VALUES (1,'sport-athlete-management-app','main','"""+a.REVIEWED_MAIN+"""',NULL,NULL,'dockerfile'),(2,'neighbor','main','HEAD','x',NULL,'dockerfile');
+      INSERT INTO application_settings VALUES (1,false,false),(2,true,true);
+      INSERT INTO application_deployment_queues VALUES ('1','finished'),('2','in_progress');
+      INSERT INTO scheduled_tasks VALUES (1,1,false,'15 4 * * *','node scripts/garmin-recent-sync.mjs'),(2,2,true,'* * * * *','neighbor');
+      INSERT INTO scheduled_task_executions VALUES (1,'success'),(2,'running');
+    """
+    query="\n".join((ci.SCHEMA_SQL,ci.APP_COUNT,ci.SETTINGS,ci.QUEUE,ci.TASKS,ci.EXECUTIONS))
+    rows=sql("postgres",fixture+query+"\nROLLBACK;","fixture-coolify-read-model").splitlines()
+    assert len(rows)==6 and rows[1]=="1"
+    columns=json.loads(rows[0]);ci.coolify_schema_contract(columns)
+    data=[json.loads(x) for x in rows[2:]]
+    a.coolify_fence_contract(*data,a.REVIEWED_MAIN)
+    assert data[1]=={"finished":1} and data[3]=={"success":1}
+    assert data[2]==[{"enabled":False,"is_enabled":None,"schedule":"15 4 * * *","garmin_recent_sync":True}]
+    def policy_reject(fn,code):
+        try:fn()
+        except RuntimeError as exc:assert str(exc)==code,(str(exc),code)
+        else:raise AssertionError("Expected "+code)
+    for version,digest in ci.COOLIFY_IMAGES.items():
+        assert ci.coolify_image_contract(version+"|"+digest+"|true")==version
+        policy_reject(lambda:ci.coolify_image_contract(version+"|sha256:"+"0"*64+"|true"),"COOLIFY_VERSION_CHANGED")
+        policy_reject(lambda:ci.coolify_image_contract(version+"|"+digest+"|false"),"COOLIFY_VERSION_CHANGED")
+    policy_reject(lambda:ci.coolify_schema_contract({k:v for k,v in columns.items() if k!="applications.post_deployment_command"}),"COOLIFY_SCHEMA_REVIEW")
+    policy_reject(lambda:ci.coolify_schema_contract({**columns,"application_deployment_queues.application_id":"bigint"}),"COOLIFY_JOIN_SCHEMA_REVIEW")
+    policy_reject(lambda:ci.coolify_schema_contract({**columns,"scheduled_tasks.enabled":"text"}),"COOLIFY_FLAG_SCHEMA_REVIEW")
+    version="docker.io/coollabsio/coolify:4.7.13"
+    identity=version+"|"+ci.COOLIFY_IMAGES[version]+"|true"
+    real_run,real_psql=ci.run,ci.psql
+    calls=[]
+    def mock_run(args):
+        calls.append(args)
+        if args[-1]=="coolify":return identity
+        if args[-1]=="coolify-db":return "true"
+        assert args[-1]=='printf "%s" "\u0024{POSTGRES_DB:-coolify}"'
+        return "coolify"
+    def mock_psql(container,db,body):
+        assert (container,db,body)==("coolify-db","coolify",query)
+        return "\n".join(rows)
+    try:
+        ci.run=mock_run;ci.psql=mock_psql
+        assert ci.coolify_snapshot()==data
+        assert len(calls)==4
+        ci.run=lambda args: (identity if args[-1]=="coolify" and len(calls)==4 else mock_run(args))
+        # Deliberately change the image identity during the SQL snapshot.
+        def drift_run(args):
+            if args[-1]=="coolify":
+                return identity if not drift_seen else identity.replace("|true","|false")
+            return mock_run(args)
+        drift_seen=[]
+        def drift_psql(*args):
+            drift_seen.append(True)
+            return mock_psql(*args)
+        ci.run=drift_run;ci.psql=drift_psql
+        policy_reject(ci.coolify_snapshot,"COOLIFY_VERSION_CHANGED")
+    finally:ci.run=real_run;ci.psql=real_psql
+    print("A02D22_COOLIFY_4713_FIXTURE=PASS_EXACT_IMAGE_SCHEMA_SCOPED_QUERIES_DRIFT_REJECTED",flush=True)
     print("A02D2E_PRODUCTION_POLICY=PASS_RECEIPTS_ONE_SHOT_AND_COOLIFY_FENCE",flush=True)
     from types import SimpleNamespace
     args=SimpleNamespace(action="migrate",work=r.WORK,confirm="SPORT_CUTOVER_MIGRATE",admission_sha256="b"*64,prepared_sha256=prepared_sha,deployment_pin=a.CANDIDATE)
