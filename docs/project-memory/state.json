@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "4a9859e3fae37f20f4d52f592ef92402cae34fa5"
+      "ref": "554a7aaa736c8d10c11836e041200b44217d0c1f"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Live stage-aware audit and historical catalog PASS; local recovery accepted, offsite recovery pending.",
-      "nextAction": "A0.2d.2b.2b pinned recovery runner offsite using exact prepared digest; verify encrypted remote snapshot, retrieved bytes and isolated SQL restore, postflight and receipt. No repeat prepare, merge or migration."
+      "summary": "Fresh local recovery and independent encrypted offsite restore PASS; controlled merge pending.",
+      "nextAction": "Read back exact offsite receipt SHA/fields and retain writer fences; A0.2d.2b.3 controlled PR #54 merge with separate authorization, exact reviewed tree and CI. No automatic deployment or migration."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_LIVE_LOCAL_RECOVERY_HOLD_OFFSITE",
+    "status": "PASS_LIVE_OFFSITE_RECOVERY_HOLD_CONTROLLED_MERGE",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "A0.2d.2b.2b pinned recovery runner offsite using exact prepared digest; verify encrypted remote snapshot, retrieved bytes and isolated SQL restore, postflight and receipt. No repeat prepare, merge or migration.",
+    "nextAction": "Read back exact offsite receipt SHA/fields and retain writer fences; A0.2d.2b.3 controlled PR #54 merge with separate authorization, exact reviewed tree and CI. No automatic deployment or migration.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -309,6 +309,10 @@
     "recoveryLiveAudit": "PASS_EXISTING_VERIFIED_STAGE",
     "preparedSha256": "b3e6e4179bb1e415f36f4c277101afaf420cb3b82404094661d0a1ca77c64aae",
     "archiveSha256": "4c3b0a555c89835ae3132ee22fca9a16903d1b1577cb33afcbfee423eb28876a",
-    "stageOid": "40644"
+    "stageOid": "40644",
+    "offsiteRecovery": "PASS_FRESH_STAGE_ENCRYPTED_OFFSITE_RESTORE",
+    "offsiteSnapshot": "f5d94b5db2c02deeca07bd4028dc5a53822e3f34a604988b0a546f46a9e95438",
+    "offsiteRecoverySha256": "e2b628fd6c3383b4a0219a941e8b57706ffe35f7047395379ad6d8a4cd0fa879",
+    "offsitePeakBytes": 797446144
   }
 }
