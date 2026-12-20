@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "3ac9df31e9a46cc6eea5edc668c1ff5b970f9695"
+      "ref": "c508c11c9373f0c5af033e62bf827a4b2ca89203"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Existing prepare receipt, dump and consumed approval discovered; stage-aware classification required before offsite.",
-      "nextAction": "Classify existing prepared receipt and dump under canonical lease with stage-aware fences, consumed approval, historical catalog excluding only admitted stage and actual source 012 fingerprints. No repeat prepare or stage reopening."
+      "summary": "Existing prepare independently classified 012; historical stage-only audit and encrypted remote recovery pending.",
+      "nextAction": "Verify exact CI; run GitHub-pinned recovery audit (historical stage-only catalog and sealed metadata), record prepared SHA, then scoped Restic upload/download/isolated SQL recovery. No repeat prepare, merge, or migration."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_EXISTING_PREPARE_EVIDENCE_CLASSIFICATION",
+    "status": "PASS_EXISTING_PREPARE_CLASSIFICATION_HOLD_HISTORICAL_AUDIT_OFFSITE",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Classify existing prepared receipt and dump under canonical lease with stage-aware fences, consumed approval, historical catalog excluding only admitted stage and actual source 012 fingerprints. No repeat prepare or stage reopening.",
+    "nextAction": "Verify exact CI; run GitHub-pinned recovery audit (historical stage-only catalog and sealed metadata), record prepared SHA, then scoped Restic upload/download/isolated SQL recovery. No repeat prepare, merge, or migration.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -300,6 +300,10 @@
     "recoveryCandidateRef": "52594b55864a171f128d5b6043a6c1ad827c7a61",
     "recoveryCandidateCI": 50601140561,
     "recoveryCandidateCIStatus": "success",
-    "recoveryCoolifyLive": "PASS_SETTINGS_QUEUE_TASKS_EXECUTIONS"
+    "recoveryCoolifyLive": "PASS_SETTINGS_QUEUE_TASKS_EXECUTIONS",
+    "recoveryClassification": "ABORTED_012",
+    "recoveryClassificationRef": "52594b55864a171f128d5b6043a6c1ad827c7a61",
+    "recoveryAuditRef": "a6ee0139ac406a033da24dbed70d650b2f0f0417",
+    "recoveryAuditCI": 50666750471
   }
 }
