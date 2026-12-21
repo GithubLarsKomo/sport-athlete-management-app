@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""A0.2d.2.4R: separately approved release-only recovery after fenced 013.
+Reuse the qualified original release contracts; never replay 013, restore data,
+delete the original release intent, or modify Coolify through its database.
+No credential value, verifier or authenticated response is emitted.
+"""
+import argparse, getpass, importlib.util, json, os, re, secrets, signal, subprocess, sys, threading, time
+from pathlib import Path
+
+spec=importlib.util.spec_from_file_location("original_release",Path(__file__).with_name("jsonb-cutover-release-oneshot.py"))
+o=importlib.util.module_from_spec(spec);spec.loader.exec_module(o)
+m,rec,f,a,r,inv,W=o.m,o.rec,o.f,o.a,o.r,o.inv,o.W
+PG_ALIAS="n5fixrv7eaigylckgrf8dyti"
+IMAGE_REF="wuglsiy0mgvhssn3c9yisssu:"+m.MAIN
+IMAGE_ID="sha256:09d8c3556890c03ec454694f419de68e23da6d40e4ede35a05137b34b1d53079"
+
+def check(v,c):a.check(v,c)
+def emit(k,v):print("A02D24R_"+k+"="+str(v),flush=True)
+
+def validate_intent(i,b,backup_sha):
+    check(i.get("main")==b.get("main")==m.MAIN,"ORIGINAL_RELEASE_MAIN")
+    check(i.get("prepared_sha256")==b.get("prepared_sha256")==m.PREPARED,"ORIGINAL_RELEASE_PREPARED")
+    check(i.get("offsite_sha256")==b.get("offsite_recovery_sha256")==m.OFFSITE,"ORIGINAL_RELEASE_OFFSITE")
+    check(b.get("verified_013") is True and i.get("regular_backup_sha256")==backup_sha,"ORIGINAL_RELEASE_BACKUP")
+    check(i.get("rollback_boundary")=="NO_DATA_ROLLBACK_FROM_INTENT","ORIGINAL_RELEASE_BOUNDARY")
+
+def original_evidence():
+    for name in ("release-complete.json","release-intent.partial","release-backup.partial",
+                 "release-recovery-intent.json","release-recovery-intent.partial",
+                 "release-recovery-complete.json","release-recovery-complete.partial"):
+        p=W/name
+        check(not p.exists() and not p.is_symlink(),"EXISTING_OR_COMPLETED_RECOVERY_CLASSIFY_ONLY")
+    intent=r.private_file(W/"release-intent.json")
+    backup=r.private_file(W/"release-backup.json")
+    bs=a.sha(backup)
+    validate_intent(rec.load(intent),rec.load(backup),bs)
+    return a.sha(intent),bs
+
+def unique_logs():
+    # Keep every original stdout/stderr intact. Preserve cleanup prefix so
+    # the original resource-abort exception for emergency cleanup still works.
+    base=r.run
+    token=str(time.time_ns())
+    def run(args,*,data=None,limit=60,output=None,name="command",ok=(0,)):
+        prefix=("cleanup-recovery-"+token+"-" if name.startswith("cleanup-") or name=="isolated-cleanup"
+                else "recovery-"+token+"-")
+        return base(args,data=data,limit=limit,output=output,name=prefix+name,ok=ok)
+    r.run=run
+
+def verifier(e):
+    # Return only a hash of the stored verifier in memory, never its value
+    # or the hash in stdout/receipt. A fresh password is operator-attested.
+    s=inv.psql(e["container"],"postgres",
+        "SELECT encode(sha256(convert_to(rolpassword,'UTF8')),'hex') FROM pg_authid WHERE rolname='sport_athlete_app' AND rolpassword LIKE 'SCRAM-SHA-256$%';")
+    check(re.fullmatch(r"[a-f0-9]{64}",s),"RUNTIME_SCRAM_REQUIRED")
+    return s
+
+PROBE_JS="""import fs from 'node:fs';
+import postgres from 'postgres';
+import {localManifest,probeTarget} from './scripts/garmin-release-preflight.mjs';
+let s;
+try {
+  const pw=fs.readFileSync(0,'utf8');
+  if(!/^[a-f0-9]{64}$/.test(pw)) throw Error('INPUT');
+  s=postgres({host:'n5fixrv7eaigylckgrf8dyti',port:5432,database:'sport_athlete',
+    username:'sport_athlete_app',password:pw,max:1,connect_timeout:5,prepare:false});
+  const [v]=await s.unsafe('SELECT inet_server_addr()::text addr');
+  const z=await probeTarget(s,await localManifest(),'');
+  console.log(JSON.stringify({status:z.status,reason:z.reason,addr:v.addr}));
+} catch(e) {
+  console.log(JSON.stringify({status:'HOLD',reason:
+    ['28P01','28000','42501','3D000','57014'].includes(e?.code)?e.code:'CONNECTION_OR_PROBE_FAILED'}));
+} finally {if(s)await s.end({timeout:5}).catch(()=>{});}
+"""
+
+def probe(e,password):
+    # No credentials in Docker args/env/inspect, shell history, or logs.
+    # This disposable process has no published port, no server or writer.
+    check(o.docker("image","inspect","--format","{{.Id}}",IMAGE_REF,name="probe-image")==IMAGE_ID,"RECOVERY_PROBE_IMAGE_DRIFT")
+    ips=o.docker("inspect","--format","{{range .NetworkSettings.Networks}}{{.IPAddress}} {{.GlobalIPv6Address}} {{end}}",e["container"],name="probe-pg-ips").split()
+    token=secrets.token_hex(8)
+    name="sport-013-recovery-probe-"+token
+    label="sam.release.recovery.probe"
+    args=r.DOCKER+["run","--rm","-i","--pull","never","--network","coolify","--read-only",
+        "--log-driver","none","--cap-drop","ALL","--security-opt","no-new-privileges",
+        "--name",name,"--label",label+"="+token,"--workdir","/app","--entrypoint","node",
+        IMAGE_ID,"--input-type=module","-e",PROBE_JS]
+    try:
+        v=json.loads(r.run(args,data=password.encode(),name="runtime-auth-probe",limit=45))
+        check(v.get("status")=="PREPARATION_REQUIRED" and v.get("reason")=="ATHLETE_NOT_CONFIGURED",
+              "RUNTIME_PROBE_"+(v.get("reason") if re.fullmatch(r"[A-Z0-9_]{1,60}",str(v.get("reason"))) else "HOLD"))
+        check(str(v.get("addr")).split("/")[0] in ips,"RUNTIME_PROBE_TARGET_DRIFT")
+        emit("RUNTIME_PROBE","PASS_ACTUAL_PASSWORD_NETWORK_LEDGER")
+    finally:
+        p=subprocess.run(r.DOCKER+["inspect","--format",'{{index .Config.Labels "sam.release.recovery.probe"}}',name],
+                         capture_output=True,text=True,timeout=15)
+        if p.returncode==0:
+            check(p.stdout.strip()==token,"PROBE_CLEANUP_SCOPE")
+            o.docker("rm","-f",name,name="cleanup-recovery-probe",limit=30)
+        else:
+            check("No such" in p.stderr,"PROBE_CLEANUP_INSPECT_HOLD")
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--classify-only",action="store_true")
+    parser.add_argument("--confirm")
+    parser.add_argument("--external-writers-frozen",action="store_true")
+    args=parser.parse_args()
+    check(args.classify_only or (args.confirm=="SPORT_RELEASE_RECOVERY_013" and args.external_writers_frozen),
+          "RECOVERY_EXPLICIT_AUTHORIZATION")
+    check(sys.stdin.isatty(),"INTERACTIVE_TERMINAL_REQUIRED")
+    os.umask(0o077);f.h.workspace(W);unique_logs()
+    original_sha,backup_sha=original_evidence()
+    e=f.h.read_evidence(W,f.EXPECTED_ADMISSION)
+    root=Path(o.docker("info","--format","{{.DockerRootDir}}",name="recovery-docker-root"))
+    check(root.is_dir() and r.available_mem()>=2560*1024**2 and min(r.df(W),r.df(root))>=6*r.GIB,"RECOVERY_HEADROOM")
+    r.MONITOR=threading.Thread(target=r.monitor,args=(root,),daemon=True);r.MONITOR.start()
+    boundary=False;complete=False
+    intent=W/"release-recovery-intent.json";done=W/"release-recovery-complete.json"
+    try:
+        with a.Lease(a.CANONICAL_LOCK) as lease:
+            o.preflight(e,lease) # may re-load only the exact old rollback image into local cache
+            o.db_pin(e)
+            check(original_evidence()==(original_sha,backup_sha),"ORIGINAL_RECEIPT_DRIFT")
+            previous_verifier=verifier(e)
+            previous_secret,ping=o.read_routes()
+            check(inv.psql(e["container"],"postgres","SELECT (NOT EXISTS(SELECT 1 FROM pg_stat_activity WHERE usename IN ('sport_athlete_app','sport_athlete_migrator','sport_journal_app') AND backend_type='client backend') AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='sport_journal_app' AND NOT rolcanlogin))::text;")=="true","RECOVERY_WRITER_FENCE")
+        emit("CLASSIFICATION","COMMITTED_013_FENCED_ORIGINAL_INTENT_RETAINED")
+        if args.classify_only:
+            emit("CLASSIFY_ONLY","PASS_NO_LOGIN_NO_DEPLOY_NO_INGRESS_CHANGE")
+            return
+        check(o.backup_receipt(e)==backup_sha,"REGULAR_BACKUP_RECEIPT_DRIFT")
+        o.prompt("Rotate the exposed secrets while both ingress overlays and runtime NOLOGIN remain in place. In a separate local terminal use PostgreSQL psql \\password sport_athlete_app with a NEW random 64-character lowercase hex password (do not enter a SQL password literal). Set the corresponding DATABASE_URL in Coolify, runtime only. Generate a DIFFERENT new random proxy secret; change AUTH_PROXY_SHARED_SECRET in Coolify and ONLY the Sport injection middleware in sport-journal-authentik.yaml. Save, do NOT deploy. Never send secrets to chat. Confirm exact pinned main, auto/preview deploy OFF, tasks OFF, no hooks, no other writer, no alternate ingress, owner-only Authentik.","ROTATED_RECOVERY_013",1800)
+        password=getpass.getpass("Enter NEW runtime database password locally for the isolated read-only probe (hidden): ")
+        check(re.fullmatch(r"[a-f0-9]{64}",password) is not None,"RECOVERY_PASSWORD_FORMAT")
+        secret_digest,new_ping=o.read_routes()
+        check(secret_digest!=previous_secret and new_ping==ping and verifier(e)!=previous_verifier,"ROTATION_NOT_VERIFIED")
+        with a.Lease(a.CANONICAL_LOCK) as lease:
+            o.preflight(e,lease);o.db_pin(e)
+            check(original_evidence()==(original_sha,backup_sha),"ORIGINAL_RECEIPT_DRIFT")
+            check(o.read_routes()==(secret_digest,ping),"AUTH_CONFIG_DRIFT")
+            check(not r.ABORT.is_set() and not r.RESOURCE.get("monitor_error"),"RECOVERY_RESOURCE_GATE")
+            a.durable_json(intent,{"main":m.MAIN,"original_intent_sha256":original_sha,
+                "regular_backup_sha256":backup_sha,"prepared_sha256":m.PREPARED,"offsite_sha256":m.OFFSITE,
+                "rollback_boundary":"NO_DATA_ROLLBACK_FROM_INTENT","rotation_operator_verified":True,
+                "captured_epoch":int(time.time())})
+            boundary=True
+            o.sql(e,a.DB,o.role_sql(e,True),"recovery-role-login",readonly=False)
+            o.runtime_acl(e,True);o.historical(e)
+            try:probe(e,password)
+            finally:del password
+            o.prompt("Deploy ONLY sport-athlete-management-app in Coolify on exact pinned main. Wait for healthy. Keep Garmin OFF. If deploy fails, Ctrl-C now. Do not retry manually.","RECOVERY_DEPLOYED_013",600)
+            a.coolify_fence_contract(*inv.coolify_snapshot(),m.MAIN)
+            rec.check_ingress();o.db_pin(e);o.runtime_acl(e,True);o.historical(e)
+            app,image=o.verify_app(e,secret_digest,ping)
+            prepared=rec.load(W/"adapter-prepared.json")
+            actual=o.sql(e,a.DB,r.snapshot_sql(False,True),"recovery-startup-snapshot").splitlines()
+            r.validate(actual,r.manifest(),constraints=True,shapes=True)
+            check(r.comparison(actual)==r.comparison(prepared["semantic"]),"STARTUP_DATA_DRIFT")
+            emit("STARTUP_DATA","PASS_UNCHANGED_BEFORE_INGRESS")
+            check(o.read_routes()==(secret_digest,ping),"AUTH_CONFIG_DRIFT")
+            o.open_https(f.dynamic_dir())
+            o.prompt("Open https://sport.ratzeburg-ai.de, verify owner Authentik login and existing Sport Journal/activities. No writes or Garmin changes. If anything fails, Ctrl-C.","RECOVERY_OWNER_SSO_PASS",600)
+            o.probe_open();f.verify_overlay(f.dynamic_dir(),f.HTTP_NAME,f.HTTP_OVERLAY)
+            check(o.read_routes()==(secret_digest,ping),"AUTH_CONFIG_DRIFT")
+            a.coolify_fence_contract(*inv.coolify_snapshot(),m.MAIN)
+            o.db_pin(e);o.runtime_acl(e,True);o.historical(e)
+            check(inv.one(inv.APP)==app,"APP_CONTAINER_DRIFT")
+            check(r.run(["systemctl","is-active","hetzner-postgres-offsite.timer"],name="recovery-final-timer")=="active","BACKUP_TIMER_INACTIVE")
+            check(a.sha(r.private_file(W/"release-intent.json"))==original_sha and a.sha(r.private_file(W/"release-backup.json"))==backup_sha,"ORIGINAL_RECEIPT_DRIFT")
+            check(not r.ABORT.is_set() and not r.RESOURCE.get("monitor_error"),"RECOVERY_RESOURCE_GATE")
+            a.durable_json(done,{"main":m.MAIN,"image":image,"app":app,"schema":"013","runtime_login":True,
+                "https_open":True,"http_policy":"EXACT_418_CLOSED","owner_sso_operator_verified":True,
+                "garmin_disabled":True,"regular_backup_sha256":backup_sha,"offsite_recovery_sha256":m.OFFSITE,
+                "original_intent_sha256":original_sha,"recovery_intent_sha256":a.sha(intent),
+                "rotation_operator_verified":True,"no_data_rollback":True,"captured_epoch":int(time.time())})
+            complete=True
+            emit("RELEASE_SHA256",a.sha(done))
+            emit("RELEASE","PASS_013_RECOVERY_HTTPS_OWNER_SSO_BACKUP_GARMIN_OFF")
+    except BaseException:
+        if boundary and not complete:
+            for sig in (signal.SIGTERM,signal.SIGHUP,signal.SIGINT):signal.signal(sig,signal.SIG_IGN)
+            o.refence(e)
+        raise
+    finally:
+        r.STOP.set();r.MONITOR.join(timeout=3)
+
+if __name__=="__main__":
+    def interrupted(*_):raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM,interrupted);signal.signal(signal.SIGHUP,interrupted)
+    try:main()
+    except BaseException as exc:
+        # Never print exception details outside the original fixed Hold codes.
+        code=str(exc) if isinstance(exc,r.Hold) else type(exc).__name__
+        emit("HOLD",code)
+        sys.exit(1)
