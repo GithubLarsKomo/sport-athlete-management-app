@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "3fa5675242e1787511f0facf086107c1a863ec00"
+      "ref": "241be4221e6a4ec410ae6ef09d38f55e13c353d6"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Release runner re-entry guard HOLD; existing intent or completion evidence requires classification.",
-      "nextAction": "Classify existing release evidence and current runtime/ingress/application/DB state read-only. Do not retry, remove receipts or roll back schema; preserve no-data-rollback boundary."
+      "summary": "Existing release intent and regular backup receipt; original runner PID 4181348 observed, completion absent.",
+      "nextAction": "Inspect PID 4181348/TTY, ACL markers, current app and ingress; return to original running interactive release and only answer actual prompt. No duplicate runner, receipt deletion or data rollback."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_RELEASE_EXISTING_INTENT_CLASSIFY_ONLY",
+    "status": "HOLD_RELEASE_ORIGINAL_PROCESS_ACTIVE",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Classify existing release evidence and current runtime/ingress/application/DB state read-only. Do not retry, remove receipts or roll back schema; preserve no-data-rollback boundary.",
+    "nextAction": "Inspect PID 4181348/TTY, ACL markers, current app and ingress; return to original running interactive release and only answer actual prompt. No duplicate runner, receipt deletion or data rollback.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
