@@ -64,6 +64,19 @@ class ReceiptTests(unittest.TestCase):
                     with self.assertRaises(HOLD):s.original_evidence()
                     p.unlink()
             self.assertEqual(intent.read_bytes(),before)
+    def test_archive_prior_intent_only_after_matching_evidence(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(s,"W",Path(td)), mock.patch.object(s.r,"private_file",side_effect=lambda p:p), mock.patch.object(s.o,"docker",return_value=""):
+            prior=s.W/"release-recovery-intent.json"
+            record={"main":s.m.MAIN,"original_intent_sha256":A,"regular_backup_sha256":B,
+                    "prepared_sha256":s.m.PREPARED,"offsite_sha256":s.m.OFFSITE,
+                    "rollback_boundary":"NO_DATA_ROLLBACK_FROM_INTENT"}
+            prior.write_text(json.dumps(record))
+            digest=s.a.sha(prior)
+            with self.assertRaises(HOLD):s.archive_fenced_attempt(B,B)
+            self.assertTrue(prior.is_file())
+            s.archive_fenced_attempt(A,B)
+            self.assertFalse(prior.exists())
+            self.assertEqual(s.a.sha(s.W/("release-recovery-attempt-"+digest+".json")),digest)
     def test_logs_do_not_overwrite_original_and_keep_cleanup_semantics(self):
         with mock.patch.object(s.r,"run") as original:
             s.unique_logs()
@@ -82,7 +95,7 @@ class ProbeTests(unittest.TestCase):
             ({"status":"HOLD","reason":"28P01"},False),
             ({"status":"PREPARATION_REQUIRED","reason":"ATHLETE_NOT_CONFIGURED","addr":"10.0.0.6"},False),
             ({"status":"HOLD","reason":"unexpected sensitive detail"},False)]:
-            with self.subTest(result=result), mock.patch.object(s.o,"docker",side_effect=[s.IMAGE_ID,"10.0.0.5"]), mock.patch.object(s.r,"run",return_value=json.dumps(result)) as run, mock.patch.object(s.subprocess,"run",return_value=subprocess.CompletedProcess([],1,"","No such object")):
+            with self.subTest(result=result), mock.patch.object(s.o,"docker",side_effect=[s.IMAGE_ID,"10.0.0.5",""]), mock.patch.object(s.r,"run",return_value=json.dumps(result)) as run:
                 if ok:s.probe({"container":"synthetic"},A)
                 else:
                     with self.assertRaises(HOLD) as exc:s.probe({"container":"synthetic"},A)
@@ -91,6 +104,15 @@ class ProbeTests(unittest.TestCase):
                 self.assertNotIn(A," ".join(run.call_args.args[0]))
                 self.assertIn("--read-only",run.call_args.args[0])
                 self.assertIn("--rm",run.call_args.args[0])
+    def test_cleanup_removes_only_matching_probe(self):
+        cid="c"*64;token="a"*16
+        v={"status":"PREPARATION_REQUIRED","reason":"ATHLETE_NOT_CONFIGURED","addr":"10.0.0.5"}
+        with mock.patch.object(s.secrets,"token_hex",return_value=token), mock.patch.object(s.o,"docker",side_effect=[s.IMAGE_ID,"10.0.0.5",cid+"|"+token,"",""]) as docker, mock.patch.object(s.r,"run",return_value=json.dumps(v)):
+            s.probe({"container":"synthetic"},A)
+            self.assertEqual(docker.call_args_list[3].args,("rm","-f",cid))
+        with mock.patch.object(s.secrets,"token_hex",return_value=token), mock.patch.object(s.o,"docker",side_effect=[s.IMAGE_ID,"10.0.0.5",cid+"|wrong"]) as docker, mock.patch.object(s.r,"run",return_value=json.dumps(v)):
+            with self.assertRaises(HOLD):s.probe({"container":"synthetic"},A)
+            self.assertEqual(docker.call_count,3)
     def test_wrong_image_fails_before_network_probe(self):
         with mock.patch.object(s.o,"docker",return_value="wrong"), mock.patch.object(s.r,"run") as run:
             with self.assertRaises(HOLD):s.probe({"container":"synthetic"},A)
