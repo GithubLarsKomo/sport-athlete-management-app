@@ -1,5 +1,5 @@
 import {GarminError} from '../domain/garmin-fit-archive.mjs';
-import {planWellnessWindow,wellnessDateValid,WELLNESS_FAMILIES,wellnessDays} from '../domain/garmin-wellness-history.mjs';
+import {planWellnessWindow,wellnessDateValid,WELLNESS_FAMILIES,wellnessDays,validWellnessScalarGroup} from '../domain/garmin-wellness-history.mjs';
 
 const blocked=reason=>({status:'BLOCKED',reason});
 const hold=reason=>({status:'HOLD',reason});
@@ -8,10 +8,7 @@ const code=e=>e instanceof GarminError&&/^[A-Z][A-Z0-9_]{0,63}$/.test(e.code)?e.
 const validOwner=id=>typeof id==='string'&&/^[A-Za-z0-9_.:@-]{1,64}$/.test(id);
 
 function validObservation(row,window){
-  return row&&WELLNESS_FAMILIES.includes(row.family)&&wellnessDateValid(row.date)&&row.date>=window.from&&row.date<=window.to&&
-    ['default','generic','cycling'].includes(row.variant)&&/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(row.field)&&/^[a-z][a-z0-9_]{0,63}$/.test(row.metric)&&
-    ['bpm','%','score','s','ms','count','ml/kg/min','kg','kg/m2'].includes(row.unit)&&Array.isArray(row.values)&&row.values.length>=1&&row.values.length<=16&&
-    row.values.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=1e9&&(i===0||v>row.values[i-1]));
+  return validWellnessScalarGroup(row)&&wellnessDateValid(row.date)&&row.date>=window.from&&row.date<=window.to;
 }
 
 // Existing shared Garmin operation lock; a single bounded window in one DB
@@ -22,28 +19,34 @@ export async function runWellnessImport({db,athleteId,mode,start,target,enabled=
   if(!validOwner(athleteId)||!['history','daily'].includes(mode))return blocked('WELLNESS_OWNER_OR_MODE');
   try{
     const locked=await db.withGarminExclusive(athleteId,async conn=>{
-      const active=await conn.query('SELECT id FROM athletes WHERE id=? AND active=TRUE FOR UPDATE',[athleteId]);
-      if(active.length!==1)return blocked('WELLNESS_OWNER_INACTIVE');
-      const [binding]=await conn.query('SELECT profile_fingerprint,sync_state,sync_claim,sync_hold_reason FROM garmin_personal_bindings WHERE athlete_id=? FOR UPDATE',[athleteId]);
+      // Hold the existing advisory lock during remote reads, not athlete rows:
+      // normal Journal requests can still resolve the owner during a backfill.
+      async function context(forUpdate=false){
+        const suffix=forUpdate?' FOR UPDATE':'';
+        const [active]=await conn.query('SELECT id,created_at FROM athletes WHERE id=? AND active=TRUE'+suffix,[athleteId]);
+        if(!active)return {active:null};
+        const [binding]=await conn.query('SELECT profile_fingerprint,bound_at,sync_state,sync_claim,sync_hold_reason,sync_state_changed_at FROM garmin_personal_bindings WHERE athlete_id=?'+suffix,[athleteId]);
+        const [activity]=await conn.query("SELECT cursor_value FROM activity_import_cursors WHERE athlete_id=? AND provider='garmin' AND cursor_key='history_window_v1'"+suffix,[athleteId]);
+        const [state]=await conn.query('SELECT first_date::text,through_date::text,state,hold_reason,updated_at FROM garmin_wellness_sync WHERE athlete_id=?'+suffix,[athleteId]);
+        return {active,binding,activity,state};
+      }
+      const before=await context();
+      const {active,binding,activity}=before;
+      if(!active)return blocked('WELLNESS_OWNER_INACTIVE');
       if(!binding||!['disabled','ready'].includes(binding.sync_state)||binding.sync_claim!==null||binding.sync_hold_reason!==null)return blocked('WELLNESS_ACTIVITY_STATE');
       if(mode==='daily'&&binding.sync_state!=='ready')return blocked('WELLNESS_ACTIVITY_NOT_ARMED');
-      const [activity]=await conn.query("SELECT cursor_value FROM activity_import_cursors WHERE athlete_id=? AND provider='garmin' AND cursor_key='history_window_v1'",[athleteId]);
       let cp;try{cp=JSON.parse(activity?.cursor_value);}catch{return blocked('WELLNESS_ACTIVITY_CHECKPOINT');}
       if(cp?.version!==1||!wellnessDateValid(cp.first)||!wellnessDateValid(cp.through)||cp.first>cp.through||cp.through>=today)return blocked('WELLNESS_ACTIVITY_CHECKPOINT');
       const fingerprint=String(binding.profile_fingerprint).trim();
       if(!/^[a-f0-9]{64}$/.test(fingerprint))return blocked('WELLNESS_BINDING_INVALID');
-      let [state]=await conn.query('SELECT first_date::text,through_date::text,state,hold_reason FROM garmin_wellness_sync WHERE athlete_id=? FOR UPDATE',[athleteId]);
+      let state=before.state;
       if(state?.state==='hold')return blocked('WELLNESS_HOLD');
       if(!state&&mode==='daily')return blocked('WELLNESS_BOOTSTRAP_REQUIRED');
       let window;
       try{window=planWellnessWindow({first:state?.first_date??start,through:state?.through_date??null,mode,start,target,today});}
       catch(e){return blocked(code(e));}
       if(!window)return pass({complete:true,windows:0});
-      if(!state){
-        await conn.query('INSERT INTO garmin_wellness_sync(athlete_id,first_date) VALUES (?,?)',[athleteId,start]);
-        state={first_date:start,through_date:null};
-      }
-      let fetched;
+      let fetched,providerFailure;
       try{
         const client=await clientFactory();
         if(await client.accountFingerprint(cp.through)!==fingerprint)throw new GarminError('WELLNESS_ACCOUNT_MISMATCH');
@@ -61,10 +64,17 @@ export async function runWellnessImport({db,athleteId,mode,start,target,enabled=
           if(keys.has(k))throw new GarminError('WELLNESS_NORMALIZED_DUPLICATE');
           keys.add(k);
         }
-      }catch(e){
-        const reason=code(e);
-        await conn.query("UPDATE garmin_wellness_sync SET state='hold',hold_reason=?,updated_at=CURRENT_TIMESTAMP WHERE athlete_id=?",[reason,athleteId]);
-        return hold(reason);
+      }catch(e){providerFailure=code(e);}
+      // Re-check the binding and checkpoint under row locks immediately before
+      // any write; deletion/rebinding during the provider call cannot resurrect data.
+      if(JSON.stringify(await context(true))!==JSON.stringify(before))return hold('WELLNESS_CONTEXT_CHANGED');
+      if(!state){
+        await conn.query('INSERT INTO garmin_wellness_sync(athlete_id,first_date) VALUES (?,?)',[athleteId,start]);
+        state={first_date:start,through_date:null};
+      }
+      if(providerFailure){
+        await conn.query("UPDATE garmin_wellness_sync SET state='hold',hold_reason=?,updated_at=CURRENT_TIMESTAMP WHERE athlete_id=?",[providerFailure,athleteId]);
+        return hold(providerFailure);
       }
       let values=0,changed=0;
       for(const row of fetched.observations){
@@ -79,7 +89,9 @@ export async function runWellnessImport({db,athleteId,mode,start,target,enabled=
       for(const c of fetched.coverage)await conn.query('INSERT INTO garmin_wellness_coverage(athlete_id,local_date,family,status) VALUES (?,?,?,?) ON CONFLICT(athlete_id,local_date,family) DO UPDATE SET status=EXCLUDED.status,checked_at=CURRENT_TIMESTAMP',[athleteId,c.date,c.family,c.status]);
       const through=state.through_date&&state.through_date>window.to?state.through_date:window.to;
       await conn.query("UPDATE garmin_wellness_sync SET through_date=?,state='ready',hold_reason=NULL,updated_at=CURRENT_TIMESTAMP WHERE athlete_id=?",[through,athleteId]);
-      return pass({from:window.from,through,complete:mode==='history'&&through>=target,windows:1,scalar_values:values,changed_fields:changed,coverage_rows:fetched.coverage.length,invalid_fields:fetched.invalid??0,undated_fields:fetched.undated??0});
+      const coverage_by_family=Object.fromEntries(WELLNESS_FAMILIES.map(f=>[f,{data:0,no_content:0,not_found:0,no_dated_data:0}]));
+      for(const row of fetched.coverage)coverage_by_family[row.family][row.status.toLowerCase()]++;
+      return pass({from:window.from,through,complete:mode==='history'&&through>=target,windows:1,scalar_values:values,changed_fields:changed,coverage_rows:fetched.coverage.length,coverage_by_family,invalid_fields:fetched.invalid??0,undated_fields:fetched.undated??0});
     });
     return locked.acquired?locked.value:blocked('WELLNESS_LOCK_BUSY');
   }catch{return hold('WELLNESS_DB_OR_TRANSACTION_UNVERIFIED');}

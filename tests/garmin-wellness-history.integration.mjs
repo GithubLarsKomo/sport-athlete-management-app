@@ -30,7 +30,16 @@ test('real PG: contiguous history, replay, shared lock, provider HOLD, export an
       assert.equal((await run({clientFactory:()=>assert.fail('provider called under competing lock')})).reason,'WELLNESS_LOCK_BUSY');
     });
     assert.equal(lock.acquired,true);
-    const r=await run({});assert.equal(r.status,'PASS');assert.equal(r.scalar_values,3);assert.equal(r.complete,true);
+    const r=await run({clientFactory:async()=>({...client,readWellnessDaily:async window=>{
+      // Resolve/update the athlete through a separate connection during import.
+      // A prior implementation would block here while holding the athlete row.
+      await db.transaction(async tx=>{
+        await tx.query("SET LOCAL lock_timeout='1s'");
+        await tx.query('UPDATE athletes SET updated_at=CURRENT_TIMESTAMP WHERE id=?',[athleteId]);
+      });
+      return client.readWellnessDaily(window);
+    }})});assert.equal(r.status,'PASS');assert.equal(r.scalar_values,3);assert.equal(r.complete,true);
+    assert.equal(r.coverage_by_family.daily_summary.data,3);
     assert.equal((await run({clientFactory:()=>assert.fail('no-op must not contact provider')})).windows,0);
     const before=await wellness.listWellness(athleteId,{from:first,through:'2020-01-03'});
     assert.equal(before.observations.length,3);assert.equal(before.coverage.length,30);

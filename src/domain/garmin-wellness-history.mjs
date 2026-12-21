@@ -62,6 +62,12 @@ const fields=Object.freeze({
   spo2:oxygen
 });
 export const WELLNESS_FAMILIES=Object.freeze(Object.keys(fields));
+export function validWellnessScalarGroup(row){
+  if(!row||!own(fields,row.family)||!own(fields[row.family],row.field)||!['default','generic','cycling'].includes(row.variant))return false;
+  const r=fields[row.family][row.field];
+  return row.metric===r.metric&&row.unit===r.unit&&Array.isArray(row.values)&&row.values.length>=1&&row.values.length<=16&&
+    row.values.every((v,i)=>Number.isFinite(v)&&v>=r.min*r.scale&&v<=r.max*r.scale&&(i===0||v>row.values[i-1]));
+}
 const wrappers=new Set(['data','dailySummaries','dailySummary','hrvSummaries','hrvSummary','dailySleepDTO','dailySleepSummary','sleepSummary','sleepSummaries','allWeightMetrics','dateWeightList','weightMetrics','dailyStress','bodyBattery','vo2Max','generic','cycling','metrics','summaries','results']);
 const dateKeys=['calendarDate','date','calendarDateLocal'];
 

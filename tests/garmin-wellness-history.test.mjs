@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {normalizeWellnessDaily,planWellnessWindow,wellnessDays,WELLNESS_FAMILIES} from '../src/domain/garmin-wellness-history.mjs';
+import {normalizeWellnessDaily,planWellnessWindow,wellnessDays,WELLNESS_FAMILIES,validWellnessScalarGroup} from '../src/domain/garmin-wellness-history.mjs';
 import {createGarminClient} from '../src/domain/garmin-client.mjs';
 import {createWellnessRepository} from '../src/persistence/wellness-repository.mjs';
 
@@ -21,6 +21,8 @@ test('explicit dates, zero, null, invalid values, unknown fields and provenance'
 test('nested HRV, VO2 variants, explicit grams and distinct readings',()=>{
   const h=normalizeWellnessDaily('hrv_summary',{calendarDate:from,hrvSummary:{lastNightAvg:52}},from,to);
   assert.equal(h.observations[0].metric,'overnight_hrv');assert.equal(h.observations[0].unit,'ms');
+  assert.equal(validWellnessScalarGroup(h.observations[0]),true);
+  assert.equal(validWellnessScalarGroup({...h.observations[0],unit:'bpm'}),false);
   const v=normalizeWellnessDaily('vo2max',[{calendarDate:from,generic:{vo2MaxValue:45},cycling:{vo2MaxValue:51}}],from,to);
   assert.deepEqual(v.observations.map(x=>x.variant),['generic','cycling']);
   const w=normalizeWellnessDaily('weight',[{calendarDate:from,weightInGrams:65000,weight:12345},{calendarDate:from,weightInGrams:65000},{calendarDate:from,weightInGrams:65100}],from,to);
