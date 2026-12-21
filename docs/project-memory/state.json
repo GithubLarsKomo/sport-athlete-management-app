@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "e44b639505d4d86f58e86e367f78e1acd294b286"
+      "ref": "60792e99fbb5c0f29fbcbed8a8e9fdf785d26c60"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Main and migration policy CI PASS; operator migration execution pending.",
-      "nextAction": "Save exact new Coolify Git pin only; fetch merged Main and ops 6013a1c4eaa6639ad9ebf15a6e7c97d5382074cc; execute separately authorized migration with explicit external-writer attestation, report markers. No automatic deploy, retry, rollback or release."
+      "summary": "Authorized live migration invocation HOLD RuntimeError, no approval or outcome marker; diagnosis required.",
+      "nextAction": "Read-only diagnosis of early migration RuntimeError: exact old image presence, archive/receipt hashes, approval and outcome presence, current target ledger and Coolify pin; no retry or release pending classification."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_MAIN_AND_MIGRATION_POLICY_CI_HOLD_HOST_EXECUTION",
+    "status": "HOLD_LIVE_MIGRATION_RUNTIMEERROR",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Save exact new Coolify Git pin only; fetch merged Main and ops 6013a1c4eaa6639ad9ebf15a6e7c97d5382074cc; execute separately authorized migration with explicit external-writer attestation, report markers. No automatic deploy, retry, rollback or release.",
+    "nextAction": "Read-only diagnosis of early migration RuntimeError: exact old image presence, archive/receipt hashes, approval and outcome presence, current target ledger and Coolify pin; no retry or release pending classification.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
