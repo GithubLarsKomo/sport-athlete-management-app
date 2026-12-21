@@ -170,6 +170,30 @@ function renderActivity(activity) {
   </article>`;
 }
 
+const wellnessLabels={resting_hr:'Ruhe-HF',min_hr:'Min. HF',max_hr:'Max. HF',overnight_hrv:'Nächtliche HRV',weekly_hrv:'HRV 7 Tage',hrv_5min_high:'HRV 5-min-Max.',sleep_duration:'Schlaf',deep_sleep:'Tiefschlaf',light_sleep:'Leichtschlaf',rem_sleep:'REM-Schlaf',awake:'Wach',sleep_score:'Schlafscore',avg_stress:'Ø Stress',max_stress:'Max. Stress',battery_high:'Body Battery Max.',battery_low:'Body Battery Min.',battery_last:'Body Battery zuletzt',battery_charged:'Body Battery geladen',battery_drained:'Body Battery entladen',vo2max:'VO₂max',vo2max_precise:'VO₂max (präzise)',weight:'Gewicht',bmi:'BMI',body_fat:'Körperfett',avg_spo2:'Ø SpO₂',min_spo2:'Min. SpO₂',steps:'Schritte'};
+async function loadWellness(range=''){
+  const panel=$('#wellnessPanel'),status=$('#wellnessStatus'),target=$('#wellnessRows');
+  if(!panel||coachReadOnly)return;
+  panel.hidden=false;
+  try{
+    const data=await api('/api/v1/wellness'+range);
+    const form=$('#wellnessRange');form.elements.from.value=data.from;form.elements.through.value=data.through;
+    status.textContent=data.sync
+      ? 'Historie: '+data.sync.first_date+' bis '+(data.sync.through_date||'noch nicht importiert')+' · '+(data.sync.state==='hold'?'Import angehalten':'Import bereit')+' · '+data.coverage.filter(c=>c.status==='DATA').length+' Tages-/Quellenabfragen mit Messwerten. Fehlende Werte sind keine Nullwerte.'
+      : 'Noch kein Wellness-Import. Daten werden erst nach ausdrücklicher Freigabe übernommen.';
+    const grouped=new Map();
+    for(const row of data.observations){
+      const key=row.local_date;
+      if(!grouped.has(key))grouped.set(key,[]);
+      grouped.get(key).push(row);
+    }
+    target.innerHTML=grouped.size?[...grouped].map(([date,rows])=>'<article class="journal-item"><h4>'+esc(date)+'</h4><dl class="journal-metrics">'+rows.map(row=>{
+      const val=row.unit==='s'?duration(row.value):row.value;
+      const source=row.family+(row.variant==='default'?'':' / '+row.variant)+' · '+row.source_field;
+      return '<div title="'+esc(source)+'"><dt>'+esc(wellnessLabels[row.metric_code]||row.metric_code)+'</dt><dd>'+esc(row.unit==='s'?val:Number(val).toLocaleString('de-DE',{maximumFractionDigits:2}))+' '+esc(row.unit==='s'?'':row.unit)+'</dd><small class="muted">'+esc(source)+'</small></div>';
+    }).join('')+'</dl></article>').join(''):'<p class="muted">Keine eindeutig datierten, normalisierten Messwerte in diesem Zeitraum.</p>';
+  }catch{status.textContent='Wellness konnte nicht geladen werden.';target.replaceChildren();}
+}
 async function loadJournal() {
   const target = $('#journalActivities');
   if (!target) return;
@@ -275,6 +299,14 @@ async function init() {
     return message(error.message, false);
   }
 
+  if(!coachReadOnly){
+    $('#wellnessRange')?.addEventListener('submit',event=>{
+      event.preventDefault();
+      const p=new URLSearchParams(new FormData(event.currentTarget));
+      loadWellness('?'+p.toString());
+    });
+    await loadWellness();
+  }
   if (coachReadOnly) {
     for (const control of form.querySelectorAll('input, select, button')) control.disabled = true;
     const sync = $('#concept2Sync');

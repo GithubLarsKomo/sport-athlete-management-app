@@ -222,6 +222,12 @@ export function createApplication({ config, repository }) {
           return sendJson(res, 403, { error: 'athlete_scope_forbidden' });
         }
       }
+      if (req.method === 'GET' && url.pathname === '/api/v1/wellness') {
+        if (principal.role !== 'athlete') return sendJson(res, 403, {error:'wellness_owner_required'});
+        const data = await repository.listWellness(athleteId, {from:url.searchParams.get('from'),through:url.searchParams.get('through')});
+        if (!data) return sendJson(res,400,{error:'invalid_wellness_range'});
+        return sendJson(res,200,data,{'Cache-Control':'private, no-store'});
+      }
       if (req.method === 'GET' && url.pathname === '/api/v1/data/export') {
         const exportId = randomUUID();
         const source = await repository.getAthleteDataExportSource(athleteId);

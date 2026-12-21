@@ -154,6 +154,16 @@
         <button class="primary" type="submit">Importieren</button>
       </form>
       <p id="journalMessage" class="message"></p>
+      <section id="wellnessPanel" hidden aria-labelledby="wellnessTitle">
+        <h3 id="wellnessTitle">Garmin Wellness · Verlauf</h3>
+        <p id="wellnessStatus" class="muted" aria-live="polite">Wellness wird geladen …</p>
+        <form id="wellnessRange" class="form-grid compact">
+          <label>Von <input name="from" type="date" required></label>
+          <label>Bis <input name="through" type="date" required></label>
+          <button type="submit" class="secondary">Zeitraum anzeigen (max. 31 Tage)</button>
+        </form>
+        <div id="wellnessRows" class="journal-list"></div>
+      </section>
       <div id="journalActivities" class="journal-list"><p class="muted">Journal wird geladen …</p></div>
     </section>
 

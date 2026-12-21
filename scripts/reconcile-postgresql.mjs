@@ -33,6 +33,9 @@ const entities = [
   ['performance_test_protocols', ['athlete_id','id','version']],
   ['performance_tests', ['id']],
   ['garmin_personal_bindings', ['athlete_id']],
+  ['garmin_wellness_observations', ['athlete_id','local_date','family','variant','source_field','value']],
+  ['garmin_wellness_coverage', ['athlete_id','local_date','family']],
+  ['garmin_wellness_sync', ['athlete_id']],
   ['schema_migrations', ['migration_name']]
 ];
 

@@ -3,7 +3,8 @@ import { normalizeGarminFit } from './activity-import.mjs';
 import { normalizeGarminTcx } from './garmin-tcx.mjs';
 import { extractSingleActivity, GarminError, ZIP_MAX_BYTES } from './garmin-fit-archive.mjs';
 
-import { probeWellnessWindow } from './garmin-wellness-probe.mjs';
+import { probeWellnessWindow, wellnessEndpointSpecs, validateWellnessRange } from './garmin-wellness-probe.mjs';
+import { normalizeWellnessDaily, wellnessDays } from './garmin-wellness-history.mjs';
 
 const HOST = 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
@@ -54,6 +55,29 @@ export async function createGarminClient(apiKey, { fetchImpl = globalThis.fetch 
         catch{fail('WELLNESS_JSON');}
         finally{bytes.fill(0);}
       }});
+    },
+    async readWellnessDaily({from,to}){
+      validateWellnessRange(from,to);
+      const observations=[],coverage=[];
+      let invalid=0,undated=0;
+      for(const [family,spec] of Object.entries(wellnessEndpointSpecs)){
+        const windows=spec.range?[[from,to]]:wellnessDays(from,to).map(date=>[date,date]);
+        for(const [a,b] of windows){
+          let bytes;
+          try{
+            bytes=await read(fetchImpl,spec.path(a,b),'GET','Bearer '+token,'application/json','WELLNESS',4*1024*1024);
+            let payload;try{payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{fail('WELLNESS_JSON');}
+            const normalized=normalizeWellnessDaily(family,payload,a,b);
+            observations.push(...normalized.observations);coverage.push(...normalized.coverage);
+            invalid+=normalized.invalid;undated+=normalized.undated;
+          }catch(e){
+            if(e instanceof GarminError&&['WELLNESS_HTTP_204','WELLNESS_HTTP_404'].includes(e.code)){
+              for(const date of wellnessDays(a,b))coverage.push({date,family,status:e.code==='WELLNESS_HTTP_204'?'NO_CONTENT':'NOT_FOUND'});
+            }else return {status:'HOLD',reason:e instanceof GarminError?e.code:'WELLNESS_UNEXPECTED'};
+          }finally{if(bytes)bytes.fill(0);}
+        }
+      }
+      return {status:'PASS',observations,coverage,invalid,undated};
     },
     // Explicit, bounded offset pages. No automatic retries/cursor mutation.
     async listPage({start=0,limit=20}={}) {
