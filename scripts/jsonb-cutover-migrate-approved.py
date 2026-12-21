@@ -39,6 +39,7 @@ def check_code():
     remote=r.run(["git","-C",str(r.ROOT),"ls-remote","--exit-code","origin","refs/heads/main"],limit=60,name="migration-main-remote")
     check(remote==MAIN+"\trefs/heads/main","MAIN_REVISION_DRIFT")
 def approval_for(pins):
+    check(pins.get("deployment_pin")==MAIN and pins.get("old_revision")==f.EXPECTED_REV and pins.get("old_image")==f.EXPECTED_IMAGE,"MIGRATION_DEPLOYMENT_PIN")
     receipt={"approval_id":uuid.uuid4().hex,"action":"migrate","approved":True,"pins":pins,"candidate":a.CANDIDATE,
         "ingress_closed":True,"external_writers_frozen":True,"no_productive_write_release":True,
         "prepared_sha256":PREPARED,"archive_sha256":ARCHIVE,"stage_oid":STAGE,
