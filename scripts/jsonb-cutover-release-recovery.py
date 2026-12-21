@@ -104,6 +104,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--classify-only",action="store_true")
     parser.add_argument("--confirm")
+    parser.add_argument("--rotation-already-completed",action="store_true",help="Operator attests both exposed credentials were already replaced; retain actual DB login and proxy-match checks")
     parser.add_argument("--external-writers-frozen",action="store_true")
     args=parser.parse_args()
     check(args.classify_only or (args.confirm=="SPORT_RELEASE_RECOVERY_013" and args.external_writers_frozen),
@@ -130,19 +131,28 @@ def main():
             emit("CLASSIFY_ONLY","PASS_NO_LOGIN_NO_DEPLOY_NO_INGRESS_CHANGE")
             return
         check(o.backup_receipt(e)==backup_sha,"REGULAR_BACKUP_RECEIPT_DRIFT")
-        o.prompt("Rotate the exposed secrets while both ingress overlays and runtime NOLOGIN remain in place. In a separate local terminal use PostgreSQL psql \\password sport_athlete_app with a NEW random 64-character lowercase hex password (do not enter a SQL password literal). Set the corresponding DATABASE_URL in Coolify, runtime only. Generate a DIFFERENT new random proxy secret; change AUTH_PROXY_SHARED_SECRET in Coolify and ONLY the Sport injection middleware in sport-journal-authentik.yaml. Save, do NOT deploy. Never send secrets to chat. Confirm exact pinned main, auto/preview deploy OFF, tasks OFF, no hooks, no other writer, no alternate ingress, owner-only Authentik.","ROTATED_RECOVERY_013",1800)
+        if args.rotation_already_completed:
+            o.prompt("Confirm BOTH previously exposed credentials have been replaced with distinct new secrets: database password in PostgreSQL and Coolify, proxy secret in Coolify and the Sport injection middleware. If only one has been rotated, rotate only the remaining one now. Save, do NOT deploy. Confirm pinned main, auto/preview deploy OFF, tasks OFF, no hooks, no other writer, no alternate ingress, owner-only Authentik. Existing rotation is operator-attested; actual login and proxy equality will be checked.","ROTATION_ALREADY_COMPLETED_013",1800)
+        else:
+            o.prompt("Rotate the exposed secrets while both ingress overlays and runtime NOLOGIN remain in place. In a separate local terminal use PostgreSQL psql \\password sport_athlete_app with a NEW random 64-character lowercase hex password (do not enter a SQL password literal). Set the corresponding DATABASE_URL in Coolify, runtime only. Generate a DIFFERENT new random proxy secret; change AUTH_PROXY_SHARED_SECRET in Coolify and ONLY the Sport injection middleware in sport-journal-authentik.yaml. Save, do NOT deploy. Never send secrets to chat. Confirm exact pinned main, auto/preview deploy OFF, tasks OFF, no hooks, no other writer, no alternate ingress, owner-only Authentik.","ROTATED_RECOVERY_013",1800)
         password=getpass.getpass("Enter NEW runtime database password locally for the isolated read-only probe (hidden): ")
         check(re.fullmatch(r"[a-f0-9]{64}",password) is not None,"RECOVERY_PASSWORD_FORMAT")
         secret_digest,new_ping=o.read_routes()
-        check(secret_digest!=previous_secret and new_ping==ping and verifier(e)!=previous_verifier,"ROTATION_NOT_VERIFIED")
+        current_verifier=verifier(e)
+        check(new_ping==ping,"AUTH_OUTPOST_DRIFT")
+        if not args.rotation_already_completed:
+            check(secret_digest!=previous_secret and current_verifier!=previous_verifier,"ROTATION_NOT_VERIFIED")
+        else:
+            emit("ROTATION","OPERATOR_ATTESTED_PREVIOUSLY_COMPLETED")
         with a.Lease(a.CANONICAL_LOCK) as lease:
             o.preflight(e,lease);o.db_pin(e)
             check(original_evidence()==(original_sha,backup_sha),"ORIGINAL_RECEIPT_DRIFT")
             check(o.read_routes()==(secret_digest,ping),"AUTH_CONFIG_DRIFT")
+            check(verifier(e)==current_verifier,"RUNTIME_VERIFIER_DRIFT")
             check(not r.ABORT.is_set() and not r.RESOURCE.get("monitor_error"),"RECOVERY_RESOURCE_GATE")
             a.durable_json(intent,{"main":m.MAIN,"original_intent_sha256":original_sha,
                 "regular_backup_sha256":backup_sha,"prepared_sha256":m.PREPARED,"offsite_sha256":m.OFFSITE,
-                "rollback_boundary":"NO_DATA_ROLLBACK_FROM_INTENT","rotation_operator_verified":True,
+                "rollback_boundary":"NO_DATA_ROLLBACK_FROM_INTENT","rotation_operator_verified":True,"rotation_mode":"prior_operator_attestation" if args.rotation_already_completed else "observed_during_run",
                 "captured_epoch":int(time.time())})
             boundary=True
             o.sql(e,a.DB,o.role_sql(e,True),"recovery-role-login",readonly=False)
@@ -173,7 +183,7 @@ def main():
                 "https_open":True,"http_policy":"EXACT_418_CLOSED","owner_sso_operator_verified":True,
                 "garmin_disabled":True,"regular_backup_sha256":backup_sha,"offsite_recovery_sha256":m.OFFSITE,
                 "original_intent_sha256":original_sha,"recovery_intent_sha256":a.sha(intent),
-                "rotation_operator_verified":True,"no_data_rollback":True,"captured_epoch":int(time.time())})
+                "rotation_operator_verified":True,"rotation_mode":"prior_operator_attestation" if args.rotation_already_completed else "observed_during_run","no_data_rollback":True,"captured_epoch":int(time.time())})
             complete=True
             emit("RELEASE_SHA256",a.sha(done))
             emit("RELEASE","PASS_013_RECOVERY_HTTPS_OWNER_SSO_BACKUP_GARMIN_OFF")
