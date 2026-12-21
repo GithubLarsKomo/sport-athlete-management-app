@@ -12,6 +12,10 @@ The existing shared Garmin lock prevents concurrent activity/manual/control/well
 
 Run exact-head CI (unit + disposable PG integration + fresh provision + 012 to 013/014 upgrade). Check existing daily encrypted backup is current; no additional recovery architecture. No production changes until reviewed PR merge and operator approval. On existing 013 DB, use exact merged checkout, stop only Sport briefly and keep public auth protection/maintenance during migration. Existing administrator uses offline renderer `node scripts/render-wellness-upgrade.mjs`, pipe its SQL to psql -X -v ON_ERROR_STOP=1 against sport_athlete. The transaction verifies prior ledger, applies 014 as existing NOLOGIN owner via SET LOCAL ROLE, grants only the three new tables, checks exact new ledger and ACL. Runtime LOGIN unchanged, never re-run 013 or restore old data. Deploy pinned merged revision, require READY and owner SSO. Keep Garmin flags/tasks disabled until explicit live qualification. Use existing backup and install procedures.
 
+## Provider compatibility — explicit null calendar dates (2026-12-21)
+
+Operator's first live history window returned HOLD `WELLNESS_DATE_INVALID`. A read-only identity-checked structural inspection located `sleep_detail` HTTP 200 with root `calendarDate:null` and all five inspected sleep-duration fields null. The normalizer must represent this as `NO_DATED_DATA`, not a malformed date or synthetic measurement. Explicit null-only date aliases clear inherited dates; valid non-null aliases can establish a date. Non-null malformed, conflicting or out-of-range dates still HOLD; no timestamp conversion or request-date inference. Synthetic regression includes a following dated sleep response. Actual live import remains a separate acceptance. No schema change.
+
 ## Initial history
 
 Set a deliberate first date (not inferred from a historical sample); latest target is UTC today minus two days. Keep existing activity flags false and scheduled task off. Run in exact healthy app container (no key in CLI/env):
