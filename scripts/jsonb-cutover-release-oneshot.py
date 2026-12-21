@@ -60,10 +60,37 @@ def historical(e):
     check(inv.psql(e["container"],"postgres",rec.HISTORICAL_SQL)==rec.load(W/"writer-fence.json")["catalog"],"RELEASE_HISTORICAL_CATALOG")
 def stopped():
     check(not docker("ps","--no-trunc","--filter","label=coolify.resourceName="+inv.APP,"--format","{{.ID}}",name="release-app-stopped"),"SPORT_CONTAINER_RUNNING")
+def ensure_old_image(e):
+    # Recurrent local image cleanup is known; restore only the accepted archive,
+    # never start the old image or accept a different digest.
+    archive=r.private_file(W/"rollback-image.tar")
+    check(a.sha(archive)=="4b6f1070a0c08b8e3051e32a8fa36b0409bdeef0a7bf499a9ba1188f14b0d7ae","ROLLBACK_ARCHIVE_SHA")
+    check(a.sha(r.private_file(W/"offsite-recovery.json"))==m.OFFSITE,"OFFSITE_RECEIPT_SHA")
+    receipt=rec.load(W/"image-receipt.json")
+    check(receipt["image"]==e["old_image"] and receipt["bytes"]==archive.stat().st_size and receipt["archive_sha256"]==a.sha(archive),"ROLLBACK_IMAGE_EVIDENCE")
+    f.image_verify(archive,e["old_image"])
+    args=r.DOCKER+["image","inspect","--format","{{.Id}}"]
+    def inspect(ref):
+        p=subprocess.run(args+[ref],capture_output=True,text=True,timeout=30)
+        if p.returncode==0:return p.stdout.strip()
+        check("No such image" in p.stderr,"ROLLBACK_IMAGE_INSPECT_FAILED")
+        return None
+    old=inspect(e["old_image"])
+    tag="sport-cutover-rollback:012"
+    tagged=inspect(tag)
+    check(tagged in (None,e["old_image"]),"ROLLBACK_TAG_CONFLICT")
+    if old is None:
+        docker("image","load","--input",str(archive),name="release-restore-old-image",limit=180)
+        check(inspect(e["old_image"])==e["old_image"],"ROLLBACK_IMAGE_LOAD_IDENTITY")
+        emit("OLD_IMAGE","RELOADED_EXACT_ARCHIVE")
+    else:check(old==e["old_image"],"ROLLBACK_IMAGE_IDENTITY")
+    if tagged is None:docker("image","tag",e["old_image"],tag,name="release-retain-old-image")
+    check(inspect(tag)==e["old_image"],"ROLLBACK_TAG_IDENTITY")
+    f.require_image(e)
+    emit("OLD_IMAGE","PASS_LOCAL_EXACT")
 def preflight(e,lease):
     m.check_code();rec.check_ingress();stopped()
-    # Do not silently relax the rollback image prerequisite.
-    f.require_image(e)
+    ensure_old_image(e)
     t=a.ProductionTarget(e["container"],e["image"],e["system_identifier"],e["source_oid"],lease,m.MAIN,e["old_revision"],e["old_image"])
     obj=a.Adapter.resume(t,m.PREPARED)
     check(obj.phase=="COMMITTED_013" and obj.stage_oid==m.STAGE and obj.backup_sha==m.ARCHIVE,"RELEASE_MIGRATION_STATE")
@@ -246,20 +273,23 @@ def remove_overlay(directory,name,content):
     finally:os.close(fd)
 def probe_open():
     for local in (True,False):
-        for path in ("/","/healthz","/api/v1/me"):
+        for path in ("/","/healthz","/api/v1/me","/api/v1/deployment-check"):
             for spoof in (False,True):
                 args=["curl","--noproxy","*","--silent","--show-error","--max-time","8","--output","/dev/null","--write-out","%{http_code}|%{redirect_url}"]
                 if local:args+=["--resolve",f.HOST+":443:127.0.0.1"]
                 if spoof:args+=["-H","X-Authentik-Uid: forged","-H","X-Sam-Proxy-Secret: forged"]
                 code,_,location=inv.run(args+["https://"+f.HOST+path]).partition("|")
+                if code=="418":raise r.Hold("TLS_OVERLAY_RELOAD_PENDING")
                 check(code in ("302","303","307") and urlparse(location).scheme=="https" and urlparse(location).hostname,"PUBLIC_AUTH_NOT_REDIRECT")
             emit("AUTH_PROBE",("LOCAL" if local else "DNS")+"|"+path+"|PASS")
         args=["curl","--noproxy","*","--silent","--show-error","--max-time","8","--output","/dev/null","--write-out","%{http_code}"]
         if local:args+=["--resolve",f.HOST+":443:127.0.0.1"]
-        check(inv.run(args+["https://"+f.HOST+"/outpost.goauthentik.io/ping"])=="204","PUBLIC_OUTPOST_PING")
+        status=inv.run(args+["https://"+f.HOST+"/outpost.goauthentik.io/ping"])
+        if status=="418":raise r.Hold("TLS_OVERLAY_RELOAD_PENDING")
+        check(status=="204","PUBLIC_OUTPOST_PING")
         # The HTTP overlay deliberately remains in place. Never allow
         # application bytes over plaintext during or after the release.
-        for path in ("/","/healthz","/api/v1/me","/outpost.goauthentik.io/ping"):
+        for path in ("/","/healthz","/api/v1/me","/api/v1/deployment-check","/outpost.goauthentik.io/ping"):
             args=["curl","--noproxy","*","--silent","--show-error","--max-time","8","--output","/dev/null","--write-out","%{http_code}"]
             if local:args+=["--resolve",f.HOST+":80:127.0.0.1"]
             check(inv.run(args+["http://"+f.HOST+path])=="418","PLAINTEXT_HTTP_NOT_CLOSED")
@@ -270,8 +300,9 @@ def open_https(directory):
     remove_overlay(directory,f.NAME,f.OVERLAY)
     for i in range(10):
         try:probe_open();return
-        except (r.Hold,RuntimeError,subprocess.TimeoutExpired):
-            if i==9:raise
+        except r.Hold as exc:
+            # Never keep an unexpectedly unprotected route open to retry.
+            if str(exc)!="TLS_OVERLAY_RELOAD_PENDING" or i==9:raise
             time.sleep(2)
 def refence(e):
     # No data rollback. On any failure after LOGIN intent, restore exact
@@ -301,7 +332,8 @@ def refence(e):
         q="SELECT (NOT EXISTS(SELECT 1 FROM pg_stat_activity WHERE usename='sport_athlete_app' AND backend_type='client backend') AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='sport_athlete_app' AND NOT rolcanlogin))::text;"
         # Use private readonly inventory here, because resource ABORT may be set.
         check(inv.psql(e["container"],"postgres",q)=="true","FAILSAFE_SESSIONS_REMAIN")
-        emit("FAILSAFE_APP","STOPPED")
+        a.coolify_fence_contract(*inv.coolify_snapshot(),m.MAIN)
+        emit("FAILSAFE_APP","STOPPED_QUEUE_IDLE")
     except Exception:ok=False;emit("FAILSAFE_APP","HOLD_MANUAL_REVIEW")
     emit("FAILSAFE","REFENCED_NO_DATA_ROLLBACK" if ok else "HOLD_MANUAL_FENCE_CHECK")
 def main():
