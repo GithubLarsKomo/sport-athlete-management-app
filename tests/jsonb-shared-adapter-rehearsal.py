@@ -167,6 +167,31 @@ try:
         except recovery.r.Hold as exc:assert str(exc)=="SNAPSHOT_SCOPE"
         else:raise AssertionError("snapshot scope accepted")
         print("A02D22_RECOVERY_AUDIT_FIXTURE=PASS_STAGE_ONLY_CATALOG_METADATA_DRIFT_AND_SNAPSHOT_SCOPE",flush=True)
+        spec=importlib.util.spec_from_file_location("migration",root/"scripts/jsonb-cutover-migrate-approved.py")
+        migration=importlib.util.module_from_spec(spec);spec.loader.exec_module(migration)
+        pins={"container":pg,"image":image,"system_identifier":sysid,"source_oid":oid,
+              "deployment_pin":migration.MAIN,"old_revision":migration.f.EXPECTED_REV,
+              "old_image":migration.f.EXPECTED_IMAGE}
+        approved=migration.approval_for(pins)
+        migration.a.approval_contract(approved,"migrate",pins,migration.PREPARED,migration.ARCHIVE,migration.STAGE)
+        hashes={n:"c"*64 for n in migration.recovery.FILES}
+        hashes.update({"adapter-prepared.json":migration.PREPARED,"sport_athlete-012.dump":migration.ARCHIVE,"writer-fence.json":migration.recovery.FENCE_SHA})
+        receipt={"snapshot_id":migration.SNAPSHOT,"prepared_sha256":migration.PREPARED,
+                 "archive_sha256":migration.ARCHIVE,"stage_oid":migration.STAGE,
+                 "fence_sha256":migration.recovery.FENCE_SHA,"remote_download_verified":True,
+                 "isolated_sql_restore_verified":True,"file_hashes":hashes}
+        migration.recovery_contract(receipt,hashes)
+        def migration_reject(fn,code):
+            try:fn()
+            except migration.r.Hold as exc:assert str(exc)==code,(str(exc),code)
+            else:raise AssertionError("Expected "+code)
+        migration_reject(lambda:migration.approval_for({**pins,"deployment_pin":pins["old_revision"]}),"MIGRATION_DEPLOYMENT_PIN")
+        migration_reject(lambda:migration.recovery_contract({**receipt,"stage_oid":"1"},hashes),"OFFSITE_IDENTITY")
+        migration_reject(lambda:migration.recovery_contract({**receipt,"isolated_sql_restore_verified":False},hashes),"OFFSITE_NOT_VERIFIED")
+        migration_reject(lambda:migration.recovery_contract(receipt,{**hashes,"rollback-image.tar":"0"*64}),"RECOVERY_PACKAGE_DRIFT")
+        assert approved["offsite_evidence_ref"]=="sha256:"+migration.OFFSITE
+        assert approved["main_ci"]==50680193866
+        print("A02D23_MIGRATION_POLICY_FIXTURE=PASS_PIN_OFFSITE_APPROVAL_NEGATIVES",flush=True)
         assert siblings()==sibling_before
         # Late transaction fault rolls back exactly. No automatic retry.
         assert adapter.migrate(fixture_late_fault=True)=="ABORTED_012"
