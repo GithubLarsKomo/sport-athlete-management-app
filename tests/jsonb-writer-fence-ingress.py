@@ -88,9 +88,20 @@ try:
     try:f.install_overlay(d)
     except r.Hold:pass
     else:raise AssertionError("Existing maintenance overlay overwritten")
-    # Cleanup only the fixture overlay, never production files.
-    (d/f.NAME).unlink()
-    (d/f.HTTP_NAME).unlink()
+    # Release HTTPS only while retaining the exact plaintext denial, then
+    # exercise re-fencing without disturbing the sibling route.
+    spec=importlib.util.spec_from_file_location("release",root/"scripts/jsonb-cutover-release-oneshot.py")
+    release=importlib.util.module_from_spec(spec);spec.loader.exec_module(release)
+    release.remove_overlay(d,f.NAME,f.OVERLAY)
+    eventually(f.HOST,"/ping","200")
+    assert status(f.HOST,"/ping",scheme="http")=="418"
+    assert status("neighbor.invalid","/ping")=="200"
+    f.install_overlay(d)
+    eventually(f.HOST,"/ping","418")
+    assert status("neighbor.invalid","/ping")=="200"
+    print("A02D24_INGRESS_RELEASE_FIXTURE=PASS_HTTPS_ONLY_RESEAL_SIBLING_UNCHANGED",flush=True)
+    release.remove_overlay(d,f.NAME,f.OVERLAY)
+    release.remove_overlay(d,f.HTTP_NAME,f.HTTP_OVERLAY)
     eventually(f.HOST,"/ping","200")
     eventually(f.HOST,"/ping","200",scheme="http")
     assert status("neighbor.invalid","/ping")=="200"
