@@ -54,7 +54,7 @@ def role_sql(e,enable,stage_oid=m.STAGE):
         +"ALTER ROLE sport_athlete_app "+("LOGIN" if enable else "NOLOGIN")+";\n"
         +"DO $release$ BEGIN IF ("+target+" AND "+login+") IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'SPORT_RELEASE_POST'; END IF; END $release$;\nCOMMIT;\n")
 def runtime_acl(e,enabled):
-    out=sql(e,a.DB,(r.ROOT/"deploy/postgres/03-verify-runtime.psql").read_text(),"release-runtime-acl",readonly=False)
+    out=sql(e,a.DB,(r.ROOT/"deploy/postgres/03-verify-runtime.psql").read_text(),"release-runtime-acl")
     check("SPORT_DB_RUNTIME_ACL=PASS" in out.splitlines() and "SPORT_DB_RUNTIME_LOGIN="+("ENABLED" if enabled else "DISABLED") in out.splitlines() and "SPORT_DB_MIGRATOR_LOGIN=DISABLED" in out.splitlines(),"RELEASE_ACL")
 def historical(e):
     check(inv.psql(e["container"],"postgres",rec.HISTORICAL_SQL)==rec.load(W/"writer-fence.json")["catalog"],"RELEASE_HISTORICAL_CATALOG")
@@ -83,7 +83,7 @@ def backup_contract(e):
     for n,h in (("daily-postgres-offsite.sh","21a9ecf074c8ee3cad8e736f1f3882e843c0fa91"),("first-postgres-backup.sh","fe8e3e4fb99e01154e2605357a4638aceec4287a")):
         p=base/n;check(p.is_file() and p.resolve()==p and p.stat().st_uid==0 and not p.stat().st_mode&0o022 and git_blob(p)==h,"BACKUP_SCRIPT_DRIFT")
     frag=Path(r.run(["systemctl","show",UNIT,"--property=FragmentPath","--value"],name="release-backup-unit-path"))
-    check(frag.is_file() and git_blob(frag)=="a2c64b473ddd159a9c637de527dec0fc1f1c1d57","BACKUP_UNIT_DRIFT")
+    check(frag.is_file() and frag.stat().st_uid==0 and not frag.stat().st_mode&0o022 and git_blob(frag)=="a2c64b473ddd159a9c637de527dec0fc1f1c1d57","BACKUP_UNIT_DRIFT")
     check(not r.run(["systemctl","show",UNIT,"--property=DropInPaths","--value"],name="release-backup-dropins"),"BACKUP_UNIT_DROPIN_REVIEW")
     check(docker("inspect","--format","{{.Id}}","n5fixrv7eaigylckgrf8dyti",name="release-backup-pg")==e["container"],"BACKUP_APPLICATION_CLUSTER_DRIFT")
     rec.restic_env()
@@ -114,7 +114,7 @@ def dump_contract(lines,manifest):
 def backup_receipt(e):
     backup_contract(e)
     receipt=W/"release-backup.json"
-    if receipt.exists():
+    if receipt.exists() or receipt.is_symlink():
         info=rec.load(receipt)
         check(info.get("main")==m.MAIN and info.get("prepared_sha256")==m.PREPARED and info.get("offsite_recovery_sha256")==m.OFFSITE and info.get("verified_013") is True,"REGULAR_BACKUP_RECEIPT_DRIFT")
         sid=info["snapshot_id"];directory=Path(info["directory"])
@@ -164,7 +164,7 @@ def route_contract(doc,callback):
     auth=middle["sport-preview-auth"]["forwardAuth"]
     addr=urlparse(auth["address"])
     check(addr.scheme=="http" and addr.hostname and addr.port==9000 and addr.path=="/outpost.goauthentik.io/auth/traefik" and not (addr.username or addr.password or addr.query or addr.fragment),"AUTH_OUTPOST_ADDRESS")
-    check(auth.get("trustForwardHeader") is False and [x.lower() for x in auth.get("authResponseHeaders",[])]==["x-authentik-uid"] and not auth.get("authResponseHeadersRegex"),"AUTH_FORWARD_CONTRACT")
+    check(auth.get("trustForwardHeader") is False and set(x.lower() for x in auth.get("authRequestHeaders",[]))=={"cookie","user-agent","accept"} and [x.lower() for x in auth.get("authResponseHeaders",[])]==["x-authentik-uid"] and not auth.get("authResponseHeadersRegex"),"AUTH_FORWARD_CONTRACT")
     inject={k.lower():v for k,v in middle["sport-preview-inject"]["headers"]["customRequestHeaders"].items()}
     check(set(inject)=={"x-sam-proxy-secret"} and isinstance(inject["x-sam-proxy-secret"],str) and len(inject["x-sam-proxy-secret"])>=32,"AUTH_INJECT_CONTRACT")
     routers=callback["http"]["routers"];services=callback["http"]["services"]
@@ -209,8 +209,8 @@ TARGET_JS="""import postgres from 'postgres';let s;try{s=postgres(process.env.DA
 SMOKE_JS="""const tests=[['/healthz',{},200],['/api/v1/me',{},401],['/api/v1/me',{'x-authentik-uid':'forged','x-sam-proxy-secret':'forged'},401],['/api/v1/internal/specialists/artifacts/invalid',{},401]];for(let i=0;i<3;i++){let [p,h,status]=tests[i];let r=await fetch('http://127.0.0.1:3000'+p,{headers:h,redirect:'manual',signal:AbortSignal.timeout(5000)});if(r.status!==status)process.exit(1);if(i===0){let j=await r.json();if(j.ok!==true||j.status!=='active')process.exit(1);}}console.log('PASS');"""
 def verify_app(e,secret_digest,ping):
     app=inv.one(inv.APP)
-    v=docker("inspect","--format",'[{{json .Config.Image}},{{json .Image}},{{json .HostConfig.PortBindings}},{{json .Config.User}},{{json .Config.Cmd}},{{json .Mounts}},{{json .NetworkSettings.Networks}},{{json .Config.Labels}},{{json .State.Health.Status}}]',app,name="release-app-fields")
-    ref,image,ports,user,cmd,mounts,net,labels,health=json.loads(v)
+    v=docker("inspect","--format",'[{{json .Config.Image}},{{json .Image}},{{json .HostConfig.PortBindings}},{{json .Config.User}},{{json .Config.Cmd}},{{json .Mounts}},{{json .NetworkSettings.Networks}},{{json .State.Health.Status}}]',app,name="release-app-fields")
+    ref,image,ports,user,cmd,mounts,net,health=json.loads(v)
     check(ref.rsplit(":",1)[-1]==m.MAIN and re.fullmatch(r"sha256:[a-f0-9]{64}",image) and not ports and user in ("node","1000","1000:1000") and cmd==["node","server.mjs"] and health=="healthy","NEW_APP_IMAGE_OR_HEALTH")
     check(set(net)=={"coolify"} and not any(x["Destination"]=="/app" or x["Destination"].startswith("/app/") for x in mounts),"NEW_APP_NETWORK_OR_MOUNTS")
     check(f.live_app({**e,"old_revision":m.MAIN,"old_image":image})==app,"NEW_APP_ROUTE")
@@ -233,7 +233,7 @@ def remove_overlay(directory,name,content):
     fd=os.open(directory,os.O_DIRECTORY)
     try:os.fsync(fd)
     finally:os.close(fd)
-def probe_open(http=False):
+def probe_open():
     for local in (True,False):
         for path in ("/","/healthz","/api/v1/me"):
             for spoof in (False,True):
@@ -246,7 +246,13 @@ def probe_open(http=False):
         args=["curl","--noproxy","*","--silent","--show-error","--max-time","8","--output","/dev/null","--write-out","%{http_code}"]
         if local:args+=["--resolve",f.HOST+":443:127.0.0.1"]
         check(inv.run(args+["https://"+f.HOST+"/outpost.goauthentik.io/ping"])=="204","PUBLIC_OUTPOST_PING")
-    emit("AUTH_BOUNDARY","PASS_REDIRECT_SPOOF_DENIED_OUTPOST")
+        # The HTTP overlay deliberately remains in place. Never allow
+        # application bytes over plaintext during or after the release.
+        for path in ("/","/healthz","/api/v1/me","/outpost.goauthentik.io/ping"):
+            args=["curl","--noproxy","*","--silent","--show-error","--max-time","8","--output","/dev/null","--write-out","%{http_code}"]
+            if local:args+=["--resolve",f.HOST+":80:127.0.0.1"]
+            check(inv.run(args+["http://"+f.HOST+path])=="418","PLAINTEXT_HTTP_NOT_CLOSED")
+    emit("AUTH_BOUNDARY","PASS_REDIRECT_SPOOF_DENIED_OUTPOST_HTTP_CLOSED")
 def open_https(directory):
     # Keep plaintext HTTP closed by the exact existing maintenance overlay.
     f.verify_ingress_files(directory)
@@ -281,6 +287,9 @@ def refence(e):
             check(inv.run(inv.D+["inspect","--format",'{{index .Config.Labels "coolify.resourceName"}}',cid])==inv.APP,"FAILSAFE_APP_SCOPE")
             docker("stop","--time","20",cid,name="cleanup-release-app-stop",limit=45)
         check(not inv.run(inv.D+["ps","--filter","label=coolify.resourceName="+inv.APP,"--format","{{.ID}}"]),"FAILSAFE_APP_STILL_RUNNING")
+        q="SELECT (NOT EXISTS(SELECT 1 FROM pg_stat_activity WHERE usename='sport_athlete_app' AND backend_type='client backend') AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='sport_athlete_app' AND NOT rolcanlogin))::text;"
+        # Use private readonly inventory here, because resource ABORT may be set.
+        check(inv.psql(e["container"],"postgres",q)=="true","FAILSAFE_SESSIONS_REMAIN")
         emit("FAILSAFE_APP","STOPPED")
     except Exception:ok=False;emit("FAILSAFE_APP","HOLD_MANUAL_REVIEW")
     emit("FAILSAFE","REFENCED_NO_DATA_ROLLBACK" if ok else "HOLD_MANUAL_FENCE_CHECK")
@@ -343,7 +352,10 @@ def main():
             emit("RELEASE_SHA256",a.sha(done))
             emit("RELEASE","PASS_013_HTTPS_OWNER_SSO_BACKUP_GARMIN_OFF")
     except BaseException:
-        if boundary and not complete:refence(e)
+        if boundary and not complete:
+            # Ignore a second terminal signal during emergency re-fencing.
+            for sig in (signal.SIGTERM,signal.SIGHUP,signal.SIGINT):signal.signal(sig,signal.SIG_IGN)
+            refence(e)
         raise
     finally:r.STOP.set();r.MONITOR.join(timeout=3)
 if __name__=="__main__":
