@@ -58,17 +58,40 @@ def validate_intent(i,b,backup_sha):
     check(b.get("verified_013") is True and i.get("regular_backup_sha256")==backup_sha,"ORIGINAL_RELEASE_BACKUP")
     check(i.get("rollback_boundary")=="NO_DATA_ROLLBACK_FROM_INTENT","ORIGINAL_RELEASE_BOUNDARY")
 
-def original_evidence():
+def original_evidence(allow_fenced_retry=False):
     for name in ("release-complete.json","release-intent.partial","release-backup.partial",
-                 "release-recovery-intent.json","release-recovery-intent.partial",
+                 "release-recovery-intent.partial",
                  "release-recovery-complete.json","release-recovery-complete.partial"):
         p=W/name
         check(not p.exists() and not p.is_symlink(),"EXISTING_OR_COMPLETED_RECOVERY_CLASSIFY_ONLY")
+    prior=W/"release-recovery-intent.json"
+    if not allow_fenced_retry:
+        check(not prior.exists() and not prior.is_symlink(),"EXISTING_OR_COMPLETED_RECOVERY_CLASSIFY_ONLY")
     intent=r.private_file(W/"release-intent.json")
     backup=r.private_file(W/"release-backup.json")
     bs=a.sha(backup)
     validate_intent(rec.load(intent),rec.load(backup),bs)
     return a.sha(intent),bs
+
+def archive_fenced_attempt(original_sha,backup_sha):
+    # Called only under the canonical lease, after the complete live NOLOGIN
+    # preflight has independently classified the unchanged source as 013.
+    prior=r.private_file(W/"release-recovery-intent.json")
+    value=rec.load(prior)
+    check(value.get("main")==m.MAIN and value.get("original_intent_sha256")==original_sha
+          and value.get("regular_backup_sha256")==backup_sha
+          and value.get("prepared_sha256")==m.PREPARED and value.get("offsite_sha256")==m.OFFSITE
+          and value.get("rollback_boundary")=="NO_DATA_ROLLBACK_FROM_INTENT","PRIOR_RECOVERY_INTENT_DRIFT")
+    check(not o.docker("ps","-a","--filter","label=sam.release.recovery.probe","--format","{{.ID}}",name="prior-probe-inventory"),"PRIOR_PROBE_REMAINS")
+    digest=a.sha(prior)
+    dest=W/("release-recovery-attempt-"+digest+".json")
+    check(not dest.exists() and not dest.is_symlink(),"PRIOR_ATTEMPT_ARCHIVE_EXISTS")
+    prior.rename(dest)
+    fd=os.open(W,os.O_DIRECTORY)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+    check(a.sha(dest)==digest,"PRIOR_ATTEMPT_ARCHIVE_DRIFT")
+    emit("PRIOR_ATTEMPT","PRESERVED_REFENCED_013")
 
 def unique_logs():
     # Keep every original stdout/stderr intact. Preserve cleanup prefix so
@@ -126,26 +149,34 @@ def probe(e,password):
         check(str(v.get("addr")).split("/")[0] in ips,"RUNTIME_PROBE_TARGET_DRIFT")
         emit("RUNTIME_PROBE","PASS_ACTUAL_PASSWORD_NETWORK_LEDGER")
     finally:
-        p=subprocess.run(r.DOCKER+["inspect","--format",'{{index .Config.Labels "sam.release.recovery.probe"}}',name],
-                         capture_output=True,text=True,timeout=15)
-        if p.returncode==0:
-            check(p.stdout.strip()==token,"PROBE_CLEANUP_SCOPE")
-            o.docker("rm","-f",name,name="cleanup-recovery-probe",limit=30)
-        else:
-            check("No such" in p.stderr,"PROBE_CLEANUP_INSPECT_HOLD")
+        # Docker --rm normally removes the container before returning. A
+        # successful empty exact-name listing proves absence, independent
+        # of Docker version, capitalization or wording of inspect errors.
+        fmt='{{.ID}}|{{.Label "sam.release.recovery.probe"}}'
+        filters=["ps","-a","--no-trunc","--filter","name=^/"+name+"$","--format",fmt]
+        rows=o.docker(*filters,name="cleanup-probe-inventory",limit=30).splitlines()
+        if rows:
+            check(len(rows)==1,"PROBE_CLEANUP_SCOPE")
+            cid,sep,actual=rows[0].partition("|")
+            check(sep and re.fullmatch(r"[a-f0-9]{64}",cid) and actual==token,"PROBE_CLEANUP_SCOPE")
+            o.docker("rm","-f",cid,name="cleanup-recovery-probe",limit=30)
+            check(not o.docker(*filters,name="cleanup-probe-postflight",limit=30),"PROBE_CLEANUP_REMAINS")
+        emit("PROBE_CLEANUP","PASS_ABSENT")
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--classify-only",action="store_true")
     parser.add_argument("--confirm")
+    parser.add_argument("--retry-refenced-attempt",action="store_true",help="Preserve and supersede a prior incomplete recovery intent only after full fenced preflight")
     parser.add_argument("--rotation-already-completed",action="store_true",help="Operator attests both exposed credentials were already replaced; retain actual DB login and proxy-match checks")
     parser.add_argument("--external-writers-frozen",action="store_true")
     args=parser.parse_args()
     check(args.classify_only or (args.confirm=="SPORT_RELEASE_RECOVERY_013" and args.external_writers_frozen),
           "RECOVERY_EXPLICIT_AUTHORIZATION")
+    check(not args.retry_refenced_attempt or (not args.classify_only and args.rotation_already_completed),"RECOVERY_RETRY_AUTHORIZATION")
     check(sys.stdin.isatty(),"INTERACTIVE_TERMINAL_REQUIRED")
     os.umask(0o077);f.h.workspace(W);unique_logs()
-    original_sha,backup_sha=original_evidence()
+    original_sha,backup_sha=original_evidence(args.retry_refenced_attempt)
     e=f.h.read_evidence(W,f.EXPECTED_ADMISSION)
     root=Path(o.docker("info","--format","{{.DockerRootDir}}",name="recovery-docker-root"))
     check(root.is_dir() and r.available_mem()>=2560*1024**2 and min(r.df(W),r.df(root))>=6*r.GIB,"RECOVERY_HEADROOM")
@@ -156,10 +187,13 @@ def main():
         with a.Lease(a.CANONICAL_LOCK) as lease:
             o.preflight(e,lease) # may re-load only the exact old rollback image into local cache
             o.db_pin(e)
-            check(original_evidence()==(original_sha,backup_sha),"ORIGINAL_RECEIPT_DRIFT")
+            check(original_evidence(args.retry_refenced_attempt)==(original_sha,backup_sha),"ORIGINAL_RECEIPT_DRIFT")
             previous_verifier=verifier(e)
             previous_secret,ping=o.read_routes()
             check(inv.psql(e["container"],"postgres","SELECT (NOT EXISTS(SELECT 1 FROM pg_stat_activity WHERE usename IN ('sport_athlete_app','sport_athlete_migrator','sport_journal_app') AND backend_type='client backend') AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='sport_journal_app' AND NOT rolcanlogin))::text;")=="true","RECOVERY_WRITER_FENCE")
+            if args.retry_refenced_attempt:
+                archive_fenced_attempt(original_sha,backup_sha)
+                check(original_evidence()==(original_sha,backup_sha),"ORIGINAL_RECEIPT_DRIFT")
         emit("CLASSIFICATION","COMMITTED_013_FENCED_ORIGINAL_INTENT_RETAINED")
         if args.classify_only:
             emit("CLASSIFY_ONLY","PASS_NO_LOGIN_NO_DEPLOY_NO_INGRESS_CHANGE")
