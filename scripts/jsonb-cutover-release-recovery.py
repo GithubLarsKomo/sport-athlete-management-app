@@ -133,7 +133,21 @@ try {
 def probe(e,password):
     # No credentials in Docker args/env/inspect, shell history, or logs.
     # This disposable process has no published port, no server or writer.
-    check(o.docker("image","inspect","--format","{{.Id}}",IMAGE_REF,name="probe-image")==IMAGE_ID,"RECOVERY_PROBE_IMAGE_DRIFT")
+    image=o.docker("image","inspect","--format","{{.Id}}",IMAGE_REF,name="probe-image")
+    check(re.fullmatch(r"sha256:[a-f0-9]{64}",image),"RECOVERY_PROBE_IMAGE_ID")
+    # Coolify may rebuild the same commit, yielding a new OCI digest.
+    # Verify the exact pinned Git source inside the immutable local image
+    # without network or credentials before the database authentication probe.
+    if image!=IMAGE_ID:
+        result=r.run(r.DOCKER+["run","--rm","-i","--pull","never","--network","none",
+            "--read-only","--log-driver","none","--cap-drop","ALL",
+            "--security-opt","no-new-privileges","--workdir","/app","--entrypoint","node",
+            image,"-e",o.IMAGE_JS],data=json.dumps(o.image_manifest()).encode(),
+            name="probe-rebuilt-source",limit=120)
+        check(result=="MATCH","RECOVERY_PROBE_REBUILT_SOURCE_DRIFT")
+        emit("PROBE_IMAGE","PASS_REBUILT_PINNED_SOURCE")
+    else:
+        emit("PROBE_IMAGE","PASS_ORIGINAL_DIGEST")
     ips=o.docker("inspect","--format","{{range .NetworkSettings.Networks}}{{.IPAddress}} {{.GlobalIPv6Address}} {{end}}",e["container"],name="probe-pg-ips").split()
     token=secrets.token_hex(8)
     name="sport-013-recovery-probe-"+token
@@ -141,7 +155,7 @@ def probe(e,password):
     args=r.DOCKER+["run","--rm","-i","--pull","never","--network","coolify","--read-only",
         "--log-driver","none","--cap-drop","ALL","--security-opt","no-new-privileges",
         "--name",name,"--label",label+"="+token,"--workdir","/app","--entrypoint","node",
-        IMAGE_ID,"--input-type=module","-e",PROBE_JS]
+        image,"--input-type=module","-e",PROBE_JS]
     try:
         v=json.loads(r.run(args,data=password.encode(),name="runtime-auth-probe",limit=45))
         check(v.get("status")=="PREPARATION_REQUIRED" and v.get("reason")=="ATHLETE_NOT_CONFIGURED",
@@ -228,8 +242,11 @@ def main():
             try:probe(e,password)
             finally:del password
             o.prompt("Deploy ONLY sport-athlete-management-app in Coolify on exact pinned main. Wait for healthy. Keep Garmin OFF. If deploy fails, Ctrl-C now. Do not retry manually.","RECOVERY_DEPLOYED_013",600)
+            emit("STEP","COOLIFY_DEPLOYMENT_QUEUE")
             a.coolify_fence_contract(*inv.coolify_snapshot(),m.MAIN)
+            emit("STEP","DATABASE_AND_INGRESS_CHECK")
             rec.check_ingress();o.db_pin(e);o.runtime_acl(e,True);o.historical(e)
+            emit("STEP","RUNNING_CONTAINER_VERIFICATION")
             app,image=o.verify_app(e,secret_digest,ping)
             prepared=rec.load(W/"adapter-prepared.json")
             actual=o.sql(e,a.DB,r.snapshot_sql(False,True),"recovery-startup-snapshot").splitlines()
