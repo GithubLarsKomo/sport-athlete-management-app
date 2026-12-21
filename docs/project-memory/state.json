@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "4557244b39c1a3c37f114cc3dea9770841335b55"
+      "ref": "e44b639505d4d86f58e86e367f78e1acd294b286"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Merged main exact CI PASS; controlled migration authorized, live execution pending.",
-      "nextAction": "Verify exact ops CI; set only Coolify commit pin to merged main without deployment; execute pinned migration wrapper under explicit operator external-writer exclusion, check offsite package, classify outcome and retain fences. No repeat or automatic rollback/release."
+      "summary": "Main and migration policy CI PASS; operator migration execution pending.",
+      "nextAction": "Save exact new Coolify Git pin only; fetch merged Main and ops 6013a1c4eaa6639ad9ebf15a6e7c97d5382074cc; execute separately authorized migration with explicit external-writer attestation, report markers. No automatic deploy, retry, rollback or release."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_MERGED_MAIN_CI_HOLD_LIVE_MIGRATION",
+    "status": "PASS_MAIN_AND_MIGRATION_POLICY_CI_HOLD_HOST_EXECUTION",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Verify exact ops CI; set only Coolify commit pin to merged main without deployment; execute pinned migration wrapper under explicit operator external-writer exclusion, check offsite package, classify outcome and retain fences. No repeat or automatic rollback/release.",
+    "nextAction": "Save exact new Coolify Git pin only; fetch merged Main and ops 6013a1c4eaa6639ad9ebf15a6e7c97d5382074cc; execute separately authorized migration with explicit external-writer attestation, report markers. No automatic deploy, retry, rollback or release.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -338,6 +338,7 @@
       "date": "2026-12-21"
     },
     "migrationRunnerRef": "6013a1c4eaa6639ad9ebf15a6e7c97d5382074cc",
-    "migrationRunnerCI": 50767575810
+    "migrationRunnerCI": 50767575810,
+    "migrationRunnerCIStatus": "success"
   }
 }
