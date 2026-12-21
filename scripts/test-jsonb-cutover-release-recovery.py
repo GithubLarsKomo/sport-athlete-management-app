@@ -2,7 +2,7 @@
 """Synthetic safety tests for the separate 013 recovery orchestration.
 No production Docker, PostgreSQL, network, backup or credential access.
 """
-import contextlib, importlib.util, json, subprocess, sys, tempfile, threading, unittest
+import contextlib, importlib.util, json, os, subprocess, sys, tempfile, threading, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -10,6 +10,30 @@ spec=importlib.util.spec_from_file_location("release_recovery",Path(__file__).wi
 s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
 HOLD=s.r.Hold
 A="a"*64;B="b"*64
+
+class CheckpointTests(unittest.TestCase):
+    def test_stray_lines_do_not_authorize_or_abort(self):
+        rd,wr=os.pipe()
+        try:
+            os.write(wr,b"\nwrong\nROTATION_ALREADY_COMPLETED_013\n")
+            s.wait_checkpoint(rd,"ROTATION_ALREADY_COMPLETED_013",1)
+        finally:
+            os.close(rd);os.close(wr)
+    def test_timeout_remains_hold(self):
+        rd,wr=os.pipe()
+        try:
+            with self.assertRaises(HOLD):
+                s.wait_checkpoint(rd,"CONFIRM",0.01)
+        finally:
+            os.close(rd);os.close(wr)
+    def test_eof_never_authorizes(self):
+        rd,wr=os.pipe()
+        os.close(wr)
+        try:
+            with self.assertRaises(HOLD):
+                s.wait_checkpoint(rd,"CONFIRM",1)
+        finally:
+            os.close(rd)
 
 class ReceiptTests(unittest.TestCase):
     def records(self):
