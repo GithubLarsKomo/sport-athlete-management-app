@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "566a25d69188bc1d75461c0d119b342732029385"
+      "ref": "fce7c906087ba5b562de6204d15faf65bea5d2c0"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Production migration PASS; one-shot release runner implemented, exact CI/live execution pending.",
-      "nextAction": "Verify exact release CI. Execute pinned one-shot release interactively on host, including normal backup receipt, explicit LOGIN boundary, Coolify deploy and owner SSO checkpoints; retain HTTP 418, Garmin off, no data rollback. Do not rerun after persisted intent."
+      "summary": "Production migration PASS; exact one-shot release component CI PASS, live operator run pending.",
+      "nextAction": "Execute pinned release runner 35c88067a4f8e2511419c65cbee6e07041617f47 interactively on host under prior release authorization and external writer freeze; accept only actual A02D24_RELEASE PASS, regular backup, owner SSO and exact release receipt. No automatic data rollback or retry after intent."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_PRODUCTION_MIGRATION_013_HOLD_RELEASE_CI_LIVE",
+    "status": "PASS_RELEASE_COMPONENT_CI_HOLD_HOST_ONESHOT",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Verify exact release CI. Execute pinned one-shot release interactively on host, including normal backup receipt, explicit LOGIN boundary, Coolify deploy and owner SSO checkpoints; retain HTTP 418, Garmin off, no data rollback. Do not rerun after persisted intent.",
+    "nextAction": "Execute pinned release runner 35c88067a4f8e2511419c65cbee6e07041617f47 interactively on host under prior release authorization and external writer freeze; accept only actual A02D24_RELEASE PASS, regular backup, owner SSO and exact release receipt. No automatic data rollback or retry after intent.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -358,6 +358,7 @@
       "date": "2026-12-21"
     },
     "releaseRunnerRef": "35c88067a4f8e2511419c65cbee6e07041617f47",
-    "releaseRunnerCI": 50796603336
+    "releaseRunnerCI": 50796603336,
+    "releaseRunnerCIStatus": "success"
   }
 }
