@@ -80,11 +80,16 @@ export function normalizeWellnessDaily(family,payload,from,to){
     if(Array.isArray(value)){for(const row of value)walk(row,inherited,variant,depth+1);return;}
     if(!obj(value))return;
     let date=inherited;
-    const dates=dateKeys.filter(k=>own(value,k)).map(k=>value[k]);
-    if(dates.length){
-      if(dates.some(d=>!validDate(d))||new Set(dates).size!==1)fail('WELLNESS_DATE_INVALID');
-      date=dates[0];
-      if(date<from||date>to)fail('WELLNESS_DATE_RANGE');
+    // Garmin sleep_detail can return HTTP 200 with explicit null date and
+    // null measurements. Null is absence, not an invalid date or a zero.
+    // Never assign the request date or inherit a parent date across an
+    // explicitly undated node. Non-null malformed/conflicting dates still HOLD.
+    const declared=dateKeys.filter(k=>own(value,k)).map(k=>value[k]);
+    if(declared.length){
+      const dates=declared.filter(d=>d!==null);
+      if(dates.some(d=>!validDate(d))||new Set(dates).size>1)fail('WELLNESS_DATE_INVALID');
+      date=dates.length?dates[0]:null;
+      if(date&&(date<from||date>to))fail('WELLNESS_DATE_RANGE');
     }
     for(const [field,rule] of Object.entries(fields[family])){
       if(!own(value,field)||value[field]==null)continue;

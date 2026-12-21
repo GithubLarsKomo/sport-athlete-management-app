@@ -73,3 +73,34 @@ test('CLI is disabled by default before DB/key access',()=>{
     assert.equal(r.status,2);assert.match(r.stdout,/=BLOCKED/);
   }
 });
+
+test('explicit null dates: empty sleep response, no invented dates, valid aliases and strict malformed-date rejection',()=>{
+  const empty={calendarDate:null,sleepTimeSeconds:null,deepSleepSeconds:null,lightSleepSeconds:null,remSleepSeconds:null,awakeSleepSeconds:null};
+  const r=normalizeWellnessDaily('sleep_detail',empty,from,from);
+  assert.deepEqual(r.observations,[]);
+  assert.deepEqual(r.coverage,[{date:from,family:'sleep_detail',status:'NO_DATED_DATA'}]);
+  assert.equal(r.invalid,0);assert.equal(r.undated,0);
+  const undated=normalizeWellnessDaily('sleep_detail',{calendarDate:from,dailySleepDTO:{calendarDate:null,sleepTimeSeconds:3600}},from,from);
+  assert.deepEqual(undated.observations,[]);assert.equal(undated.undated,1);
+  const dated=normalizeWellnessDaily('sleep_detail',{calendarDate:null,calendarDateLocal:from,sleepTimeSeconds:3600},from,from);
+  assert.equal(dated.observations[0].date,from);
+  for(const date of ['',0,'2020-02-30','2020-01-01T00:00:00Z']){
+    assert.throws(()=>normalizeWellnessDaily('sleep_detail',{calendarDate:null,date},from,from),{code:'WELLNESS_DATE_INVALID'});
+  }
+  assert.throws(()=>normalizeWellnessDaily('sleep_detail',{calendarDate:null,date:to},from,from),{code:'WELLNESS_DATE_RANGE'});
+});
+test('daily client continues after HTTP 200 null sleep date and retains subsequent dated sleep',async()=>{
+  const client=await createGarminClient('synthetic-key',{fetchImpl:async(url,init)=>{
+    if(init.method==='POST')return new Response(token);
+    const u=new URL(url);
+    if(u.pathname==='/sleep-service/sleep/dailySleep'){
+      const d=u.searchParams.get('date');
+      return Response.json(d===from?{calendarDate:null,sleepTimeSeconds:null,deepSleepSeconds:null,lightSleepSeconds:null,remSleepSeconds:null,awakeSleepSeconds:null}:{calendarDate:d,sleepTimeSeconds:25200});
+    }
+    return new Response(null,{status:204});
+  }});
+  const result=await client.readWellnessDaily({from,to});
+  assert.equal(result.status,'PASS');
+  assert.deepEqual(result.coverage.filter(c=>c.family==='sleep_detail').map(c=>c.status),['NO_DATED_DATA','DATA']);
+  assert.deepEqual(result.observations.map(o=>[o.date,o.metric,o.values]),[[to,'sleep_duration',[25200]]]);
+});
