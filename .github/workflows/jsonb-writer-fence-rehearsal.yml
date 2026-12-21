@@ -16,3 +16,37 @@ jobs:
       - run: python3 -B scripts/jsonb-a02d1-host-rehearsal.py --selftest
       - run: sudo env CI=true GITHUB_ACTIONS=true python3 -B tests/jsonb-writer-fence-ingress.py
       - run: sudo env CI=true GITHUB_ACTIONS=true python3 -B tests/jsonb-shared-adapter-rehearsal.py
+      - name: Exact merged image startup without database connections
+        run: |
+          set -Eeuo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          git archive d0e83ee60d922884504a1bd39d75644d91a13a16 | tar -xf - -C "$work"
+          docker build -t sam-release-fixture:013 "$work"
+          docker run --rm --network none --no-healthcheck \
+            -e DATABASE_URL=postgresql://sport_athlete_app:synthetic@127.0.0.1:5432/sport_athlete \
+            -e AUTH_MODE=proxy -e AUTH_PROXY_SHARED_SECRET=fixture-only-proxy-secret-000000000000 \
+            -e AUTH_OWNER_SUBJECT=fixture-owner -e SAM_PERSONAL_DEPLOYMENT=true -e SAM_PERSONAL_PREVIEW=false \
+            -e PUBLIC_ORIGIN=https://sport.ratzeburg-ai.de -e APP_STATUS=active \
+            --entrypoint node sam-release-fixture:013 --input-type=module -e '
+            import {createServer} from "node:net";
+            import {spawn} from "node:child_process";
+            let contacted=false;
+            const db=createServer(s=>{contacted=true;s.destroy()});
+            await new Promise(resolve=>db.listen(5432,"127.0.0.1",resolve));
+            const app=spawn("node",["server.mjs"],{stdio:"ignore"});
+            try {
+              let healthy=false;
+              for(let i=0;i<30;i++){
+                try{const r=await fetch("http://127.0.0.1:3000/healthz");if(r.status===200&&(await r.json()).ok===true){healthy=true;break;}}catch{}
+                await new Promise(resolve=>setTimeout(resolve,200));
+              }
+              if(!healthy)throw Error("HEALTH");
+              for(const headers of [{},{"x-authentik-uid":"forged","x-sam-proxy-secret":"forged"}]){
+                if((await fetch("http://127.0.0.1:3000/api/v1/me",{headers})).status!==401)throw Error("AUTH");
+              }
+              await new Promise(resolve=>setTimeout(resolve,1500));
+              if(contacted)throw Error("STARTUP_DATABASE_CONNECTION");
+              console.log("A02D24_STARTUP_FIXTURE=PASS_EXACT_MERGED_IMAGE_NO_DB_CONTACT_UNAUTH_DENIED");
+            } finally {app.kill("SIGTERM");db.close();}
+            '
