@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "cfd9ef24ae8a45f5e0c6e322e20028784e0d457c"
+      "ref": "fd04b59f3ae464faaade329bdc72959978635e2e"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "Live migration preflight HOLD; admitted rollback image absent from local Docker again. No migration outcome accepted.",
-      "nextAction": "Verify archive and receipt digests; restore exact old image without starting container; inspect migration approval/outcome state, current Coolify pin and classify 012 under existing fences before retry. Investigate image retention separately."
+      "summary": "Rollback image reloaded and tagged, archive/receipt SHA OK, migration approval/outcome inventory empty. Classify live 012 before migration retry.",
+      "nextAction": "Classify 012 using exact main deployment pin and qualified host runner under canonical lease; if PASS, retry already authorized migration wrapper once with full fence/offsite checks. No deployment/release."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "HOLD_LIVE_MIGRATION_ROLLBACK_IMAGE_MISSING",
+    "status": "PASS_ROLLBACK_IMAGE_RESTORED_HOLD_LIVE_CLASSIFY",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Verify archive and receipt digests; restore exact old image without starting container; inspect migration approval/outcome state, current Coolify pin and classify 012 under existing fences before retry. Investigate image retention separately.",
+    "nextAction": "Classify 012 using exact main deployment pin and qualified host runner under canonical lease; if PASS, retry already authorized migration wrapper once with full fence/offsite checks. No deployment/release.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -339,6 +339,8 @@
     },
     "migrationRunnerRef": "6013a1c4eaa6639ad9ebf15a6e7c97d5382074cc",
     "migrationRunnerCI": 50767575810,
-    "migrationRunnerCIStatus": "success"
+    "migrationRunnerCIStatus": "success",
+    "migrationImageRecovery": "PASS_EXACT_IMAGE_ID_AND_ARCHIVE",
+    "migrationApprovalInventory": "NO_JSON_OR_OUTCOMES_OBSERVED"
   }
 }
