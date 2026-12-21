@@ -89,28 +89,39 @@ def backup_contract(e):
     rec.restic_env()
     check(r.run(["systemctl","is-active","hetzner-postgres-offsite.timer"],name="release-backup-timer")=="active","BACKUP_TIMER_INACTIVE")
 def dump_contract(lines,manifest):
-    # pg_dumpall COPY ledger is tab separated; skip all other private payloads.
-    in_sport=False; in_ledger=False; ledger=[]; sport_count=0; constraints=set()
+    # Verify exact table-qualified constraint identities; PG emits CHECKs
+    # inside CREATE TABLE, and may repeat the same name on different tables.
+    # COPY payloads are never interpreted as DDL or printed.
+    in_sport=False; copy_kind=None; ledger=[]; sport_count=0; constraints=set(); table=None
     for line in lines:
         if isinstance(line,bytes):line=line.decode("utf-8")
         line=line.rstrip("\r\n")
+        if copy_kind is not None:
+            if line=="\\.":copy_kind=None;continue
+            if copy_kind=="ledger":
+                fields=line.split("\t")
+                check(len(fields)==3,"DUMP_LEDGER_ROW")
+                ledger.append((fields[0],fields[1]))
+            continue
         if line.startswith("\\connect "):
-            if in_ledger:check(False,"DUMP_LEDGER_UNTERMINATED")
             in_sport=line in ("\\connect sport_athlete",'\\connect "sport_athlete"')
             if in_sport:sport_count+=1
+            table=None
             continue
         if not in_sport:continue
-        if in_ledger:
-            if line=="\\.":in_ledger=False;continue
-            fields=line.split("\t")
-            check(len(fields)==3,"DUMP_LEDGER_ROW")
-            ledger.append((fields[0],fields[1]));continue
-        if re.fullmatch(r"COPY public\.schema_migrations \(migration_name, sha256, applied_at\) FROM stdin;",line):
-            in_ledger=True
-        match=re.search(r"\bADD CONSTRAINT (ck_jsonb_[a-z0-9_]+)\b",line)
-        if match:constraints.add(match.group(1))
-    check(sport_count==1 and not in_ledger and sorted(ledger)==sorted(manifest) and len(ledger)==13,"REGULAR_BACKUP_LEDGER_013")
-    check(len(constraints)==33,"REGULAR_BACKUP_CONSTRAINTS_33")
+        if line.startswith("COPY ") and line.endswith(" FROM stdin;"):
+            copy_kind="ledger" if line=="COPY public.schema_migrations (migration_name, sha256, applied_at) FROM stdin;" else "other"
+            continue
+        match=re.match(r"^(?:CREATE TABLE |ALTER TABLE (?:ONLY )?)public\.([a-z0-9_]+)\b",line)
+        if match:table=match.group(1)
+        match=re.match(r"^\s*(?:ALTER TABLE (?:ONLY )?public\.[a-z0-9_]+\s+)?(?:ADD )?CONSTRAINT (ck_jsonb_[a-z0-9_]+)\s+CHECK\b",line)
+        if match:
+            check(table is not None and (table,match.group(1)) not in constraints,"DUMP_CONSTRAINT_SCOPE")
+            constraints.add((table,match.group(1)))
+        if line.endswith(";"):table=None
+    check(sport_count==1 and copy_kind is None and sorted(ledger)==sorted(manifest) and len(ledger)==13,"REGULAR_BACKUP_LEDGER_013")
+    expected={(x.split("|")[1],x.split("|")[2]) for x in r.constraint_lines()}
+    check(constraints==expected and len(constraints)==33,"REGULAR_BACKUP_CONSTRAINTS_33")
 def backup_receipt(e):
     backup_contract(e)
     receipt=W/"release-backup.json"
