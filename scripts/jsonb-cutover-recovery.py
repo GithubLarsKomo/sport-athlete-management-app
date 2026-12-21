@@ -33,7 +33,9 @@ def prepared_audit(t,e,expected_prepared):
     approvals=list(WORK.glob("consumed-prepare-*.json"))
     check(len(approvals)==1 and not (WORK/"approval-prepare.json").exists(),"PREPARE_APPROVAL_STATE")
     approval=load(approvals[0])
-    a.approval_contract(approval,"prepare",t.pins())
+    # Prepare was approved with the OLD deployment pin, even when the
+    # later migration target is pinned to the reviewed merged revision.
+    a.approval_contract(approval,"prepare",{**t.pins(),"deployment_pin":e["old_revision"]})
     check(approvals[0].name=="consumed-prepare-"+approval["approval_id"]+".json","APPROVAL_IDENTITY")
     t.fence(t.source_oid,stage_oid=prepared["stage_oid"])
     emit("A02D22_STAGE_AWARE_FENCE","PASS")
