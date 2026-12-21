@@ -4,7 +4,7 @@ Reuse the qualified original release contracts; never replay 013, restore data,
 delete the original release intent, or modify Coolify through its database.
 No credential value, verifier or authenticated response is emitted.
 """
-import argparse, getpass, importlib.util, json, os, re, secrets, signal, subprocess, sys, threading, time
+import argparse, getpass, importlib.util, json, os, re, secrets, select, signal, subprocess, sys, termios, threading, time
 from pathlib import Path
 
 spec=importlib.util.spec_from_file_location("original_release",Path(__file__).with_name("jsonb-cutover-release-oneshot.py"))
@@ -16,6 +16,40 @@ IMAGE_ID="sha256:09d8c3556890c03ec454694f419de68e23da6d40e4ede35a05137b34b1d5307
 
 def check(v,c):a.check(v,c)
 def emit(k,v):print("A02D24R_"+k+"="+str(v),flush=True)
+
+def wait_checkpoint(fd,expected,seconds):
+    deadline=time.monotonic()+seconds
+    pending=b""
+    while True:
+        remaining=deadline-time.monotonic()
+        check(remaining>0,"OPERATOR_CHECKPOINT_HOLD")
+        ready,_,_=select.select([fd],[],[],remaining)
+        check(bool(ready),"OPERATOR_CHECKPOINT_HOLD")
+        chunk=os.read(fd,4096)
+        check(bool(chunk),"OPERATOR_TERMINAL_EOF")
+        pending+=chunk
+        while b"\n" in pending:
+            line,pending=pending.split(b"\n",1)
+            if line.strip()==expected.encode("ascii"):
+                return
+            # A pasted newline or other non-confirmation is not authorization
+            # and must not prematurely terminate a valid interactive session.
+            print("Waiting for exact confirmation: "+expected,flush=True)
+        check(len(pending)<=4096,"OPERATOR_INPUT_TOO_LONG")
+
+def tty_prompt(message,expected,seconds=900):
+    # Read the controlling terminal directly, independent of shell stdin
+    # and Python text buffering. Discard input queued before the prompt.
+    fd=os.open("/dev/tty",os.O_RDONLY|os.O_NOCTTY)
+    try:
+        check(os.isatty(fd),"INTERACTIVE_TERMINAL_REQUIRED")
+        termios.tcflush(fd,termios.TCIFLUSH)
+        print(message+"\nType "+expected+" within "+str(seconds)+" seconds:",flush=True)
+        wait_checkpoint(fd,expected,seconds)
+    finally:
+        os.close(fd)
+
+o.prompt=tty_prompt
 
 def validate_intent(i,b,backup_sha):
     check(i.get("main")==b.get("main")==m.MAIN,"ORIGINAL_RELEASE_MAIN")
