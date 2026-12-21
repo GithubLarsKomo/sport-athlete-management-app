@@ -16,7 +16,8 @@ if(!['baseline','exercise'].includes(mode))throw Error('INVALID_CI_MODE');
 const db=createDatabase(loadConfig());
 const files=await loadMigrations();
 const legacy=files.slice(0,12), migration=files[12];
-assert.equal(files.length,13);
+assert.equal(files.length,14);
+assert.equal(files[13].name,'014_garmin_wellness.sql');
 assert.equal(legacy.at(-1).name,'012_garmin_sync_control.sql');
 assert.equal(migration.name,jsonbNormalizationMigration);
 assert.deepEqual(migration.statements,jsonbNormalizationStatements());
@@ -125,7 +126,7 @@ try {
       assert.deepEqual(await rawSnapshot(),rawBefore,'NEGATIVE_ATOMIC_ROLLBACK_MISMATCH');
       console.log('JSONB_UPGRADE_NEGATIVE_'+name.toUpperCase()+'=PASS');
     }
-    realMigrator('1 newly applied, 13 known');
+    realMigrator('2 newly applied, 14 known');
     await verifyLedger(db,files);
     const after=await db.transaction(async q=>{
       await q.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
@@ -143,7 +144,7 @@ try {
       await q.query("UPDATE public.audit_log SET details_json=to_jsonb(?::text) WHERE actor_subject='synthetic-jsonb-upgrade' AND event_type='synthetic.legacy'",[JSON.stringify({ok:true})]);
     }),e=>e?.code==='23514');
     console.log('JSONB_OLD_WRITER_REJECTED=PASS');
-    realMigrator('0 newly applied, 13 known');
+    realMigrator('0 newly applied, 14 known');
     await verifyLedger(db,files);
     assert.deepEqual(await rawSnapshot(),after,'REPLAY_MUTATION');
     console.log('JSONB_UPGRADE_IDEMPOTENT_LEDGER=PASS');

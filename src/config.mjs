@@ -117,7 +117,7 @@ export function loadConfig() {
   if (config.personal.preview && !config.personal.enabled) throw new Error('PERSONAL_PREVIEW_REQUIRES_PERSONAL_DEPLOYMENT');
   if (config.personal.enabled) {
     if (nodeEnv !== 'production' || authMode !== 'proxy' || !/^[A-Za-z0-9_.:@-]{1,64}$/.test(config.auth.ownerSubject)) throw new Error('PERSONAL_DEPLOYMENT_OWNER_REQUIRED');
-    if (config.personal.preview && (config.concept2.accessToken || config.specialist.serviceSecret || config.skillz.adaptationUrl || config.skillz.specialistUrl || config.skillz.token || config.skillz.specialistToken || env('GARMIN_PERSONAL_ATHLETE_ID') || ['GARMIN_SCHEDULED_SYNC_ENABLED','GARMIN_PRODUCTION_RELEASE_ENABLED','GARMIN_SYNC_CONTROL_ENABLED'].some(k=>env(k,'false')!=='false'))) throw new Error('PERSONAL_PREVIEW_EXTERNAL_INTEGRATION_DISABLED');
+    if (config.personal.preview && (config.concept2.accessToken || config.specialist.serviceSecret || config.skillz.adaptationUrl || config.skillz.specialistUrl || config.skillz.token || config.skillz.specialistToken || env('GARMIN_PERSONAL_ATHLETE_ID') || ['GARMIN_SCHEDULED_SYNC_ENABLED','GARMIN_PRODUCTION_RELEASE_ENABLED','GARMIN_SYNC_CONTROL_ENABLED','GARMIN_WELLNESS_IMPORT_ENABLED','GARMIN_WELLNESS_SCHEDULED_SYNC_ENABLED'].some(k=>env(k,'false')!=='false'))) throw new Error('PERSONAL_PREVIEW_EXTERNAL_INTEGRATION_DISABLED');
   }
   if (nodeEnv === 'production') {
     config.publicOrigin = validateProductionOrigin(config.publicOrigin);

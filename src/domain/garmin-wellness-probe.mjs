@@ -14,7 +14,7 @@ export function validateWellnessRange(from,to,today=new Date().toISOString().sli
      Date.parse(to)-Date.parse(from)>6*day||to>=today)fail('WELLNESS_RANGE');
   return (Date.parse(to)-Date.parse(from))/day+1;
 }
-const specs=Object.freeze({
+export const wellnessEndpointSpecs=Object.freeze({
   daily_summary:{
     range:true,path:(a,b)=>'/usersummary-service/v2/dailysummaries?'+new URLSearchParams({startDate:a,endDate:b}),
     fields:['restingHeartRate','minHeartRate','maxHeartRate','totalSteps','totalKilocalories','activeKilocalories','bmrKilocalories','averageStressLevel','maxStressLevel','averageRespirationValue','lowestRespirationValue','highestRespirationValue','avgWakingRespirationValue','averageSpO2','lowestSpO2','bodyBatteryChargedValue','bodyBatteryDrainedValue','sleepingSeconds','moderateIntensityMinutes','vigorousIntensityMinutes']
@@ -66,8 +66,8 @@ const type=x=>x===null?'null':Array.isArray(x)?'array':typeof x;
 const empty=()=>({present:0,non_null:0,types:{},days:new Set(),nonNullDays:new Set()});
 
 export function summarizeWellness(family,payload,from,to){
-  if(!own(specs,family))fail('WELLNESS_FAMILY');
-  const spec=specs[family],days=validateWellnessRange(from,to);
+  if(!own(wellnessEndpointSpecs,family))fail('WELLNESS_FAMILY');
+  const spec=wellnessEndpointSpecs[family],days=validateWellnessRange(from,to);
   const fields=new Map(spec.fields.map(k=>[k,empty()]));
   const covered=new Set();
   let nodes=0,records=0,undated=0,invalidDates=0,unknown=0;
@@ -127,7 +127,7 @@ export function summarizeWellness(family,payload,from,to){
 export async function probeWellnessWindow({from,to,readJson}){
   validateWellnessRange(from,to);
   const families=[];
-  for(const [family,spec] of Object.entries(specs)){
+  for(const [family,spec] of Object.entries(wellnessEndpointSpecs)){
     const start=spec.range?from:to;
     let payload;
     try{

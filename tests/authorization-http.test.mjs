@@ -309,3 +309,28 @@ test('weekly plan-vs-actual endpoint routes the authenticated Athlete scope and 
     assert.equal(calls.length, 1);
   });
 });
+
+test('wellness is owner scoped and excluded from coach export',async()=>{
+  let reads=0,exportOptions;
+  const repo={
+    async resolvePrincipal(identity){return {...identity,role:'coach',athleteId:null};},
+    async coachCanAccess(){return true;},async audit(){},
+    async listWellness(){reads++;return {};},
+    async getAthleteDataExportSource(_id,options){exportOptions=options;return {journal:{}};}
+  };
+  await withServer(repo,async port=>{
+    const headers={'x-sam-target-athlete':'athlete-a'};
+    const denied=await fetch('http://127.0.0.1:'+port+'/api/v1/wellness',{headers});
+    assert.equal(denied.status,403);assert.equal(reads,0);
+    const exp=await fetch('http://127.0.0.1:'+port+'/api/v1/data/export',{headers});
+    assert.equal(exp.status,200);assert.equal(exportOptions.includeWellness,false);
+  });
+  const athlete={async resolvePrincipal(identity){return {...identity,role:'athlete',athleteId:'athlete-a'};},
+    async listWellness(id,range){assert.equal(id,'athlete-a');reads++;return range.from==='bad'?null:{observations:[]};}};
+  await withServer(athlete,async port=>{
+    assert.equal((await fetch('http://127.0.0.1:'+port+'/api/v1/wellness')).status,200);
+    assert.equal((await fetch('http://127.0.0.1:'+port+'/api/v1/wellness?from=bad')).status,400);
+    assert.equal((await fetch('http://127.0.0.1:'+port+'/api/v1/wellness',{headers:{'x-sam-target-athlete':'athlete-b'}})).status,403);
+  });
+  assert.equal(reads,2);
+});

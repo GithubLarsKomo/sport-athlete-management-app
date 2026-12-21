@@ -17,7 +17,7 @@ function mapRows(rows, jsonFields = {}) {
 
 export function createDataExportRepository(db) {
   return {
-    async getAthleteDataExportSource(athleteId) {
+    async getAthleteDataExportSource(athleteId, {includeWellness=true}={}) {
       const accountRows = await db.query(
         'SELECT id AS athlete_id, email, display_name, timezone, active, created_at, updated_at FROM athletes WHERE id=? LIMIT 1',
         [athleteId]
@@ -81,6 +81,10 @@ export function createDataExportRepository(db) {
         "SELECT cursor_value, updated_at FROM activity_import_cursors WHERE athlete_id=? AND provider='garmin' AND cursor_key='history_window_v1'",
         [athleteId]
       );
+      const [wellnessSchema]=await db.query("SELECT to_regclass('public.garmin_wellness_sync') IS NOT NULL AS present");
+      const wellnessObservations=includeWellness&&wellnessSchema?.present?await db.query('SELECT local_date::text,family,variant,source_field,metric_code,unit,value,imported_at FROM garmin_wellness_observations WHERE athlete_id=? ORDER BY local_date,family,variant,source_field,value',[athleteId]):[];
+      const wellnessCoverage=includeWellness&&wellnessSchema?.present?await db.query('SELECT local_date::text,family,status,checked_at FROM garmin_wellness_coverage WHERE athlete_id=? ORDER BY local_date,family',[athleteId]):[];
+      const wellnessSync=includeWellness&&wellnessSchema?.present?await db.query('SELECT first_date::text,through_date::text,state,hold_reason,updated_at FROM garmin_wellness_sync WHERE athlete_id=?',[athleteId]):[];
       const journalEntries = await db.query(
         'SELECT activity_id, session_rpe, expectation_match, pain_0_10, comment, deviations_json, authored_by_subject, finalized_at, created_at, updated_at FROM activity_journal_entries WHERE athlete_id=? ORDER BY created_at, activity_id',
         [athleteId]
@@ -139,6 +143,9 @@ export function createDataExportRepository(db) {
           activity_sources: mapRows(activitySources, { summary_json: 'summary' }),
           garmin_personal_bindings: garminBindings,
           garmin_history_windows: mapRows(garminWindows, {cursor_value:'checkpoint'}),
+          garmin_wellness_observations: wellnessObservations,
+          garmin_wellness_coverage: wellnessCoverage,
+          garmin_wellness_sync: wellnessSync,
           entries: mapRows(journalEntries, { deviations_json: 'deviations' }),
           coach_notes: coachNotes
         },
