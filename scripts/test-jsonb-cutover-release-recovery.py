@@ -113,6 +113,20 @@ class ProbeTests(unittest.TestCase):
         with mock.patch.object(s.secrets,"token_hex",return_value=token), mock.patch.object(s.o,"docker",side_effect=[s.IMAGE_ID,"10.0.0.5",cid+"|wrong"]) as docker, mock.patch.object(s.r,"run",return_value=json.dumps(v)):
             with self.assertRaises(HOLD):s.probe({"container":"synthetic"},A)
             self.assertEqual(docker.call_count,3)
+    def test_rebuilt_image_requires_exact_source_before_password(self):
+        image="sha256:"+"f"*64
+        v={"status":"PREPARATION_REQUIRED","reason":"ATHLETE_NOT_CONFIGURED","addr":"10.0.0.5"}
+        with mock.patch.object(s.o,"docker",side_effect=[image,"10.0.0.5",""]), mock.patch.object(s.o,"image_manifest",return_value={"server.mjs":"fixture"}), mock.patch.object(s.r,"run",side_effect=["MATCH",json.dumps(v)]) as run:
+            s.probe({"container":"synthetic"},A)
+            first,second=run.call_args_list
+            self.assertIn("none",first.args[0])
+            self.assertNotIn(A.encode(),first.kwargs["data"])
+            self.assertIn(image,second.args[0])
+            self.assertEqual(second.kwargs["data"],A.encode())
+        with mock.patch.object(s.o,"docker",return_value=image), mock.patch.object(s.o,"image_manifest",return_value={"server.mjs":"fixture"}), mock.patch.object(s.r,"run",return_value="WRONG") as run:
+            with self.assertRaises(HOLD):s.probe({"container":"synthetic"},A)
+            self.assertEqual(run.call_count,1)
+            self.assertNotIn(A.encode(),run.call_args.kwargs["data"])
     def test_wrong_image_fails_before_network_probe(self):
         with mock.patch.object(s.o,"docker",return_value="wrong"), mock.patch.object(s.r,"run") as run:
             with self.assertRaises(HOLD):s.probe({"container":"synthetic"},A)
