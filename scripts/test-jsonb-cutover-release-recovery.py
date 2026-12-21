@@ -89,8 +89,8 @@ class BoundaryTests(unittest.TestCase):
             p(s.r,"MONITOR",new=None);p(s.r,"monitor",return_value=None)
             p(s.a,"Lease",return_value=contextlib.nullcontext("lease"))
             p(s.o,"preflight");p(s.o,"db_pin");p(s.o,"runtime_acl");p(s.o,"historical")
-            p(s,"verifier",side_effect=[A,B if rotate else A])
-            p(s.o,"read_routes",side_effect=[(A,"ping"),(B if rotate else A,"ping"),(B,"ping")])
+            p(s,"verifier",side_effect=[A,B if rotate else A,B if rotate else A])
+            p(s.o,"read_routes",side_effect=[(A,"ping"),(B if rotate else A,"ping"),(B if rotate else A,"ping")])
             p(s.inv,"psql",return_value="true")
             p(s.o,"backup_receipt",return_value=B);p(s.o,"prompt")
             p(s.getpass,"getpass",return_value=A)
@@ -109,6 +109,11 @@ class BoundaryTests(unittest.TestCase):
             with self.assertRaises(HOLD):s.main()
             sql.assert_not_called();fail.assert_not_called()
             self.assertFalse((w/"release-recovery-intent.json").exists())
+    def test_prior_rotation_attestation_reaches_guarded_login(self):
+        with self.fixture(["--confirm","SPORT_RELEASE_RECOVERY_013","--external-writers-frozen","--rotation-already-completed"],rotate=False) as (w,sql,fail):
+            with self.assertRaises(HOLD):s.main()
+            sql.assert_called_once();fail.assert_called_once()
+            self.assertEqual(json.loads((w/"release-recovery-intent.json").read_text())["rotation_mode"],"prior_operator_attestation")
     def test_failure_after_intent_always_refences(self):
         with self.fixture(["--confirm","SPORT_RELEASE_RECOVERY_013","--external-writers-frozen"]) as (w,sql,fail):
             with self.assertRaises(HOLD):s.main()
