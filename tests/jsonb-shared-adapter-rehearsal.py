@@ -216,6 +216,54 @@ try:
         sql("postgres","ALTER DATABASE sport_athlete CONNECTION LIMIT -1;","fixture-unknown-reset")
         assert adapter.classify()=="COMMITTED_013"
         print("A02D2E_COMMIT_CLASSIFICATION=PASS_ABORTED_COMMITTED_WITHOUT_RECEIPT_UNKNOWN",flush=True)
+        # Real PG18 release-role transition and pg_dumpall coverage of the
+        # exact migrated 013 database, while stage stays sealed.
+        spec=importlib.util.spec_from_file_location("release",root/"scripts/jsonb-cutover-release-oneshot.py")
+        release=importlib.util.module_from_spec(spec);spec.loader.exec_module(release)
+        rp={"system_identifier":sysid,"source_oid":oid}
+        old_catalog=release.f.role_catalog(pg)
+        try:sql("sport_athlete",release.role_sql({**rp,"source_oid":str(int(oid)+1)},True,adapter.stage_oid),"fixture-release-wrong-db")
+        except r.Hold:pass
+        else:raise AssertionError("Wrong release database accepted")
+        assert sql("postgres","SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_athlete_app';","fixture-release-login-original")=="f"
+        sql("sport_athlete",release.role_sql(rp,True,adapter.stage_oid),"fixture-release-login")
+        assert sql("postgres","SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_athlete_app';","fixture-release-login-enabled")=="t"
+        assert sql("postgres","SELECT rolcanlogin FROM pg_roles WHERE rolname='sport_athlete_migrator';","fixture-release-owner-still-disabled")=="f"
+        assert release.f.role_catalog(pg)==old_catalog
+        assert siblings()==sibling_before
+        sql("sport_athlete",release.role_sql(rp,False,adapter.stage_oid),"fixture-release-refence")
+        t.fence(oid,stage_oid=adapter.stage_oid)
+        assert release.f.role_catalog(pg)==old_catalog and adapter.classify()=="COMMITTED_013"
+        dump=r.WORK/"fixture-regular-pg-dumpall.sql"
+        r.run(r.DOCKER+["exec",pg,"pg_dumpall","--no-role-passwords","-U","postgres"],output=dump,name="fixture-release-dumpall",limit=120)
+        with dump.open("rb") as stream:release.dump_contract(stream,r.manifest())
+        def release_reject(fn,code):
+            try:fn()
+            except release.r.Hold as exc:assert str(exc)==code,(str(exc),code)
+            else:raise AssertionError("Expected "+code)
+        with dump.open("rb") as stream:
+            release_reject(lambda:release.dump_contract(stream,[(n,"0"*64) for n,h in r.manifest()]),"REGULAR_BACKUP_LEDGER_013")
+        dump.unlink()
+        # Verify the exact ordered auth chain and reject a bypass or secret
+        # injection before ForwardAuth. No real credentials in the fixture.
+        import copy
+        host=release.f.HOST
+        local="http://fixture-outpost:9000"
+        doc={"http":{"middlewares":{
+            "sport-preview-chain":{"chain":{"middlewares":["sport-preview-strip","sport-preview-auth","sport-preview-inject"]}},
+            "sport-preview-strip":{"headers":{"customRequestHeaders":{x:"" for x in ("X-Sam-Proxy-Secret","X-Authentik-Uid","X-Authentik-Email","X-Authentik-Name","X-Authentik-Jwt","X-Authentik-Username","X-Authentik-Groups","X-Sam-Target-Athlete")}}},
+            "sport-preview-auth":{"forwardAuth":{"address":local+"/outpost.goauthentik.io/auth/traefik","trustForwardHeader":False,"authRequestHeaders":["Cookie","User-Agent","Accept"],"authResponseHeaders":["X-Authentik-Uid"]}},
+            "sport-preview-inject":{"headers":{"customRequestHeaders":{"X-Sam-Proxy-Secret":"fixture-only-secret-not-production-0000"}}}
+        }}}
+        cb={"http":{"routers":{"outpost":{"rule":"Host("+chr(96)+host+chr(96)+") && PathPrefix("+chr(96)+"/outpost.goauthentik.io/"+chr(96)+")","entryPoints":["https"],"priority":10000,"tls":{},"middlewares":["sport-preview-strip"],"service":"outpost"}},"services":{"outpost":{"loadBalancer":{"servers":[{"url":local}]}}}}}
+        assert release.route_contract(doc,cb)[1]==local+"/outpost.goauthentik.io/ping"
+        bad=copy.deepcopy(doc);bad["http"]["middlewares"]["sport-preview-chain"]["chain"]["middlewares"].reverse()
+        release_reject(lambda:release.route_contract(bad,cb),"AUTH_CHAIN_ORDER")
+        bad=copy.deepcopy(doc);bad["http"]["middlewares"]["sport-preview-auth"]["forwardAuth"]["trustForwardHeader"]=True
+        release_reject(lambda:release.route_contract(bad,cb),"AUTH_FORWARD_CONTRACT")
+        bad=copy.deepcopy(cb);bad["http"]["routers"]["outpost"]["middlewares"]=["sport-preview-inject"]
+        release_reject(lambda:release.route_contract(doc,bad),"OUTPOST_ROUTER_CONTRACT")
+        print("A02D24_RELEASE_FIXTURE=PASS_REAL_ROLE_TRANSITION_013_DUMPALL_AUTH_CHAIN_NEGATIVES",flush=True)
         assert adapter.rollback(fixture_swap_fault=True)=="SWAP_ABORTED"
         assert runner.execute_phase(t,"rollback",prepared_sha)=="RESTORED_012"
         assert t.inventory()=={"sport_athlete":{"oid":adapter.stage_oid,"allow":True},"sport_athlete_rb_quarantine":{"oid":oid,"allow":False}}
