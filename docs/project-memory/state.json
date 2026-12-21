@@ -178,7 +178,7 @@
       "type": "engineering-event",
       "path": "docs/project-memory/events/EVT-20261218-analytics-jsonb-writer-fence.md",
       "status": "partial",
-      "ref": "3b73b372776482a84fa714bd3aa22b08193e6668"
+      "ref": "4557244b39c1a3c37f114cc3dea9770841335b55"
     }
   ],
   "decisions": [
@@ -203,8 +203,8 @@
     {
       "id": "OPEN-ANALYTICS-A0-LIVE",
       "type": "pending",
-      "summary": "PR #54 merged; exact tree/main verified; post-merge CI and migration gate pending.",
-      "nextAction": "Verify exact merged main push CI. Then separately authorize migration phase, revalidate live fences and recovery, bind deployment pin to qualified merged tree, and execute only approved migration. No app start or writer release."
+      "summary": "Merged main exact CI PASS; controlled migration authorized, live execution pending.",
+      "nextAction": "Verify exact ops CI; set only Coolify commit pin to merged main without deployment; execute pinned migration wrapper under explicit operator external-writer exclusion, check offsite package, classify outcome and retain fences. No repeat or automatic rollback/release."
     }
   ],
   "lastVerified": {
@@ -217,14 +217,14 @@
   },
   "analyticsWorkstream": {
     "stage": "wayfinding",
-    "status": "PASS_CONTROLLED_MERGE_HOLD_MAIN_CI_MIGRATION",
+    "status": "PASS_MERGED_MAIN_CI_HOLD_LIVE_MIGRATION",
     "handoff": "docs/wayfinding/sport-analytics-a0-handoff.json",
     "baseline": "4ec08af48027661d41484453f4d3494b38468b93",
     "globalDeliveryState": "stale-review; reconcile separately",
     "liveBaseline": "c30cdf2b3ce3e79b51b59a82b7964f68da6cde6d",
     "repairBranch": "fix/jsonb-persistence-a02-20261218",
     "repairRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
-    "nextAction": "Verify exact merged main push CI. Then separately authorize migration phase, revalidate live fences and recovery, bind deployment pin to qualified merged tree, and execute only approved migration. No app start or writer release.",
+    "nextAction": "Verify exact ops CI; set only Coolify commit pin to merged main without deployment; execute pinned migration wrapper under explicit operator external-writer exclusion, check offsite package, classify outcome and retain fences. No repeat or automatic rollback/release.",
     "repairPR": 54,
     "liveInventory": "PASS_READONLY_CAPTURE",
     "qualifiedCodeRef": "fbe5fb7e90368f08bb9357b2e9b89e8ba1c8718a",
@@ -328,6 +328,16 @@
       "tree": "059b72ebd9d7b401a2dee783df3da68239585c68",
       "verified": true,
       "date": "2026-12-20"
-    }
+    },
+    "mergedMainCI": 50680193866,
+    "mergedMainCIStatus": "success",
+    "migrationAuthorization": {
+      "approved": true,
+      "main": "d0e83ee60d922884504a1bd39d75644d91a13a16",
+      "action": "migrate_012_to_013_only",
+      "date": "2026-12-21"
+    },
+    "migrationRunnerRef": "6013a1c4eaa6639ad9ebf15a6e7c97d5382074cc",
+    "migrationRunnerCI": 50767575810
   }
 }
