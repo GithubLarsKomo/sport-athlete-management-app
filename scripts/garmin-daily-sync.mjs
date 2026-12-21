@@ -6,6 +6,7 @@ import {readProductionGarminKey} from '../src/domain/garmin-production-key.mjs';
 import {runRecentSync} from '../src/persistence/garmin-recent-sync.mjs';
 import {runWellnessImport} from '../src/persistence/garmin-wellness-history.mjs';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {assertWellnessTarget} from './garmin-wellness-target.mjs';
 let db,result;
 try{
   const owner=process.env.AUTH_OWNER_SUBJECT;
@@ -14,7 +15,9 @@ try{
     ['GARMIN_MANUAL_IMPORT_ENABLED','GARMIN_SYNC_CONTROL_ENABLED'].every(k=>process.env[k]==='false')&&process.env.GARMIN_WELLNESS_IMPORT_ENABLED!=='true';
   if(!configOk)result={status:'BLOCKED',reason:'GARMIN_DAILY_GUARD'};
   else{
-    db=createDatabase(loadConfig());
+    const config=loadConfig();
+    await assertWellnessTarget(config,owner,{daily:true});
+    db=createDatabase(config);
     // Avoid starting activity imports when wellness history is uninitialized
     // or an operator has not resolved a prior wellness HOLD.
     const [state]=await db.query("SELECT state,through_date FROM garmin_wellness_sync WHERE athlete_id=?",[owner]);

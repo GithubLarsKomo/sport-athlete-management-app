@@ -7,6 +7,13 @@ const pass=extra=>({status:'PASS',...extra});
 const code=e=>e instanceof GarminError&&/^[A-Z][A-Z0-9_]{0,63}$/.test(e.code)?e.code:'WELLNESS_UNEXPECTED';
 const validOwner=id=>typeof id==='string'&&/^[A-Za-z0-9_.:@-]{1,64}$/.test(id);
 
+function validObservation(row,window){
+  return row&&WELLNESS_FAMILIES.includes(row.family)&&wellnessDateValid(row.date)&&row.date>=window.from&&row.date<=window.to&&
+    ['default','generic','cycling'].includes(row.variant)&&/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(row.field)&&/^[a-z][a-z0-9_]{0,63}$/.test(row.metric)&&
+    ['bpm','%','score','s','ms','count','ml/kg/min','kg','kg/m2'].includes(row.unit)&&Array.isArray(row.values)&&row.values.length>=1&&row.values.length<=16&&
+    row.values.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=1e9&&(i===0||v>row.values[i-1]));
+}
+
 // Existing shared Garmin operation lock; a single bounded window in one DB
 // transaction. Remote calls are reads. A provider failure commits only HOLD,
 // never partial observations or a cursor advance.
@@ -47,6 +54,13 @@ export async function runWellnessImport({db,athleteId,mode,start,target,enabled=
           if(!expected.delete(row.date+'|'+row.family)||!['DATA','NO_CONTENT','NOT_FOUND','NO_DATED_DATA'].includes(row.status))throw new GarminError('WELLNESS_COVERAGE_INVALID');
         }
         if(expected.size||!Array.isArray(fetched.observations))throw new GarminError('WELLNESS_COVERAGE_INVALID');
+        const keys=new Set(),covered=new Set(fetched.coverage.filter(c=>c.status==='DATA').map(c=>c.date+'|'+c.family));
+        for(const row of fetched.observations){
+          if(!validObservation(row,window)||!covered.has(row.date+'|'+row.family))throw new GarminError('WELLNESS_NORMALIZED_INVALID');
+          const k=[row.date,row.family,row.variant,row.field].join('|');
+          if(keys.has(k))throw new GarminError('WELLNESS_NORMALIZED_DUPLICATE');
+          keys.add(k);
+        }
       }catch(e){
         const reason=code(e);
         await conn.query("UPDATE garmin_wellness_sync SET state='hold',hold_reason=?,updated_at=CURRENT_TIMESTAMP WHERE athlete_id=?",[reason,athleteId]);
@@ -54,7 +68,6 @@ export async function runWellnessImport({db,athleteId,mode,start,target,enabled=
       }
       let values=0,changed=0;
       for(const row of fetched.observations){
-        if(!WELLNESS_FAMILIES.includes(row.family)||!wellnessDateValid(row.date)||row.date<window.from||row.date>window.to||!Array.isArray(row.values)||row.values.length<1||row.values.length>16||row.values.some(v=>!Number.isFinite(v)||v<0||v>1e9))throw new GarminError('WELLNESS_NORMALIZED_INVALID');
         const key=[athleteId,row.date,row.family,row.variant,row.field];
         const old=await conn.query('SELECT value,metric_code,unit FROM garmin_wellness_observations WHERE athlete_id=? AND local_date=? AND family=? AND variant=? AND source_field=? ORDER BY value',key);
         values+=row.values.length;

@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,createHash} from 'node:crypto';
+import {loadConfig} from '../src/config.mjs';
+import {createDatabase} from '../src/persistence/db.mjs';
+import {createRepository} from '../src/persistence/repository.mjs';
+import {createDataExportRepository} from '../src/persistence/data-export-repository.mjs';
+import {createWellnessRepository} from '../src/persistence/wellness-repository.mjs';
+import {bindGarminAccount,syncGarminWindow} from '../src/persistence/garmin-window-sync.mjs';
+import {controlGarminSync} from '../src/persistence/garmin-sync-admin.mjs';
+import {runWellnessImport,resumeWellnessHold} from '../src/persistence/garmin-wellness-history.mjs';
+import {wellnessDays,WELLNESS_FAMILIES} from '../src/domain/garmin-wellness-history.mjs';
+const db=createDatabase(loadConfig()),repo=createRepository(db),privacy=createDataExportRepository(db),wellness=createWellnessRepository(db);
+test.after(async()=>db.close());
+test('real PG: contiguous history, replay, shared lock, provider HOLD, export and deletion',{skip:process.env.JSONB_CI_LEGACY_SCHEMA==='1'},async()=>{
+  const athleteId='wellness-history-'+randomUUID(),fp=createHash('sha256').update(athleteId).digest('hex');
+  const first='2020-01-01',today='2020-01-05';
+  await repo.ensureAthlete({subject:athleteId,athleteId,email:null,displayName:'Synthetic history'});
+  const activityClient={accountFingerprint:async()=>fp,listPage:async()=>['12345'],listWindowPage:async()=>[]};
+  const client={accountFingerprint:async()=>fp,readWellnessDaily:async({from,to})=>{
+    const days=wellnessDays(from,to);
+    return {status:'PASS',observations:days.map(date=>({date,family:'daily_summary',variant:'default',field:'restingHeartRate',metric:'resting_hr',unit:'bpm',values:[50]})),
+      coverage:days.flatMap(date=>WELLNESS_FAMILIES.map(family=>({date,family,status:family==='daily_summary'?'DATA':'NO_CONTENT'})))};
+  }};
+  const run=opts=>runWellnessImport({db,athleteId,mode:'history',start:first,target:'2020-01-03',today,enabled:true,clientFactory:async()=>client,...opts});
+  try{
+    await bindGarminAccount({db,client:activityClient,athleteId,profileDate:first,referenceId:'12345'});
+    await syncGarminWindow({db,client:activityClient,athleteId,profileDate:first,from:first,to:first,apply:true});
+    const lock=await db.withGarminExclusive(athleteId,async()=>{
+      assert.equal((await run({clientFactory:()=>assert.fail('provider called under competing lock')})).reason,'WELLNESS_LOCK_BUSY');
+    });
+    assert.equal(lock.acquired,true);
+    const r=await run({});assert.equal(r.status,'PASS');assert.equal(r.scalar_values,3);assert.equal(r.complete,true);
+    assert.equal((await run({clientFactory:()=>assert.fail('no-op must not contact provider')})).windows,0);
+    const before=await wellness.listWellness(athleteId,{from:first,through:'2020-01-03'});
+    assert.equal(before.observations.length,3);assert.equal(before.coverage.length,30);
+    assert.equal(before.sync.through_date,'2020-01-03');
+    const exp=await privacy.getAthleteDataExportSource(athleteId);
+    assert.equal(exp.journal.garmin_wellness_observations.length,3);
+    const coach=await privacy.getAthleteDataExportSource(athleteId,{includeWellness:false});
+    assert.deepEqual(coach.journal.garmin_wellness_observations,[]);
+    const denied=await run({target:'2020-01-04',today:'2020-01-06',clientFactory:async()=>({accountFingerprint:async()=>'f'.repeat(64),readWellnessDaily:()=>assert.fail('wrong account')})});
+    assert.equal(denied.reason,'WELLNESS_ACCOUNT_MISMATCH');
+    assert.equal((await run({target:'2020-01-04',today:'2020-01-06',clientFactory:()=>assert.fail('HOLD must not contact provider')})).reason,'WELLNESS_HOLD');
+    assert.equal((await resumeWellnessHold({db,athleteId,reason:'WELLNESS_ACCOUNT_MISMATCH',confirmed:true})).status,'PASS');
+    await controlGarminSync({db,athleteId,action:'arm',expectedState:'disabled',checkpoint:first+':'+first,confirmed:true});
+    const daily=await run({mode:'daily',today:'2020-01-06'});
+    assert.equal(daily.status,'PASS');assert.equal(daily.changed_fields,1);
+    const after=await wellness.listWellness(athleteId,{from:first,through:'2020-01-04'});
+    assert.equal(after.observations.length,4);assert.equal(after.sync.through_date,'2020-01-04');
+  }finally{await privacy.deleteAthleteData(athleteId,'operator:test');}
+  for(const table of ['garmin_wellness_observations','garmin_wellness_coverage','garmin_wellness_sync']){
+    const [r]=await db.query('SELECT count(*)::int AS n FROM '+table+' WHERE athlete_id=?',[athleteId]);assert.equal(r.n,0);
+  }
+});

@@ -4,6 +4,7 @@ import {createGarminClient} from '../src/domain/garmin-client.mjs';
 import {readProductionGarminKey} from '../src/domain/garmin-production-key.mjs';
 import {runWellnessImport,resumeWellnessHold} from '../src/persistence/garmin-wellness-history.mjs';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {assertWellnessTarget} from './garmin-wellness-target.mjs';
 let db,result;
 try{
   const args=new Map();
@@ -19,10 +20,14 @@ try{
      process.env.GARMIN_WELLNESS_SCHEDULED_SYNC_ENABLED==='true'||!Number.isInteger(windows)||windows<1||windows>4){
     result={status:'BLOCKED',reason:'WELLNESS_HISTORY_GUARD'};
   }else if(args.get('confirm')==='RESUME'&&args.size===2&&args.has('resume-hold')){
-    db=createDatabase(loadConfig());
+    const config=loadConfig();
+    await assertWellnessTarget(config,owner,{});
+    db=createDatabase(config);
     result=await resumeWellnessHold({db,athleteId:owner,reason:args.get('resume-hold'),confirmed:true});
   }else if(args.get('confirm')==='IMPORT'&&args.has('start')&&args.has('through')&&!args.has('resume-hold')){
-    db=createDatabase(loadConfig());
+    const config=loadConfig();
+    await assertWellnessTarget(config,owner,{});
+    db=createDatabase(config);
     const clientFactory=async()=>createGarminClient(await readProductionGarminKey(),{fetchImpl:async(input,init)=>{await sleep(1000);return fetch(input,init);}});
     for(let i=0;i<windows;i++){
       result=await runWellnessImport({db,athleteId:owner,mode:'history',start:args.get('start'),target:args.get('through'),enabled:true,clientFactory});

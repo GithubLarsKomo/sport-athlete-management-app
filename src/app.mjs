@@ -230,7 +230,7 @@ export function createApplication({ config, repository }) {
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/data/export') {
         const exportId = randomUUID();
-        const source = await repository.getAthleteDataExportSource(athleteId);
+        const source = await repository.getAthleteDataExportSource(athleteId, { includeWellness: principal.role === 'athlete' });
         const dataExport = buildAthleteDataExport({ athleteId, exportId, source });
         await repository.audit(
           athleteId,
