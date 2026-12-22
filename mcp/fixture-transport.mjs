@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema,ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { listTools } from './catalog.mjs';
+import { listTools,SCOPES } from './catalog.mjs';
 import { Denial } from './read-port.mjs';
 const allowedHeaders=new Set(['authorization','content-type','accept','mcp-protocol-version','host','origin','connection','content-length','transfer-encoding','accept-language','accept-encoding','user-agent','sec-fetch-mode','cache-control','pragma']);
 const SAFE_ERRORS=new Set(['UNKNOWN_TOOL','INVALID_ARGUMENTS','DISABLED','FORBIDDEN','INSUFFICIENT_SCOPE','SOURCE_NOT_APPROVED','SOURCE_LIMIT','SOURCE_SCHEMA_INVALID','RESPONSE_LIMIT','ARTIFACT_CLASS_DISABLED','TIMEOUT','UNAUTHORIZED']);
@@ -58,7 +58,7 @@ export function createFixtureTransport({claims,port,hostName=null,bindAddress='1
       reply(res,400,'INVALID_REQUEST_HEADERS');return;
     }
     if(remote&&req.method==='GET'&&['/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(req.url)){
-      res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({resource,authorization_servers:[issuer],scopes_supported:['sport:mcp:synthetic'],bearer_methods_supported:['header']}));return;
+      res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({resource,authorization_servers:[issuer],scopes_supported:['sport:mcp:synthetic',...SCOPES],bearer_methods_supported:['header']}));return;
     }
     if(req.url!=='/mcp'){reply(res,404,'NOT_FOUND');return;}
     if(req.method!=='POST'){res.setHeader('allow','POST');reply(res,405,'METHOD_NOT_ALLOWED');return;}
