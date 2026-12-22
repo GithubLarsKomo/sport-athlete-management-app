@@ -69,3 +69,7 @@ The approved original Dr. Komorowski Sport figure and wordmark identify the umbr
 ### Sport Journal browser favicon exception (2026-12-22)
 
 The original Sport Komorowski figure/ring crop already used in the header is also the active browser favicon, per explicit user direction. This scoped exception supersedes the product-specific favicon requirement for Sport Journal only. Product PWA/app icons and all other template guards remain unchanged.
+
+### Installed PWA icon extension (2026-12-22)
+
+The Sport Journal original-brand exception includes manifest any/maskable and Apple touch/home-screen icons, not only favicon. Keep Layer A and PWA identity/URL unchanged; verify exact source-derived PNGs and installed display.
