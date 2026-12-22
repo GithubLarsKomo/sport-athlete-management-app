@@ -44,12 +44,15 @@ async function boundedBody(req){
     return body;
   }catch{stop('INVALID_ARGUMENTS');}
 }
-export function createFixtureTransport({claims,port,hostName=null,bindAddress='127.0.0.1',listenPort=0,resource=null,issuer=null,extraScopes=[]}){
+export function createFixtureTransport({claims,port,hostName=null,bindAddress='127.0.0.1',listenPort=0,resource=null,issuer=null,extraScopes=[],privateDiscovery=false}){
   let inFlight=0;
   const remote=resource!==null;
   const metadataUrl=remote?new URL('/.well-known/oauth-protected-resource/mcp',resource).href:null;
   const challenge=remote?'Bearer resource_metadata="'+metadataUrl+'", scope="'+['sport:mcp:synthetic',...extraScopes,...SCOPES].join(' ')+'"':'Bearer';
-  const reply=(res,status,code)=>respond(res,status,code,challenge);
+  const reply=(res,status,code)=>{
+    const local=privateDiscovery&&remote&&http.listening?'http://127.0.0.1:'+http.address().port+'/.well-known/oauth-protected-resource/mcp':null;
+    return respond(res,status,code,local?challenge.replace(metadataUrl,local):challenge);
+  };
   const remoteHeaders=new Set([...allowedHeaders,'x-forwarded-for','x-forwarded-host','x-forwarded-port','x-forwarded-proto','x-real-ip','traceparent','tracestate']);
   const http=createServer({maxHeaderSize:8192,requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
     res.setHeader('cache-control','no-store');res.setHeader('x-content-type-options','nosniff');
