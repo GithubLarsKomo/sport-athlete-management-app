@@ -44,11 +44,11 @@ async function boundedBody(req){
     return body;
   }catch{stop('INVALID_ARGUMENTS');}
 }
-export function createFixtureTransport({claims,port,hostName=null,bindAddress='127.0.0.1',listenPort=0,resource=null,issuer=null}){
+export function createFixtureTransport({claims,port,hostName=null,bindAddress='127.0.0.1',listenPort=0,resource=null,issuer=null,extraScopes=[]}){
   let inFlight=0;
   const remote=resource!==null;
   const metadataUrl=remote?new URL('/.well-known/oauth-protected-resource/mcp',resource).href:null;
-  const challenge=remote?'Bearer resource_metadata="'+metadataUrl+'", scope="'+['sport:mcp:synthetic',...SCOPES].join(' ')+'"':'Bearer';
+  const challenge=remote?'Bearer resource_metadata="'+metadataUrl+'", scope="'+['sport:mcp:synthetic',...extraScopes,...SCOPES].join(' ')+'"':'Bearer';
   const reply=(res,status,code)=>respond(res,status,code,challenge);
   const remoteHeaders=new Set([...allowedHeaders,'x-forwarded-for','x-forwarded-host','x-forwarded-port','x-forwarded-proto','x-real-ip','traceparent','tracestate']);
   const http=createServer({maxHeaderSize:8192,requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
@@ -59,7 +59,7 @@ export function createFixtureTransport({claims,port,hostName=null,bindAddress='1
       reply(res,400,'INVALID_REQUEST_HEADERS');return;
     }
     if(remote&&req.method==='GET'&&['/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(req.url)){
-      res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({resource,authorization_servers:[issuer],scopes_supported:['sport:mcp:synthetic',...SCOPES],bearer_methods_supported:['header']}));return;
+      res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({resource,authorization_servers:[issuer],scopes_supported:['sport:mcp:synthetic',...extraScopes,...SCOPES],bearer_methods_supported:['header']}));return;
     }
     if(req.url!=='/mcp'){reply(res,404,'NOT_FOUND');return;}
     if(req.method!=='POST'){res.setHeader('allow','POST');reply(res,405,'METHOD_NOT_ALLOWED');return;}
@@ -75,7 +75,7 @@ export function createFixtureTransport({claims,port,hostName=null,bindAddress='1
       sdk=new Server({name:'sport-journal-synthetic',version:'0.1.0'},{capabilities:{tools:{}}});
       sdk.setRequestHandler(ListToolsRequestSchema,async()=>{
         await port.authorize(await claims(req),null);
-        return {tools:remote?listTools().map(t=>({...t,_meta:{securitySchemes:[{type:'oauth2',scopes:['sport:mcp:synthetic',...(TOOLS[t.name].scope?[TOOLS[t.name].scope]:[])]}]}})):listTools()};
+        return {tools:remote?listTools().map(t=>({...t,_meta:{securitySchemes:[{type:'oauth2',scopes:['sport:mcp:synthetic',...extraScopes,...(TOOLS[t.name].scope?[TOOLS[t.name].scope]:[])]}]}})):listTools()};
       });
       sdk.setRequestHandler(CallToolRequestSchema,async request=>{
         try{
