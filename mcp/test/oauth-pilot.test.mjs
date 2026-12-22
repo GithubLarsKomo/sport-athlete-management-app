@@ -17,18 +17,18 @@ test('OAuth synthetic candidate: metadata, introspection binding, all twelve SDK
   calls++;assert.equal(url,'https://auth.example.invalid/application/o/introspect/');assert.equal(init.redirect,'error');assert.equal(init.body.get('token'),'test-token');assert.equal(init.body.get('token_type_hint'),'access_token');return new Response(JSON.stringify(payload),{headers:{'content-type':'application/json'}});
  }});
  const url=await app.start();
- const headers={host:'mcp.example.invalid',authorization:'Bearer test-token',accept:'application/json, text/event-stream','content-type':'application/json'};
+ const headers={authorization:'Bearer test-token',accept:'application/json, text/event-stream','content-type':'application/json'};
  const request=async(p)=>fetch(url,{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}}})});
  const client=new Client({name:'oauth-test',version:'1'});
  try{
-  const meta=await fetch(new URL('/.well-known/oauth-protected-resource/mcp',url),{headers:{host:'mcp.example.invalid'}});
+  const meta=await fetch(new URL('/.well-known/oauth-protected-resource/mcp',url));
   assert.equal(meta.status,200);assert.equal((await meta.json()).resource,resource);
   for(const change of [{active:false},{iss:'https://other.invalid'},{aud:'dedicated-client'},{aud:[resource]},{client_id:'other'},{sub:'other'},{token_type:'refresh_token'},{exp:sec},{exp:sec+901},{nbf:sec+1},{scope:SCOPES.join(' ')}]){
    payload={...valid,...change};assert.equal((await request()).status,401,JSON.stringify(change));
   }
   payload={...valid};
-  // Native SDK over real HTTP. Rewrite only Host at the test boundary.
-  const transport=new StreamableHTTPClientTransport(url,{requestInit:{headers:{host:'mcp.example.invalid',authorization:'Bearer test-token'}}});
+  // Native SDK over real private loopback HTTP; resource identity is configured separately.
+  const transport=new StreamableHTTPClientTransport(url,{requestInit:{headers:{authorization:'Bearer test-token'}}});
   await client.connect(transport);
   assert.deepEqual((await client.listTools()).tools.map(t=>t.name).sort(),Object.keys(TOOLS).sort());
   for(const [name,input] of Object.entries(args)){
