@@ -35,3 +35,16 @@ test('stdio pilot cannot start without explicit enablement or with credential en
  await assert.rejects(connect({SPORT_MCP_TUNNEL_PILOT:'true',DATABASE_URL:'synthetic-sentinel'}));
  await assert.rejects(connect({SPORT_MCP_TUNNEL_PILOT:'true',CONTROL_PLANE_API_KEY:'synthetic-sentinel'}));
 });
+
+test('host launcher strips tunnel key and database credentials before SDK child start',async()=>{
+ const client=new Client({name:'launcher-qualification',version:'1'});
+ const launcher=fileURLToPath(new URL('../launch-stdio-pilot.sh',import.meta.url));
+ const transport=new StdioClientTransport({command:'bash',args:[launcher,process.execPath],env:{CONTROL_PLANE_API_KEY:'synthetic-sentinel',DATABASE_URL:'synthetic-sentinel',GARMIN_PRODUCTION_RELEASE_ENABLED:'true'},stderr:'pipe'});
+ try{
+  await client.connect(transport);
+  const r=await client.callTool({name:'sport_get_status',arguments:{}});
+  assert.equal(r.isError,undefined);
+  assert.equal(r.structuredContent.data.live_data,false);
+  assert.equal((await client.listTools()).tools.length,12);
+ }finally{await client.close();}
+});
