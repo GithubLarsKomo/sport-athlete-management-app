@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "enabled": false,
+  "release_id": "not-approved",
+  "owner_subject": "LOCAL_OWNER_SUBJECT",
+  "athlete_id": "LOCAL_ATHLETE_ID",
+  "approval_ref": "not-approved",
+  "approved_tools": [],
+  "local_classes": [],
+  "activity_providers": [],
+  "wellness_series": [],
+  "wellness_coverage_families": [],
+  "reviewed_digests": []
+}
