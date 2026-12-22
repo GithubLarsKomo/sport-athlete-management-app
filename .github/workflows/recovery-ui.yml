@@ -1,0 +1,46 @@
+name: Recovery browser qualification
+
+on:
+  pull_request:
+    paths:
+      - 'site/index.html'
+      - 'site/app/recovery-*.js'
+      - 'site/app/wellness-*.js'
+      - 'site/app/styles.css'
+      - 'tests/recovery-browser.mjs'
+      - '.github/workflows/recovery-ui.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'site/index.html'
+      - 'site/app/recovery-*.js'
+      - 'site/app/wellness-*.js'
+      - 'site/app/styles.css'
+      - 'tests/recovery-browser.mjs'
+      - '.github/workflows/recovery-ui.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  recovery-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated pinned browser test runtime
+        run: |
+          npm install --prefix "$RUNNER_TEMP/recovery-ui" --save-exact --no-audit --no-fund playwright@1.57.0
+          "$RUNNER_TEMP/recovery-ui/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Desktop and mobile synthetic recovery UI
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/recovery-ui/node_modules/playwright/index.mjs"
+          node tests/recovery-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-ui-synthetic
+          path: recovery-ui-artifacts/
+          if-no-files-found: ignore

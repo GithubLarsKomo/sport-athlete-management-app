@@ -33,7 +33,7 @@ function spark(c){
   return svg;
 }
 function stat(label,text){const wrap=el('div');wrap.append(el('dt',label),el('dd',text));return wrap;}
-function renderCard(c,model,select){
+function renderCard(c,select){
   const article=el('article',undefined,'recovery-metric');
   article.dataset.metric=c.id;article.dataset.state=c.state;
   const title=el('h5',c.label),head=el('div',undefined,'recovery-metric-head');
@@ -79,7 +79,7 @@ export function createRecoveryDashboard(root){
     const summary=el('p',c.above+' über, '+c.within+' im und '+c.below+' unter dem jeweiligen Referenzband; '+c.no_reference+' ohne Referenz, '+c.missing+' ohne Tageswert, '+c.ambiguous+' mehrdeutig. Die Richtung ist keine Bewertung der Erholung.','muted');
     overview.replaceChildren(context,evidence,summary);
     const choose=(id,key)=>{choices={...choices,[id]:key};render(id);};
-    grid.replaceChildren(...model.cards.map(card=>renderCard(card,model,choose)));
+    grid.replaceChildren(...model.cards.map(card=>renderCard(card,choose)));
     if(focusId){
       const card=Array.from(grid.children).find(e=>e.dataset.metric===focusId);
       const details=card?.querySelector('details');if(details)details.open=true;

@@ -1,6 +1,6 @@
 // G2b.3: descriptive, date-aligned personal recovery evidence.
 // Source identity is exact; never merge aliases, fill gaps or calculate a score.
-import {sources,sourceKey,buildSeries,shift} from './wellness-series.js';
+import {sources,buildSeries,shift} from './wellness-series.js';
 
 const metric=(id,label,unit,paths)=>({id,label,unit,paths});
 export const recoveryMetrics=Object.freeze([
