@@ -13,11 +13,12 @@
   <link rel="stylesheet" href="/app/styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#workspace-main">Zum Inhalt</a>
   <header class="topbar">
     <div class="brand-heading">
       <img class="brand-mark" src="/brand/mark.svg" width="58" height="58" alt="" aria-hidden="true">
       <div>
-        <p class="eyebrow">SPORT ATHLETE MANAGEMENT</p>
+        <p class="eyebrow">SPORT KOMOROWSKI</p>
         <h1>Training Control</h1>
       </div>
     </div>
@@ -30,90 +31,59 @@
       </label>
     </div>
   </header>
-
-  <main class="shell">
+  <nav class="workspace-nav" aria-label="Hauptnavigation">
+    <a href="#today" data-route="today" class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/></svg><span>Heute</span></a>
+    <a href="#plan" data-route="plan" class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h3"/></svg><span>Trainingsplan</span></a>
+    <a href="#journal" data-route="journal" class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-8h6m-6 4h6"/></svg><span>Journal</span></a>
+    <a href="#recovery" data-route="recovery" class="" data-owner-only><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg><span>Erholung</span></a>
+    <a href="#diagnostics" data-route="diagnostics" class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 15l4-6 4 4 5-7"/></svg><span>Diagnostik</span></a>
+    <a href="#adaptation" data-route="adaptation" class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16l-4-4m4 4-4 4M20 17H4l4-4m-4 4 4 4"/></svg><span>Adaptation</span></a>
+    <a href="#settings" data-route="settings" class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Profil &amp; Einstellungen</span></a>
+    <div class="nav-footer">SPORT PERFORMANCE<br><span>Training · Analyse · Entwicklung</span></div>
+  </nav>
+  <nav class="mobile-nav" aria-label="Mobile Hauptnavigation">
+    <a href="#today" data-route="today" class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/></svg><span>Heute</span></a>
+    <a href="#plan" data-route="plan" class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h3"/></svg><span>Plan</span></a>
+    <a href="#journal" data-route="journal" class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-8h6m-6 4h6"/></svg><span>Journal</span></a>
+    <a href="#recovery" data-route="recovery" class="" data-owner-only><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg><span>Erholung</span></a>
+    <a href="#settings" data-route="settings" class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Mehr</span></a>
+  </nav>
+  <main class="shell" id="workspace-main" tabindex="-1">
+    <section class="workspace" id="view-today" data-view="today" aria-labelledby="heading-today">
+      <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-today" tabindex="-1">Heute</h2><p class="muted">Dein Training und die nächste Aktion.</p></div></div>
     <section class="hero card">
       <div>
         <p class="eyebrow">HEUTE</p>
         <h2 id="sessionTitle">Training wird geladen</h2>
         <p id="sessionMeta" class="muted"></p>
+        <div class="today-actions"><a class="primary" href="#plan">Wochenplan öffnen</a><a class="secondary" href="#journal">Einheit dokumentieren</a></div>
       </div>
       <div id="statusBadge" class="status neutral">Kein Entscheid</div>
     </section>
-
-    <section class="grid two">
-      <article id="profileCard" class="card">
-        <div class="section-head">
-          <div><p class="eyebrow">ATHLETENPROFIL</p><h2>Trainingskontext</h2></div>
-          <span id="profileVersion" class="pill">Neu</span>
-        </div>
-        <p class="muted">Die Angaben steuern Planung und Interpretation. Geschlechtsspezifische Angaben sind freiwillig und werden nur als Kontext verwendet.</p>
-        <form id="profileForm" class="form-grid">
-          <label>Sportart <input name="sport" type="text" required placeholder="z. B. Rudern"></label>
-          <label>Disziplin <input name="discipline" type="text" required placeholder="z. B. 1x"></label>
-          <label>Altersgruppe
-            <select name="age_band" required>
-              <option value="">–</option>
-              <option value="20-30">20–30</option>
-              <option value="50+">50+</option>
-              <option value="other">Sonstige</option>
-              <option value="unknown">Nicht angegeben</option>
-            </select>
-          </label>
-          <label>Trainingsalter <input name="training_age_years" type="number" min="0" step="0.5" placeholder="Jahre"></label>
-          <label>Einheiten pro Woche <input name="sessions_per_week" type="number" min="1" max="14" step="1" required></label>
-          <label>Typische Zeit werktags <input name="weekday_minutes" type="number" min="0" step="15" placeholder="Minuten"></label>
-          <label>Biologisches Geschlecht, optional
-            <select name="sex_at_birth">
-              <option value="">Keine Angabe</option>
-              <option value="female">weiblich</option>
-              <option value="male">männlich</option>
-              <option value="intersex">intersex</option>
-              <option value="other">andere Angabe</option>
-            </select>
-          </label>
-          <label>Physiologischer Kontext, optional
-            <select name="physiology_context">
-              <option value="">Keine Angabe</option>
-              <option value="menstrual_cycle">Menstruationszyklus</option>
-              <option value="hormonal_contraception">Hormonelle Kontrazeption</option>
-              <option value="perimenopause">Perimenopause</option>
-              <option value="postmenopause">Postmenopause</option>
-            </select>
-          </label>
-          <label class="wide">Relevante Symptome, optional <input name="physiology_symptoms" type="text" placeholder="nur wenn für Training/Erholung relevant"></label>
-          <button class="primary wide" type="submit">Profil speichern</button>
+      <div class="today-layout">      <article class="card">
+        <div class="section-head"><div><p class="eyebrow">MORNING CHECK</p><h2>Morning Check</h2></div><span class="pill">20–40 s</span></div>
+        <form id="checkinForm" class="form-grid">
+          <label>Schlafdauer <input name="sleep_duration_min" type="number" min="0" step="15" placeholder="Minuten"></label>
+          <label>Schlafqualität <select name="sleep_quality_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+          <label>Müdigkeit <select name="fatigue_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+          <label>Muskelkater <select name="soreness_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+          <label>Stress <select name="stress_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+          <label>Motivation <select name="motivation_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+          <label>Schmerz 0–10 <input name="pain_0_10" type="number" min="0" max="10" step="1" value="0"></label>
+          <label class="wide">Krankheitssymptome <input name="illness_symptoms" type="text" placeholder="leer lassen oder kommagetrennt"></label>
+          <button class="primary wide" type="submit">Check-in speichern</button>
         </form>
-        <p id="profileMessage" class="message"></p>
+        <p id="checkinMessage" class="message"></p>
       </article>
-
-      <article class="card">
-        <p class="eyebrow">TRAININGSKONTEXT</p>
-        <h2>Aktueller Block</h2>
-        <dl id="context" class="facts"></dl>
-      </article>
-    </section>
-
-    <section class="card plan-import-card">
-      <div class="section-head">
-        <div>
-          <p class="eyebrow">TRAININGSPLAN · SKILLZ</p>
-          <h2>Kanonischen Plan importieren</h2>
-          <p class="muted">Importiert ein versioniertes <code>sport-training-plan.json</code>-Bundle mit Saison-, Meso- und Mikrozyklus. Identische Inhalte bleiben idempotent; Änderungen erzeugen eine neue nachvollziehbare Planrevision.</p>
+        <div class="today-aside">
+          <section class="card today-recovery" data-owner-only><h2>Erholung im Überblick</h2><p id="todayRecoveryDate" class="muted" role="status">Messwerte werden geladen …</p><dl id="todayRecoveryMetrics" class="today-metrics"></dl><a class="secondary" href="#recovery">Erholung analysieren</a></section>
+          <section class="card today-week"><h2>Diese Woche</h2><p id="todayWeekSummary" class="muted">Trainingsplan wird geladen …</p><a class="secondary" href="#plan">Plan und Soll-Ist</a></section>
+          <section class="card today-decision"><h2>Trainingsanpassung</h2><p id="todayDecisionSummary" class="muted">Entscheidungsstand wird geladen …</p><a href="#adaptation">Entscheidung ansehen</a></section>
         </div>
-        <span class="pill">JSON · manuell</span>
       </div>
-      <form id="planImportForm" class="plan-import-form">
-        <label for="planImportJson">Canonical Skillz bundle</label>
-        <textarea id="planImportJson" name="bundle" rows="10" required spellcheck="false" placeholder='{"schema_version":1,"kind":"sport-training-plan-import",...}'></textarea>
-        <div class="plan-import-actions">
-          <button class="primary" type="submit">Plan prüfen &amp; importieren</button>
-        </div>
-      </form>
-      <p id="planImportMessage" class="message"></p>
-      <div id="planImportHistory" class="plan-import-history"><p class="muted">Importhistorie wird geladen …</p></div>
     </section>
-
+    <section class="workspace" id="view-plan" data-view="plan" hidden aria-labelledby="heading-plan">
+      <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-plan" tabindex="-1">Trainingsplan</h2><p class="muted">Wochenstruktur, Ziele und Soll-Ist-Vergleich.</p></div></div>
     <section class="card week-card">
       <div class="section-head week-head">
         <div>
@@ -129,15 +99,41 @@
       </div>
       <div id="weekSessions" class="week-sessions"></div>
       <div id="weekComparisonSummary" class="comparison-summary"><p class="muted">Soll/Ist wird geladen …</p></div>
-      <div id="weekComparisonDetails" class="comparison-list"></div>
+      <div id="weekComparisonDetails" class="comparison-list"></div><p id="weekNoteMessage" class="message" aria-live="polite"></p>
     </section>
-
+      <article class="card">
+        <p class="eyebrow">TRAININGSKONTEXT</p>
+        <h2>Aktueller Block</h2>
+        <dl id="context" class="facts"></dl>
+      </article>
+      <details class="expert-panel"><summary>Trainingsplan importieren und Revisionen</summary>    <section class="card plan-import-card">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">TRAININGSPLAN · SKILLZ</p>
+          <h2>Plan aus Dateiinhalt importieren</h2>
+          <p class="muted">Importiert ein versioniertes <code>sport-training-plan.json</code>-Bundle mit Saison-, Meso- und Mikrozyklus. Identische Inhalte bleiben idempotent; Änderungen erzeugen eine neue nachvollziehbare Planrevision.</p>
+        </div>
+        <span class="pill">JSON · manuell</span>
+      </div>
+      <form id="planImportForm" class="plan-import-form">
+        <label for="planImportJson">Versioniertes Plan-JSON</label>
+        <textarea id="planImportJson" name="bundle" rows="10" required spellcheck="false" placeholder='{"schema_version":1,"kind":"sport-training-plan-import",...}'></textarea>
+        <div class="plan-import-actions">
+          <button class="primary" type="submit">Plan prüfen &amp; importieren</button>
+        </div>
+      </form>
+      <p id="planImportMessage" class="message"></p>
+      <div id="planImportHistory" class="plan-import-history"><p class="muted">Importhistorie wird geladen …</p></div>
+    </section></details>
+    </section>
+    <section class="workspace" id="view-journal" data-view="journal" hidden aria-labelledby="heading-journal">
+      <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-journal" tabindex="-1">Journal</h2><p class="muted">Absolvierte Einheiten, Quellen und subjektive Bewertung.</p></div></div>
     <section class="card journal-card">
       <div class="section-head journal-head">
         <div>
           <p class="eyebrow">JOURNAL · DATENIMPORT</p>
-          <h2>Eine Einheit, mehrere Quellen</h2>
-          <p class="muted">Garmin, Concept2 und RP3 werden als Provenienzen derselben Aktivität gespeichert. Re-Imports erzeugen keine zweite Einheit.</p>
+          <h2>Aktivitäten importieren</h2>
+          <p class="muted">Garmin, Concept2 und RP3: dieselbe Einheit kann mehrere Quellen haben.</p>
         </div>
         <button id="concept2Sync" class="secondary" type="button">Concept2 synchronisieren</button>
       </div>
@@ -154,16 +150,51 @@
         <button class="primary" type="submit">Importieren</button>
       </form>
       <p id="journalMessage" class="message"></p>
-      <section id="wellnessPanel" hidden aria-labelledby="wellnessTitle">
-        <h3 id="wellnessTitle">Garmin Wellness · Verlauf</h3>
-        <p id="wellnessStatus" class="muted" aria-live="polite">Wellness wird geladen …</p>
-        <form id="wellnessRange" class="form-grid compact">
-          <label>Von <input name="from" type="date" required></label>
-          <label>Bis <input name="through" type="date" required></label>
-          <button type="submit" class="secondary">Zeitraum anzeigen (max. 31 Tage)</button>
+        <div class="journal-workspace">
+          <div class="journal-rail"><label for="journalFilter">Aktivitäten suchen</label><input id="journalFilter" type="search" placeholder="Sportart, Datum, Quelle"><p id="journalListStatus" class="muted" role="status"></p><div id="journalActivityList" class="activity-list"></div></div>
+          <div id="journalActivities" class="journal-list"><p class="muted">Journal wird geladen …</p></div>
+        </div>
+      </section>
+      <details class="expert-panel" id="plannedSessionPanel"><summary>Geplante heutige Einheit manuell abschließen</summary>      <article class="card">
+        <p class="eyebrow">NACH DER EINHEIT</p>
+        <h2>Session abschließen</h2>
+        <form id="sessionForm" class="form-grid">
+          <label>Dauer <input name="duration_min" type="number" min="0" step="1" required placeholder="Minuten"></label>
+          <label>Session RPE <input name="session_rpe" type="number" min="0" max="10" step="0.5" required></label>
+          <label>Erwartung
+            <select name="expectation_match" required>
+              <option value="">–</option>
+              <option value="easier">leichter als erwartet</option>
+              <option value="as_expected">wie erwartet</option>
+              <option value="harder">härter als erwartet</option>
+            </select>
+          </label>
+          <label>Status <select name="completion_status"><option value="completed">wie geplant</option><option value="modified">modifiziert</option><option value="stopped">abgebrochen</option></select></label>
+          <label>Schmerz 0–10 <input name="pain_0_10" type="number" min="0" max="10" step="1"></label>
+          <label class="wide">Athlete-Kommentar <input name="comment" type="text" maxlength="4000" placeholder="Was war anders als erwartet?"></label>
+          <fieldset class="deviation-fieldset wide">
+            <legend>Abweichungsgründe · optional</legend>
+            <label><input type="checkbox" name="deviations" value="time_constraint"> Zeit</label>
+            <label><input type="checkbox" name="deviations" value="weather_environment"> Wetter/Umgebung</label>
+            <label><input type="checkbox" name="deviations" value="fatigue"> Müdigkeit</label>
+            <label><input type="checkbox" name="deviations" value="pain"> Schmerz</label>
+            <label><input type="checkbox" name="deviations" value="illness"> Krankheit</label>
+            <label><input type="checkbox" name="deviations" value="equipment"> Material</label>
+            <label><input type="checkbox" name="deviations" value="intentionally_modified"> bewusst geändert</label>
+            <label><input type="checkbox" name="deviations" value="external_interruption"> externe Unterbrechung</label>
+            <label><input type="checkbox" name="deviations" value="other"> sonstiges</label>
+          </fieldset>
+          <button class="primary wide" type="submit">Session speichern & auswerten</button>
         </form>
+        <p id="sessionMessage" class="message"></p>
+      </article></details>
+    </section>
+    <section class="workspace" id="view-recovery" data-view="recovery" hidden aria-labelledby="heading-recovery">
+      <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-recovery" tabindex="-1">Erholung</h2><p class="muted">Persönliche Referenzen und Verlauf. Keine automatische Trainingsfreigabe.</p></div></div>
+      <section id="wellnessPanel" hidden aria-labelledby="wellnessTitle">
+        <h3 id="wellnessTitle" class="sr-only">Garmin-Erholungsdaten</h3>
         <section id="wellnessAnalytics" class="wellness-analytics" aria-labelledby="wellnessAnalyticsTitle">
-          <h4 id="wellnessAnalyticsTitle">Wellness Analytics</h4>
+          <h3 id="wellnessAnalyticsTitle" class="sr-only">Erholungsanalyse</h3>
           <form id="wellnessAnalyticsRange" class="form-grid compact">
             <label>Zeitraum <select name="days"><option value="7">7 Tage</option><option value="28" selected>28 Tage</option><option value="90">90 Tage</option><option value="365">365 Tage</option></select></label>
             <label>Bis <input name="through" type="date"></label>
@@ -172,17 +203,17 @@
           <p id="wellnessAnalyticsStatus" class="muted" role="status"></p>
           <section id="recoveryDashboard" class="recovery-dashboard" aria-labelledby="recoveryDashboardTitle">
             <div class="recovery-heading">
-              <div><p class="eyebrow">ERHOLUNG · PERSÖNLICHER VERLAUF</p><h4 id="recoveryDashboardTitle">Recovery Dashboard</h4></div>
+              <div><p class="eyebrow">ERHOLUNG · PERSÖNLICHER VERLAUF</p><h3 id="recoveryDashboardTitle">Persönliche Erholung</h3></div>
               <span class="recovery-note">Ohne Gesamtscore</span>
             </div>
             <p class="muted">Sieben Parameter am gewählten Stichtag. Gemeinsame Betrachtung, getrennte Messquellen und individuelle Referenzen.</p>
             <div data-recovery-overview aria-live="polite">Recovery wird geladen …</div>
-            <div data-recovery-grid class="recovery-grid"></div>
+            <div data-recovery-grid class="recovery-grid"></div><div data-recovery-detail class="recovery-detail"></div>
             <details class="recovery-method"><summary>Referenzen, Trends und Grenzen</summary>
               <p>Referenz: Mittelwert ± eine Populationsstandardabweichung aus den vorherigen 28 Kalendertagen (mindestens 14 eindeutige Tageswerte, ohne Stichtag). Das Band ist eine Beschreibung persönlicher Streuung, kein gesundheitlicher Grenzwert. Das Diagramm zeigt dieses Band am Stichtag und 14 einzelne Tageswerte. Die Wochenänderung vergleicht zwei nicht überlappende 7-Tage-Mittel (je mindestens 4 eindeutige Tage). Kein Auffüllen von Lücken, keine Mittelung zwischen Quellen, keine Diagnose oder automatische Trainingsfreigabe. Die Standardquelle folgt fester fachlicher Reihenfolge und bevorzugt ausreichende Referenzdaten; innerhalb der Berechnung kein Quellenwechsel. Die genaue Quelle ist pro Parameter wählbar. Body Battery bezeichnet das Tagesmaximum, nicht den Aufwachwert. Garmin-Einheiten und Scores sind quellenabhängig und fachlich noch nicht vollständig validiert.</p>
             </details>
           </section>
-          <h4 class="wellness-detail-heading">Einzelparameter und Langzeitverlauf</h4>
+          <details class="expert-panel" id="wellnessExtended"><summary>Weitere Messgrößen &amp; Langzeitverlauf (gewählter Zeitraum)</summary>
           <label>Messreihe und Quelle <select id="wellnessAnalyticsSource" disabled></select></label>
           <div id="wellnessAnalyticsSummary" class="wellness-summary"></div>
           <div id="wellnessAnalyticsChart"></div>
@@ -190,12 +221,20 @@
           <p id="wellnessAnalyticsDetail" aria-live="polite"></p>
           <details><summary>Messwerte und Datenabdeckung</summary><div id="wellnessAnalyticsTable" class="wellness-table-scroll"></div><div id="wellnessAnalyticsCoverage" class="wellness-table-scroll"></div></details>
           <p class="muted">Tageswerte, gleitender 7-Tage-Mittelwert (mindestens 4 eindeutige Tage) und persönliche 28-Tage-Referenz (vorherige 28 Kalendertage, mindestens 14 eindeutige Tage; Mittelwert und Standardabweichung). Keine klinischen Grenzwerte. Fehlende und mehrdeutige Tageswerte bleiben Lücken. Einheiten sind Garmin-Zuordnungen und noch nicht vollständig fachlich validiert.</p>
+          </details>
         </section>
-        <details><summary>Einzelne Wellness-Messwerte (max. 31 Tage)</summary><div id="wellnessRows" class="journal-list"></div></details>
+        <details class="expert-panel" id="wellnessRaw"><summary>Originale Einzelmesswerte (separater Auszug, max. 31 Tage)</summary>
+        <p id="wellnessStatus" class="muted" aria-live="polite">Wellness wird geladen …</p>
+        <form id="wellnessRange" class="form-grid compact">
+          <label>Von <input name="from" type="date" required></label>
+          <label>Bis <input name="through" type="date" required></label>
+          <button type="submit" class="secondary">Zeitraum anzeigen (max. 31 Tage)</button>
+        </form>
+<div id="wellnessRows" class="journal-list"></div></details>
       </section>
-      <div id="journalActivities" class="journal-list"><p class="muted">Journal wird geladen …</p></div>
     </section>
-
+    <section class="workspace" id="view-diagnostics" data-view="diagnostics" hidden aria-labelledby="heading-diagnostics">
+      <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-diagnostics" tabindex="-1">Diagnostik</h2><p class="muted">Tests planen, messen und nachvollziehen.</p></div></div>
     <section id="performanceTestCard" class="card performance-test-card">
       <div class="section-head">
         <div>
@@ -278,8 +317,27 @@
       </div>
       <div id="performanceTests" class="performance-tests"><p class="muted">Leistungstests werden geladen …</p></div>
     </section>
-
-    <section class="card specialist-card">
+    </section>
+    <section class="workspace" id="view-adaptation" data-view="adaptation" hidden aria-labelledby="heading-adaptation">
+      <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-adaptation" tabindex="-1">Adaptation</h2><p class="muted">Trainingsentscheidungen mit nachvollziehbarer Begründung.</p></div></div>
+    <section class="card adaptation-card">
+      <div class="section-head">
+        <div><p class="eyebrow">ADAPTATION</p><h2>Letzte Entscheidung</h2></div>
+        <span id="decisionState" class="pill">Nicht angewandt</span>
+      </div>
+      <div id="decision" class="decision empty">Noch keine Entscheidung.</div>
+      <div id="revisionPreview" class="revision-preview hidden"></div>
+      <div class="decision-actions">
+        <button id="applyDecision" class="primary hidden" type="button">Adaptation anwenden</button>
+      </div>
+      <p id="decisionMessage" class="message"></p>
+    </section>
+    <section class="card">
+      <p class="eyebrow">HISTORIE</p>
+      <h2>Adaptationsentscheidungen</h2>
+      <div id="history" class="history"></div>
+    </section>
+      <details class="expert-panel"><summary>Fachkontext und Spezialisten</summary>    <section class="card specialist-card">
       <div class="section-head">
         <div>
           <p class="eyebrow">P1 · SPEZIALISTEN</p>
@@ -289,65 +347,12 @@
         <span class="pill">Skillz → App</span>
       </div>
       <div id="specialistArtifacts" class="specialist-grid"><p class="muted">Noch keine P1-Artefakte vorhanden.</p></div>
-    </section>
-
-    <section class="grid two">
-      <article class="card">
-        <div class="section-head"><div><p class="eyebrow">MORNING CHECK</p><h2>Wie ist der Start?</h2></div><span class="pill">20–40 s</span></div>
-        <form id="checkinForm" class="form-grid">
-          <label>Schlafdauer <input name="sleep_duration_min" type="number" min="0" step="15" placeholder="Minuten"></label>
-          <label>Schlafqualität <select name="sleep_quality_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-          <label>Müdigkeit <select name="fatigue_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-          <label>Muskelkater <select name="soreness_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-          <label>Stress <select name="stress_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-          <label>Motivation <select name="motivation_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-          <label>Schmerz 0–10 <input name="pain_0_10" type="number" min="0" max="10" step="1" value="0"></label>
-          <label class="wide">Krankheitssymptome <input name="illness_symptoms" type="text" placeholder="leer lassen oder kommagetrennt"></label>
-          <button class="primary wide" type="submit">Morning Check speichern</button>
-        </form>
-        <p id="checkinMessage" class="message"></p>
-      </article>
-
-      <article class="card">
-        <p class="eyebrow">NACH DER EINHEIT</p>
-        <h2>Session abschließen</h2>
-        <form id="sessionForm" class="form-grid">
-          <label>Dauer <input name="duration_min" type="number" min="0" step="1" required placeholder="Minuten"></label>
-          <label>Session RPE <input name="session_rpe" type="number" min="0" max="10" step="0.5" required></label>
-          <label>Erwartung
-            <select name="expectation_match" required>
-              <option value="">–</option>
-              <option value="easier">leichter als erwartet</option>
-              <option value="as_expected">wie erwartet</option>
-              <option value="harder">härter als erwartet</option>
-            </select>
-          </label>
-          <label>Status <select name="completion_status"><option value="completed">wie geplant</option><option value="modified">modifiziert</option><option value="stopped">abgebrochen</option></select></label>
-          <label>Schmerz 0–10 <input name="pain_0_10" type="number" min="0" max="10" step="1"></label>
-          <label class="wide">Athlete-Kommentar <input name="comment" type="text" maxlength="4000" placeholder="Was war anders als erwartet?"></label>
-          <fieldset class="deviation-fieldset wide">
-            <legend>Abweichungsgründe · optional</legend>
-            <label><input type="checkbox" name="deviations" value="time_constraint"> Zeit</label>
-            <label><input type="checkbox" name="deviations" value="weather_environment"> Wetter/Umgebung</label>
-            <label><input type="checkbox" name="deviations" value="fatigue"> Müdigkeit</label>
-            <label><input type="checkbox" name="deviations" value="pain"> Schmerz</label>
-            <label><input type="checkbox" name="deviations" value="illness"> Krankheit</label>
-            <label><input type="checkbox" name="deviations" value="equipment"> Material</label>
-            <label><input type="checkbox" name="deviations" value="intentionally_modified"> bewusst geändert</label>
-            <label><input type="checkbox" name="deviations" value="external_interruption"> externe Unterbrechung</label>
-            <label><input type="checkbox" name="deviations" value="other"> sonstiges</label>
-          </fieldset>
-          <button class="primary wide" type="submit">Session speichern & auswerten</button>
-        </form>
-        <p id="sessionMessage" class="message"></p>
-      </article>
-    </section>
-
-    <section id="adaptationHandoffCard" class="card adaptation-handoff-card">
+    </section></details>
+      <details class="expert-panel"><summary>Expertenwerkzeug: Analyse exportieren / Vorschlag importieren</summary>    <section id="adaptationHandoffCard" class="card adaptation-handoff-card">
       <div class="section-head">
         <div>
           <p class="eyebrow">ADAPTATION · MANUAL FIRST</p>
-          <h2>Kontrollierter Skillz-/LLM-Handoff</h2>
+          <h2>Analyseübergabe und Vorschlag</h2>
           <p class="muted">Erzeuge zuerst einen minimierten, deterministischen JSON-Snapshot. Er wird nur angezeigt und heruntergeladen – niemals automatisch an einen externen Dienst gesendet. Ein zurückgegebenes JSON bleibt bis zum separaten Apply-Schritt ausschließlich ein Vorschlag.</p>
         </div>
         <span class="pill">Export → Proposal → Apply</span>
@@ -371,27 +376,56 @@
         <button id="importAdaptationProposal" class="primary" type="button">Proposal prüfen &amp; importieren</button>
       </div>
       <p id="adaptationHandoffMessage" class="message"></p>
+    </section></details>
     </section>
-
-    <section class="card adaptation-card">
-      <div class="section-head">
-        <div><p class="eyebrow">ADAPTATION</p><h2>Letzte Entscheidung</h2></div>
-        <span id="decisionState" class="pill">Nicht angewandt</span>
-      </div>
-      <div id="decision" class="decision empty">Noch keine Entscheidung.</div>
-      <div id="revisionPreview" class="revision-preview hidden"></div>
-      <div class="decision-actions">
-        <button id="applyDecision" class="primary hidden" type="button">Adaptation anwenden</button>
-      </div>
-      <p id="decisionMessage" class="message"></p>
-    </section>
-
-    <section class="card">
-      <p class="eyebrow">HISTORIE</p>
-      <h2>Adaptationsentscheidungen</h2>
-      <div id="history" class="history"></div>
-    </section>
-
+    <section class="workspace" id="view-settings" data-view="settings" hidden aria-labelledby="heading-settings">
+      <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-settings" tabindex="-1">Profil &amp; Einstellungen</h2></div></div>
+<div class="more-links"><a class="secondary" href="#diagnostics">Diagnostik öffnen</a><a class="secondary" href="#adaptation">Adaptation öffnen</a></div>
+      <article id="profileCard" class="card">
+        <div class="section-head">
+          <div><p class="eyebrow">ATHLETENPROFIL</p><h2>Trainingskontext</h2></div>
+          <span id="profileVersion" class="pill">Neu</span>
+        </div>
+        <p class="muted">Die Angaben steuern Planung und Interpretation. Geschlechtsspezifische Angaben sind freiwillig und werden nur als Kontext verwendet.</p>
+        <form id="profileForm" class="form-grid">
+          <label>Sportart <input name="sport" type="text" required placeholder="z. B. Rudern"></label>
+          <label>Disziplin <input name="discipline" type="text" required placeholder="z. B. 1x"></label>
+          <label>Altersgruppe
+            <select name="age_band" required>
+              <option value="">–</option>
+              <option value="20-30">20–30</option>
+              <option value="50+">50+</option>
+              <option value="other">Sonstige</option>
+              <option value="unknown">Nicht angegeben</option>
+            </select>
+          </label>
+          <label>Trainingsalter <input name="training_age_years" type="number" min="0" step="0.5" placeholder="Jahre"></label>
+          <label>Einheiten pro Woche <input name="sessions_per_week" type="number" min="1" max="14" step="1" required></label>
+          <label>Typische Zeit werktags <input name="weekday_minutes" type="number" min="0" step="15" placeholder="Minuten"></label>
+          <label>Biologisches Geschlecht, optional
+            <select name="sex_at_birth">
+              <option value="">Keine Angabe</option>
+              <option value="female">weiblich</option>
+              <option value="male">männlich</option>
+              <option value="intersex">intersex</option>
+              <option value="other">andere Angabe</option>
+            </select>
+          </label>
+          <label>Physiologischer Kontext, optional
+            <select name="physiology_context">
+              <option value="">Keine Angabe</option>
+              <option value="menstrual_cycle">Menstruationszyklus</option>
+              <option value="hormonal_contraception">Hormonelle Kontrazeption</option>
+              <option value="perimenopause">Perimenopause</option>
+              <option value="postmenopause">Postmenopause</option>
+            </select>
+          </label>
+          <label class="wide">Relevante Symptome, optional <input name="physiology_symptoms" type="text" placeholder="nur wenn für Training/Erholung relevant"></label>
+          <button class="primary wide" type="submit">Profil speichern</button>
+        </form>
+        <p id="profileMessage" class="message"></p>
+      </article>
+      <section class="card" data-owner-only><h2>Geräte und Synchronisierung</h2><p id="settingsSync" class="muted">Datenstand wird geladen …</p><a href="#recovery">Messquellen und Abdeckung</a><p><a href="#journal">Aktivitätsimport / Concept2</a></p></section>
     <section id="dataExportCard" class="card data-export-card">
       <div class="section-head">
         <div>
@@ -406,11 +440,12 @@
       </div>
       <p id="dataExportMessage" class="message"></p>
     </section>
+    </section>
   </main>
+  <script type="module" src="/app/workspace.js"></script>
   <script type="module" src="/app/app.js"></script>
   <script type="module" src="/app/p1.js"></script>
   <script type="module" src="/app/journal.js"></script>
   <script type="module" src="/app/performance-tests.js"></script>
   <script type="module" src="/app/adaptation-handoff.js"></script>
 </body>
-</html>

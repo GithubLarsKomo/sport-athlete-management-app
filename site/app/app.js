@@ -1,3 +1,4 @@
+import {saved,isDirty,allowDiscard} from './workspace.js';
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? '').replace(/[&<>\"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));
 const numberOrNull = (value) => value === '' || value == null ? null : Number(value);
@@ -169,7 +170,7 @@ function renderProfile(profile) {
   $('#profileVersion').textContent = missing ? 'Neu' : `Version ${profile.profile_version}`;
   $('#profileCard').classList.toggle('needs-onboarding', missing);
 
-  if (!profile) return;
+  if (!profile || isDirty(form)) return;
 
   formValue(form, 'sport', profile.sport);
   formValue(form, 'discipline', profile.discipline);
@@ -403,6 +404,7 @@ async function load() {
     $('#context').innerHTML = facts.map(([k,v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
 
     renderDecision(latest.decision);
+    $('#todayDecisionSummary').textContent=latest.decision?(latest.decision.applied_at?'Letzte Entscheidung angewandt.':'Eine Entscheidung liegt vor. Details und Status unter Adaptation.'):'Noch keine Entscheidung vorhanden.';
     renderHistory(history.decisions || []);
     if (checkin.checkin) setMessage('#checkinMessage', 'Morning Check für heute ist gespeichert.');
     await Promise.all([loadWeek(), loadPlanImports()]);
@@ -428,6 +430,7 @@ $('#planImportForm').addEventListener('submit', async (event) => {
       method: 'POST',
       body: JSON.stringify(bundle)
     });
+    saved($('#planImportForm'));
     const record = result.imported;
     const state = record.disposition === 'unchanged'
       ? `bereits als Revision ${record.revision} vorhanden`
@@ -466,6 +469,7 @@ $('#profileForm').addEventListener('submit', async (event) => {
 
   try {
     const result = await api('/api/v1/athlete/profile', { method:'PUT', body: JSON.stringify(payload) });
+    saved($('#profileForm'));
     renderProfile(result.profile);
     setMessage('#profileMessage', `Profil Version ${result.profile.profile_version} gespeichert.`);
   } catch (error) {
@@ -494,6 +498,7 @@ $('#checkinForm').addEventListener('submit', async (event) => {
         objective_metrics:[]
       })
     });
+    saved($('#checkinForm'));
     setMessage('#checkinMessage','Gespeichert. Adaptation wird erst beim expliziten Auswerten/Session-Abschluss angestoßen.');
   } catch (error) {
     setMessage('#checkinMessage', error.message, false);
@@ -524,7 +529,8 @@ $('#sessionForm').addEventListener('submit', async (event) => {
         deviations: [...event.currentTarget.querySelectorAll('input[name="deviations"]:checked')].map(input => input.value)
       })
     });
-    setMessage('#sessionMessage','Session gespeichert. Es wurde keine automatische Adaptation ausgelöst. Erzeuge bei Bedarf unten einen kontrollierten Handoff.');
+    saved($('#sessionForm'));
+    setMessage('#sessionMessage','Session gespeichert. Keine automatische Adaptation ausgelöst. Bei Bedarf unter Adaptation fortfahren.');
     await load();
   } catch (error) {
     setMessage('#sessionMessage',error.message,false);
@@ -544,10 +550,11 @@ $('#weekComparisonDetails').addEventListener('submit', async (event) => {
       method:'PUT',
       body:JSON.stringify({ note: String(data.get('note') || '') })
     });
-    setMessage('#sessionMessage', 'Coach-Notiz separat gespeichert.');
+    saved(form);
+    setMessage('#weekNoteMessage', 'Coach-Notiz separat gespeichert.');
     await loadWeek();
   } catch (error) {
-    setMessage('#sessionMessage', error.message, false);
+    setMessage('#weekNoteMessage', error.message, false);
   } finally {
     button.disabled = false;
   }
@@ -599,9 +606,10 @@ $('#downloadDataExport').addEventListener('click', async () => {
   }
 });
 
-$('#weekPrev').addEventListener('click', () => shiftWeek(-7));
-$('#weekNext').addEventListener('click', () => shiftWeek(7));
+$('#weekPrev').addEventListener('click', () => {if(allowDiscard(document.querySelectorAll('.coach-note-form')))shiftWeek(-7);});
+$('#weekNext').addEventListener('click', () => {if(allowDiscard(document.querySelectorAll('.coach-note-form')))shiftWeek(7);});
 $('#weekToday').addEventListener('click', () => {
+  if(!allowDiscard(document.querySelectorAll('.coach-note-form')))return;
   weekStart = startOfWeek(new Date());
   loadWeek();
 });

@@ -1,3 +1,4 @@
+import {saved,allowDiscard} from './workspace.js';
 const $p = selector => document.querySelector(selector);
 const escp = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
@@ -208,6 +209,7 @@ function addStageEditor() {
 }
 
 function openResultEditor(testId) {
+  if(!allowDiscard([$p('#performanceResultForm')]))return;
   const test = performanceTests.find(item => item.test_id === testId);
   if (!test) return;
   activePerformanceTest = test;
@@ -325,6 +327,7 @@ async function submitPerformanceResult(event) {
       method:'PUT',
       body:JSON.stringify(payload)
     });
+    saved($p('#performanceResultForm'));
     performanceMessage('Testergebnis gespeichert. Messklasse und Provenienz bleiben am Wert erhalten.');
     activePerformanceTest = null;
     $p('#performanceResultEditor').classList.add('hidden');
