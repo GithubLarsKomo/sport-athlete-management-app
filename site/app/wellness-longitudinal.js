@@ -43,7 +43,13 @@ export function createLongitudinal(labels){
  function renderSeason(){
   if(!source)return;
   const rows=seasonalComparison(points,Number(month.value));
-  season.replaceChildren(table(['Jahr','Monatsmittel','Eindeutig / Tage','Status','Δ Vorjahr'],rows.map(p=>[String(p.year),value(p.mean,source),p.valid+'/'+p.days,states[p.state],signed(p.delta,source)])));
+  const t=table(['Jahr','Monatsmittel','Eindeutig / Tage','Δ Vorjahr'],rows.map(p=>[String(p.year),value(p.mean,source),p.valid+'/'+p.days,signed(p.delta,source)]));
+  t.className='long-season-table';
+  [...t.tBodies[0].rows].forEach((row,i)=>{
+    const state=el('small',states[rows[i].state],'long-season-state');
+    row.cells[2].append(state);
+  });
+  season.replaceChildren(t);
  }
  function renderChart(){if(source)plot.replaceChildren(chart(points,source,labels[source.metric_code]||source.metric_code,responsive.matches));}
  function render(){

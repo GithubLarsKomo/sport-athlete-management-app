@@ -558,3 +558,21 @@ body:not(:has(.workspace-nav)) .shell{grid-column:1/-1}
 .longitudinal-workspace table th[scope=row]{text-align:left;color:var(--sport-navy);font-variant-numeric:tabular-nums}
 .longitudinal-workspace>.expert-panel{padding-inline:0;border:0;border-top:1px solid var(--sport-border);border-radius:0}
 @media(max-width:760px){.wellness-mode button{flex:1;font-size:.81rem;padding:8px}.longitudinal-workspace{padding:12px}.longitudinal-summary{grid-template-columns:minmax(0,1fr);gap:8px}.longitudinal-summary>div{display:grid;grid-template-columns:1fr 1.15fr;gap:8px;align-items:baseline}.longitudinal-summary dd{margin:0}.longitudinal-chart text{font-size:10px}.longitudinal-comparison label{max-width:none}}
+
+/* G2b.4 visual review — seasonal comparison readable without side scrolling. */
+.long-season-state{display:block;color:var(--sport-muted);font-size:.73rem;line-height:1.35;margin-top:3px}
+#wellnessSeasonTable{max-height:none;overflow:visible}
+#wellnessSeasonTable .long-season-table{table-layout:fixed;width:100%}
+#wellnessSeasonTable .long-season-table th,#wellnessSeasonTable .long-season-table td{white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+#wellnessSeasonTable th:nth-child(1){width:14%}
+#wellnessSeasonTable th:nth-child(2){width:28%}
+#wellnessSeasonTable th:nth-child(3){width:32%}
+#wellnessSeasonTable th:nth-child(4){width:26%}
+@media(max-width:760px){
+ #wellnessSeasonTable .long-season-table{font-size:.76rem}
+ #wellnessSeasonTable .long-season-table th,#wellnessSeasonTable .long-season-table td{padding:.45rem .22rem}
+ .long-season-state{font-size:.69rem}
+ .longitudinal-summary{gap:5px;margin:9px 0;padding:8px 0}
+ .longitudinal-summary dt{font-size:.72rem}
+ .longitudinal-summary dd{font-size:.85rem;line-height:1.35}
+}

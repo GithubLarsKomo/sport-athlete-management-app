@@ -151,6 +151,8 @@ try{
   assert.match(await long.locator('#wellnessSeasonTable').innerText(),/\+4 ms/);
   await long.locator('#wellnessSeasonMonth').selectOption('3');
   assert.match(await long.locator('#wellnessSeasonTable').innerText(),/Teilmonat/);
+  const seasonalWidth=await long.locator('#wellnessSeasonTable').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth}));
+  assert.ok(seasonalWidth.scroll<=seasonalWidth.width+1,'seasonal table overflow '+JSON.stringify(seasonalWidth));
   const key=await long.locator('#wellnessLongSource option').last().getAttribute('value');
   await long.locator('#wellnessLongSource').selectOption(key);
   assert.match(await long.locator('#wellnessLongSummary').innerText(),/bpm/);
