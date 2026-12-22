@@ -124,3 +124,7 @@ A branding-only change is accepted only if:
 5. WCAG AA and no-color-only semantics remain satisfied.
 
 Any change to Layer A requires an explicit redesign request or a separately confirmed DESIGN grilling decision. Branding work alone is not authorization for a UI redesign.
+
+## G2UX revision — approved direction, implementation candidate (2026-12-22)
+
+The operator confirmed the task-oriented Sport Komorowski concept following the G2b.3 functional acceptance and explicit UX redesign request. See [approved direction](docs/design/g2ux/frontend-design-brief.md). For this scoped redesign the previous Layer A layout freeze is superseded by the new task-first workspace; it remains binding for future branding-only changes. Layer B exact palette and original product-specific assets remain unchanged. Noto Sans is preferred when installed; system fallback is intentional (no bundled unverified font). Desktop Navy rail and persistent athlete context; mobile bottom navigation with More; seven views; one active workspace. Existing forms/actions retain IDs and contracts. Provenance and secondary controls progressively disclosed. No global wellness score. Design acceptance requires render-review-fix-re-render on desktop/mobile and complex surfaces; separate productive human approval.

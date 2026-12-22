@@ -57,3 +57,7 @@ Before merge, verify:
 5. responsive behavior matches the accepted Impeccable implementation.
 
 A failed item is a regression unless an explicit UI redesign was separately approved.
+
+## G2UX explicit layout redesign
+
+For the 2026-12-22 user-confirmed task-oriented concept, [the scoped G2UX brief](docs/design/g2ux/frontend-design-brief.md) replaces the old layout freeze for this implementation only. The Sport palette/asset family and binding product purpose remain unchanged. Future branding-only work must preserve the newly accepted layout; until its exact rendered revision is accepted this is an implementation candidate, not an accepted reference template.

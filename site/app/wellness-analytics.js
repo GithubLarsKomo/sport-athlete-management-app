@@ -1,4 +1,6 @@
 import {sources,buildSeries,coverageSummary} from './wellness-series.js';
+import {compareRecovery} from './recovery-series.js';
+import {createRecoveryDashboard} from './recovery-dashboard.js';
 const labels={resting_hr:'Ruhe-HF',min_hr:'Min. HF',max_hr:'Max. HF',overnight_hrv:'Nächtliche HRV',weekly_hrv:'HRV 7 Tage',hrv_5min_high:'HRV 5-min-Max.',sleep_duration:'Schlafdauer',deep_sleep:'Tiefschlaf',light_sleep:'Leichtschlaf',rem_sleep:'REM-Schlaf',awake:'Wach',sleep_score:'Schlafscore',avg_stress:'Ø Stress',max_stress:'Max. Stress',battery_high:'Body Battery Max.',battery_low:'Body Battery Min.',battery_last:'Body Battery zuletzt',battery_charged:'Body Battery geladen',battery_drained:'Body Battery entladen',vo2max:'VO₂max',vo2max_precise:'VO₂max (präzise)',weight:'Gewicht',bmi:'BMI',body_fat:'Körperfett',avg_spo2:'Ø SpO₂',min_spo2:'Min. SpO₂',steps:'Schritte',total_energy:'Gesamtenergie',active_energy:'Aktive Energie',bmr_energy:'Grundumsatz',daily_distance:'Tagesdistanz',step_goal:'Schrittziel',moderate_minutes:'Moderate Intensität',vigorous_minutes:'Hohe Intensität',avg_respiration:'Ø Atemfrequenz',min_respiration:'Min. Atemfrequenz',max_respiration:'Max. Atemfrequenz',stress_rest_duration:'Stress · Ruhezeit',stress_low_duration:'Stress · niedrig',stress_medium_duration:'Stress · mittel',stress_high_duration:'Stress · hoch',nap_duration:'Nickerchen',sleep_stress:'Schlafstress',body_water:'Körperwasser',muscle_mass:'Muskelmasse',bone_mass:'Knochenmasse',step_distance:'Schrittdistanz',resting_energy:'Ruheenergie',hydration_consumed:'Getrunkene Flüssigkeit',hydration_goal:'Trinkziel',latest_spo2:'Letzte SpO₂'};
 const statuses={DATA:'Quelle mit Daten',NO_CONTENT:'204 – kein Inhalt',NOT_FOUND:'404 – nicht gefunden',NO_DATED_DATA:'Keine datierten Werte',NOT_QUERIED:'Nicht abgefragt'};
 const $=s=>document.querySelector(s);
@@ -27,13 +29,14 @@ function plot(points,s,selected){
   trace(p=>p.reference?.mean,'reference');trace(p=>p.rolling?.mean,'mean');trace(p=>p.value,'daily');
   points.forEach((p,i)=>{if(p.value===null)return;const c=svgEl('circle',{cx:x(i),cy:y(p.value),r:points.length>90?1.7:3,class:'point'});c.append(svgEl('title',{},p.date+' · '+value(p.value,s)));svg.append(c);});
   const ix=points.findIndex(p=>p.date===selected);if(ix>=0)svg.append(svgEl('line',{x1:x(ix),x2:x(ix),y1:30,y2:218,class:'selected'}));
-  const wrap=el('div');wrap.append(svg,el('p','Dunkelblau: Tag · Grün: 7-Tage-Mittel · Braun gestrichelt: 28-Tage-Referenzmittel'));return wrap;
+  const wrap=el('div');wrap.append(svg,el('p','Dunkelblau: Tag · Grün: 7-Tage-Mittel · Violett gestrichelt: 28-Tage-Referenzmittel'));return wrap;
 }
 export function initWellnessAnalytics(api){
   const panel=$('#wellnessAnalytics');if(!panel)return;
   const form=$('#wellnessAnalyticsRange'),select=$('#wellnessAnalyticsSource'),day=$('#wellnessAnalyticsDay'),status=$('#wellnessAnalyticsStatus'),summary=$('#wellnessAnalyticsSummary'),chart=$('#wellnessAnalyticsChart'),detail=$('#wellnessAnalyticsDetail'),rows=$('#wellnessAnalyticsTable'),coverage=$('#wellnessAnalyticsCoverage');
+  const recovery=createRecoveryDashboard($('#recoveryDashboard'));
   let data=null,stream=[],points=[],source=null,generation=0;
-  const clear=()=>{data=null;stream=[];points=[];source=null;select.replaceChildren();day.replaceChildren();select.disabled=day.disabled=true;summary.replaceChildren();chart.replaceChildren();detail.textContent='';rows.replaceChildren();coverage.replaceChildren();};
+  const clear=()=>{recovery.clear();data=null;stream=[];points=[];source=null;select.replaceChildren();day.replaceChildren();select.disabled=day.disabled=true;summary.replaceChildren();chart.replaceChildren();detail.textContent='';rows.replaceChildren();coverage.replaceChildren();};
   function showDay(){
     if(!source)return;
     const p=points.find(p=>p.date===day.value);
@@ -64,14 +67,32 @@ export function initWellnessAnalytics(api){
       const payload=await api('/api/v1/wellness/analytics?'+q);
       if(n!==generation)return;
       data=payload;form.elements.through.value=data.through;
+      recovery.show(data);
+      document.dispatchEvent(new CustomEvent('sport:analytics-loaded',{detail:{through:data.through}}));
       stream=sources(data.rows,data.from,data.through);
-      status.textContent=data.from+' bis '+data.through+' · '+stream.length+' Messreihen · Import bis '+(data.sync?.through_date||'–')+(data.sync?.state==='hold'?' (angehalten)':'')+'. Quellenstatus bezeichnet die letzte reguläre Familienabfrage, nicht zwingend einen einzelnen Messwert. Historisch ergänzte Felder können unabhängig davon verfügbar sein.';
+      status.textContent='Detailzeitraum '+data.from+' bis '+data.through+' · '+stream.length+' Messreihen'+(data.sync?.state==='hold'?' · Import angehalten':'')+'.';
       for(const s of stream){const o=el('option',(labels[s.metric_code]||s.metric_code)+' · '+s.family+' / '+s.source_field+' / '+s.variant+' ('+s.days+' Tage)');o.value=s.key;select.append(o);}
       select.disabled=!stream.length;if(stream.some(s=>s.key===previous))select.value=previous;
       else{const pref=stream.find(s=>s.metric_code==='overnight_hrv')||stream.find(s=>s.metric_code==='resting_hr');if(pref)select.value=pref.key;}
       coverage.replaceChildren(table(['Quelle','Tage mit gespeicherten Werten','Letzte Abfrage: Daten','204','404','Ohne datierte Werte','Nicht abgefragt'],coverageSummary(data).map(c=>[c.family,String(c.stored_days),String(c.DATA),String(c.NO_CONTENT),String(c.NOT_FOUND),String(c.NO_DATED_DATA),String(c.NOT_QUERIED)])));
       showSource();
-    }catch{if(n===generation){clear();status.textContent='Wellness Analytics konnte nicht geladen werden.';}}
+    }catch{if(n===generation){clear();recovery.clear('Recovery konnte nicht geladen werden.');status.textContent='Wellness Analytics konnte nicht geladen werden.';}}
   }
   form.addEventListener('submit',e=>{e.preventDefault();load();});select.addEventListener('change',showSource);day.addEventListener('change',showDay);load();
+}
+
+export async function loadTodayRecovery(api){
+  const date=$('#todayRecoveryDate'),target=$('#todayRecoveryMetrics'),sync=$('#settingsSync');
+  if(!date||!target)return;
+  try{
+    const data=await api('/api/v1/wellness/analytics?days=7');
+    const model=compareRecovery(data);
+    date.textContent=(data.sync?.through_date?'Letzter importierter Stichtag: ':'Kein Importcheckpoint · angezeigter Stichtag: ')+model.through+(data.sync?.state==='hold'?' · Import angehalten':'');
+    if(sync)sync.textContent='Wellness-Import: '+(data.sync?.through_date||'Kein Importcheckpoint')+' · '+(data.sync?.state||'unbekannt')+'. Kein Nachweis eines geplanten Laufs allein durch den Datenstand.';
+    target.replaceChildren();
+    for(const c of model.cards.filter(c=>['overnight_hrv','resting_hr','sleep_duration'].includes(c.id))){
+      const wrap=el('div'),dt=el('dt',labels[c.id]||c.label),dd=el('dd',value(c.current,c));
+      wrap.append(dt,dd);target.append(wrap);
+    }
+  }catch{date.textContent='Erholungsdaten konnten nicht geladen werden.';if(sync)sync.textContent='Datenstand nicht verfügbar.';}
 }

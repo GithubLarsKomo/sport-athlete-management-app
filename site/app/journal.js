@@ -1,4 +1,5 @@
-import {initWellnessAnalytics} from './wellness-analytics.js';
+import {initWellnessAnalytics,loadTodayRecovery} from './wellness-analytics.js';
+import {isDirty,saved,allowDiscard} from './workspace.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>\"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));
 let coachReadOnly = false;
@@ -195,11 +196,31 @@ async function loadWellness(range=''){
     }).join('')+'</dl></article>').join(''):'<p class="muted">Keine eindeutig datierten, normalisierten Messwerte in diesem Zeitraum.</p>';
   }catch{status.textContent='Wellness konnte nicht geladen werden.';target.replaceChildren();}
 }
+let journalData=[],selectedActivity=null;
+function updateJournalSelection(focus=false){
+  const list=$('#journalActivityList'),target=$('#journalActivities'),q=$('#journalFilter').value.trim().toLocaleLowerCase('de');
+  const label=a=>[a.activity_type.replaceAll('_',' '),dateTime(a.started_at),(a.sources||[]).map(s=>s.provider).join(' ')].join(' · ');
+  const visible=journalData.filter(a=>label(a).toLocaleLowerCase('de').includes(q));
+  if(!visible.some(a=>a.id===selectedActivity))selectedActivity=visible[0]?.id??null;
+  list.replaceChildren();
+  for(const a of visible){
+    const b=document.createElement('button');b.type='button';b.className='activity-row';b.setAttribute('aria-pressed',String(a.id===selectedActivity));b.dataset.activity=a.id;
+    const title=document.createElement('strong');title.textContent=a.activity_type.replaceAll('_',' ');
+    const sub=document.createElement('small');sub.textContent=dateTime(a.started_at)+' · '+duration(a.canonical_summary?.duration_s);
+    b.append(title,sub);b.addEventListener('click',()=>{selectedActivity=a.id;updateJournalSelection(true);if(matchMedia('(max-width:760px)').matches)target.querySelector('.journal-item:not([hidden])')?.scrollIntoView({block:'start'});});list.append(b);
+  }
+  for(const item of target.querySelectorAll('[data-activity-id].journal-item'))item.hidden=item.dataset.activityId!==String(selectedActivity);
+  const placeholder=target.querySelector('.journal-empty');if(placeholder)placeholder.hidden=!!selectedActivity;
+  $('#journalListStatus').textContent=visible.length+' von '+journalData.length+' geladenen Einheiten';
+  if(focus){const b=[...list.children].find(x=>x.dataset.activity===String(selectedActivity));b?.focus();}
+}
+function pendingJournal(except=null){return Array.from(document.querySelectorAll('.journal-entry-form')).filter(form=>form!==except&&isDirty(form));}
 async function loadJournal() {
-  const target = $('#journalActivities');
-  if (!target) return;
-  const { activities } = await api('/api/v1/journal?limit=50');
-  target.innerHTML = activities.length ? activities.map(renderActivity).join('') : '<p class="muted">Noch keine importierten Aktivitäten.</p>';
+  const target=$('#journalActivities');if(!target)return;
+  const {activities}=await api('/api/v1/journal?limit=50');
+  journalData=activities;
+  target.innerHTML=activities.map(renderActivity).join('')+'<p class="muted journal-empty">Keine passende Aktivität.</p>';
+  updateJournalSelection();
 }
 
 function fileFormat(file) {
@@ -219,6 +240,7 @@ function bufferToBase64(buffer) {
 async function importFile(event) {
   event.preventDefault();
   const form = event.currentTarget;
+  if(!allowDiscard(pendingJournal()))return;
   const file = form.elements.file.files?.[0];
   const provider = form.elements.provider.value;
   if (!file) return message('Bitte eine Datei auswählen.', false);
@@ -234,12 +256,13 @@ async function importFile(event) {
     const result = await api('/api/v1/import/file', { method:'POST', body:JSON.stringify(body) });
     const labels = { created:'Neue Einheit importiert.', auto_merged:'Quelle mit bestehender Einheit zusammengeführt.', exact_duplicate:'Bereits vorhanden – kein Duplikat erzeugt.', review:'Importiert; mögliche Dublette bitte prüfen.' };
     message(labels[result.disposition] || 'Import abgeschlossen.');
-    form.reset();
+    saved(form);form.reset();
     await loadJournal();
   } catch (error) { message(error.message, false); }
 }
 
 async function syncConcept2() {
+  if(!allowDiscard(pendingJournal()))return;
   const button = $('#concept2Sync');
   button.disabled = true;
   message('Concept2 wird synchronisiert …');
@@ -255,6 +278,7 @@ async function saveJournal(event) {
   const form = event.target.closest('.journal-entry-form');
   if (!form) return;
   event.preventDefault();
+  if(!allowDiscard(pendingJournal(form)))return;
   const id = form.dataset.activityId;
   const data = new FormData(form);
   try {
@@ -269,6 +293,7 @@ async function saveJournal(event) {
         finalize: true
       })
     });
+    saved(form);
     message('Journal gespeichert; die Einheit ist für die Trainingssteuerung abgeschlossen.');
     await loadJournal();
   } catch (error) { message(error.message, false); }
@@ -276,7 +301,7 @@ async function saveJournal(event) {
 
 async function mergeActivity(event) {
   const button = event.target.closest('.merge-activity');
-  if (!button) return;
+  if (!button || !allowDiscard(pendingJournal())) return;
   button.disabled = true;
   try {
     await api(`/api/v1/journal/${encodeURIComponent(button.dataset.target)}/merge`, {
@@ -306,8 +331,11 @@ async function init() {
       const p=new URLSearchParams(new FormData(event.currentTarget));
       loadWellness('?'+p.toString());
     });
-    await loadWellness();
+    $('#wellnessPanel').hidden=false;
+    let rawLoaded=false;
+    $('#wellnessRaw')?.addEventListener('toggle',()=>{if($('#wellnessRaw').open&&!rawLoaded){rawLoaded=true;loadWellness();}});
     initWellnessAnalytics(api);
+    loadTodayRecovery(api);
   }
   if (coachReadOnly) {
     for (const control of form.querySelectorAll('input, select, button')) control.disabled = true;
@@ -317,6 +345,7 @@ async function init() {
     form.addEventListener('submit', importFile);
     $('#concept2Sync')?.addEventListener('click', syncConcept2);
   }
+  $('#journalFilter')?.addEventListener('input',()=>updateJournalSelection());
   $('#journalActivities')?.addEventListener('submit', saveJournal);
   $('#journalActivities')?.addEventListener('click', mergeActivity);
   try {
