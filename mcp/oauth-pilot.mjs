@@ -50,5 +50,5 @@ export function createOAuthFixturePilot({issuer,resource,introspectionEndpoint,c
   // Authentik owner subject maps only to the invented fixture principal.
   return {sub:OWNER,scopes:SCOPES.filter(s=>scopes.has(s))};
  };
- return createFixtureTransport({claims,port,listenPort,resource,issuer,extraScopes});
+ return createFixtureTransport({claims,port,listenPort,resource,issuer,extraScopes,privateDiscovery:staticBinding});
 }
