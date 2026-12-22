@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url));
-test('G2UX.4 exact header derivative and umbrella copy; product icons stay separate',()=>{
+test('G2UX.4 exact header and browser favicon use original umbrella derivative; PWA icons stay separate',()=>{
  const asset=read('site/brand/dr-komorowski-header.png');
  assert.equal(createHash('sha256').update(asset).digest('hex'),'bec43716685270d1ccfc9d350c8ccb8636e9e5bd64d2e6e418d115a345ee5b19');
  const html=read('site/index.html').toString();
  assert.match(html,/src="\/brand\/dr-komorowski-header\.png"/);
  assert.match(html,/>DR\. KOMOROWSKI SPORT<\/p>/);
- assert.match(html,/href="\/favicon\.svg"/);
+ assert.deepEqual([...html.matchAll(/<link rel="icon"[^>]*>/g)].map(m=>m[0]),['<link rel="icon" href="/brand/dr-komorowski-header.png" sizes="92x92" type="image/png">']);
+ assert.equal(asset.readUInt32BE(16),92); assert.equal(asset.readUInt32BE(20),92);
+ assert.match(html,/rel="apple-touch-icon" href="\/icons\/app-icon-192\.png"/);
  const m=JSON.parse(read('site/manifest.webmanifest'));
  assert.equal(m.start_url,'/');assert.equal(m.theme_color,'#173652');
  assert.equal(m.name,'Dr. Komorowski Sport – Training Control');
