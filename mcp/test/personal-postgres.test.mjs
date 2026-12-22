@@ -178,7 +178,7 @@ test('full migrated PostgreSQL: actual twelve source reads through private socke
   const [otherWritten]=await q("SELECT count(*)::int AS n FROM journal_period_reviews WHERE athlete_id=?",[other]);assert.equal(otherWritten.n,0);
   const [auditReviews]=await q("SELECT count(*)::int AS n FROM audit_log WHERE event_type='journal.review_saved' AND athlete_id=?",[athlete]);assert.equal(auditReviews.n,2);
   const unchanged=await q("SELECT (SELECT count(*) FROM planned_sessions) AS plans,(SELECT count(*) FROM activities) AS activities,(SELECT count(*) FROM goals) AS goals");
-  assert.deepEqual(unchanged,[{plans:baseline[0].plans,activities:baseline[0].activities,goals:baseline[0].goals}]);
+  assert.equal(unchanged.length,1);assert.deepEqual({...unchanged[0]},{plans:baseline[0].plans,activities:baseline[0].activities,goals:baseline[0].goals});
   currentPolicy={...original,review_access:'read'};await rejectCode(()=>local.call('sport_save_review',input),'INSUFFICIENT_SCOPE');
   currentPolicy=original;state.reviewWriteEnabled=false;
   await rejectCode(()=>local.call('sport_get_reviews',reviewRange),'INSUFFICIENT_SCOPE');

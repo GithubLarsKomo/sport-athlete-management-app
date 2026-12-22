@@ -6,8 +6,13 @@ umask 022
 BASE=/mnt/HC_Volume_107316890/sport-mcp-pilot
 VOLUME=/mnt/HC_Volume_107316890
 ACCOUNT=sport-mcp-pilot
-DEST=$BASE/personal-candidate
 REV="${1:-}"
+DEST=$BASE/personal-candidate
+if [[ "${2:-}" == --versioned && $# == 2 ]]; then
+ DEST=$BASE/personal-candidate-$REV
+elif [[ $# != 1 ]]; then
+ echo 'SPORT_MCP_PERSONAL_STAGE=HOLD invalid arguments' >&2; exit 1
+fi
 hold(){ echo "SPORT_MCP_PERSONAL_STAGE=HOLD $*" >&2; exit 1; }
 [[ "$(id -u)" == 0 ]] || hold "requires root"
 mountpoint -q "$VOLUME" && [[ "$(findmnt -n -o UUID --target "$VOLUME")" == 939e700e-f42f-4cbc-bc22-910628be0c62 ]] || hold "volume"
