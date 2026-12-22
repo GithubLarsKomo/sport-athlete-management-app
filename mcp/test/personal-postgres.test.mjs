@@ -9,9 +9,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { createDatabase } from '../../src/persistence/db.mjs';
 import { loadMigrations,ledgerDDL,migrationLock } from '../../src/persistence/migration-source.mjs';
 import { createPersonalAppPort } from '../../src/mcp-personal-port.mjs';
-import { reviewedDigest } from '../../src/persistence/mcp-personal-repository.mjs';
+import { reviewedDigest,listPersonalReviewCandidates } from '../../src/persistence/mcp-personal-repository.mjs';
 import { createPersonalBridge,createPersonalBridgeClient } from '../personal-bridge.mjs';
 import { validatePersonalPolicy } from '../personal-policy.mjs';
+import { startPersonalRuntime } from '../../src/mcp-personal-runtime.mjs';
 import { outputSchema,TOOLS,shiftDate } from '../catalog.mjs';
 
 const adminUrl=process.env.MCP_FIXTURE_DATABASE_URL;
@@ -32,6 +33,10 @@ test('personal policy requires exact owner, explicit scoped release and reviewed
  assert.throws(()=>validatePersonalPolicy({...policy(),activity_providers:['unknown']}),e=>e.code==='DISABLED');
  assert.throws(()=>validatePersonalPolicy({...policy(),unexpected:true}),e=>e.code==='DISABLED');
  assert.equal(validatePersonalPolicy(policy()).owner_subject,owner);
+});
+test('production runtime is disabled by default and rejects preview/incorrect deployment before socket creation',async()=>{
+ assert.equal(await startPersonalRuntime({config:{},db:null,env:{}}),null);
+ await assert.rejects(startPersonalRuntime({config:{nodeEnv:'production',auth:{mode:'proxy',ownerSubject:owner},personal:{enabled:true,preview:true},appStatus:'active'},db:null,env:{SAM_MCP_PERSONAL_ENABLED:'true'}}),/prerequisites/);
 });
 test('full migrated PostgreSQL: actual twelve source reads through private socket and official stdio SDK, isolated owner and revocation',{skip:!adminUrl,timeout:90000},async()=>{
  assert.equal(adminUrl,expectedAdmin,'only disposable CI database permitted');
@@ -85,12 +90,18 @@ test('full migrated PostgreSQL: actual twelve source reads through private socke
   const [decisionRow]=await q("SELECT id,athlete_id,decision_json,input_snapshot_json,applied_at FROM adaptation_decisions WHERE id='fixture-decision'");
   const specialist=await q("SELECT id,athlete_id,artifact_type,artifact_version,generated_at,payload_json,provenance_json,reasoning_run_id FROM specialist_artifacts WHERE id IN ('fixture-p1','fixture-p2')");
   currentPolicy.reviewed_digests=[reviewedDigest('completion',completion),reviewedDigest('assessment',assessment),reviewedDigest('decision',decisionRow),...specialist.map(r=>reviewedDigest('specialist',r))];
+  const inventory=await db.transaction(async tx=>{await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');return listPersonalReviewCandidates(tx,{subject:owner,athleteId:athlete});});
+  assert.deepEqual(Object.values(inventory.candidates).flatMap(x=>x.rows.map(r=>r.digest)).sort(),currentPolicy.reviewed_digests.slice().sort());
+  assert(!JSON.stringify(inventory).includes(privateNote));assert(!JSON.stringify(inventory).includes(other));
+  assert.equal(inventory.wellness_series[0].metric_code,series.metric_code);
   const baseline=await q("SELECT (SELECT count(*) FROM athletes) AS athletes,(SELECT count(*) FROM planned_sessions) AS plans,(SELECT count(*) FROM activities) AS activities,(SELECT count(*) FROM audit_log) AS audit,(SELECT count(*) FROM goals) AS goals");
   const port=createPersonalAppPort({db:checkedDb,ownerSubject:owner,readPolicy:()=>currentPolicy,state:()=>state,clock:fixedClock,mode:'qualification'});
   bridge=createPersonalBridge({socketPath,port,readToken:()=>currentToken,mode:'qualification'});await bridge.start();
   const local=createPersonalBridgeClient({socketPath,readToken:()=>token,mode:'qualification'});
   const unauthorized=createPersonalBridgeClient({socketPath,readToken:()=>'f'.repeat(64),mode:'qualification'});
   await rejectCode(()=>unauthorized.call('sport_get_status',{}),'UNAUTHORIZED');
+  const wrongMode=createPersonalBridgeClient({socketPath,readToken:()=>token,mode:'personal'});
+  await rejectCode(()=>wrongMode.call('sport_get_status',{}),'SOURCE_SCHEMA_INVALID');
   // Official SDK launches a separate stdio facade process; no DB or provider credential in child env.
   client=new Client({name:'personal-qualified-sdk',version:'1'});
   const child=fileURLToPath(new URL('./personal-stdio-fixture.mjs',import.meta.url));
