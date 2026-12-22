@@ -36,7 +36,7 @@ test('sessions view preserves raw result, validates every candidate and bounds i
   deps.repository.listJournal=async(...a)=>{const r=await original(...a);return [...r,{...r[0],fixture_lineage:'denied'}];};
   await assert.rejects(port.call('sport_list_activities',{...args,view:'sessions'},actor),e=>e.code==='SOURCE_NOT_APPROVED');
 });
-const largeFixture=(deps,count=70)=>{
+const largeFixture=(deps,count=74)=>{
   deps.repository.listWellnessAnalytics=async(_a,{days,through,metric_codes})=>{
     const from=shiftDate(through,1-Number(days)),context_from=shiftDate(from,-28);
     const rows=[];
@@ -61,13 +61,13 @@ test('realistic wide wellness fixture compacts within unchanged 256 KiB cap for 
     assert(outputSchema('sport_get_wellness_analytics').safeParse(out).success);
     assert.equal(out.coverage.status,'partial');assert.equal(out.coverage.truncated,true);
     assert(out.limitations.includes('summary_only'));assert(out.limitations.includes('bounded_result'));
-    assert.equal(out.data.rows.length,0);assert.equal(out.data.latest_series.length,70);
-    assert.equal(out.data.weekly_series.length,70);
+    assert.equal(out.data.rows.length,0);assert.equal(out.data.latest_series.length,74);
+    assert.equal(out.data.weekly_series.length,74);
     assert(Buffer.byteLength(JSON.stringify(out))<=256*1024);
     const weeks=out.data.weekly_series.find(x=>x.metric_code==='metric_0').weeks;
     assert.equal(weeks.length,days/7);assert.equal(weeks.at(-1).n,6);assert.equal(weeks.at(-1).mean,50);
     assert.equal(out.data.latest_series.find(x=>x.metric_code==='metric_0').latest.value,null);
-    await assert.rejects(port.call('sport_get_wellness_analytics',{...args,view:'full'},actor),e=>e.code==='RESPONSE_LIMIT');
+    await assert.rejects(port.call('sport_get_wellness_analytics',{...args,view:'full'},actor),e=>e.code===(days===28?'SOURCE_LIMIT':'RESPONSE_LIMIT'));
   }
   const exact=await port.call('sport_get_wellness_analytics',{days:28,through,view:'full',metric_codes:['metric_0','metric_1']},actor);
   assert.equal(exact.data.rows.length,112);assert.equal(exact.data.latest_series.length,2);
