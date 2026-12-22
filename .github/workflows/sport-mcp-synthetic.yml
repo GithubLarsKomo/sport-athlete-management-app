@@ -1,0 +1,46 @@
+name: Sport MCP synthetic qualification
+on:
+  push:
+    branches:
+      - docs/sport-mcp-preparation
+    paths:
+      - 'mcp/**'
+      - '.github/workflows/sport-mcp-synthetic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Materialize or verify candidate lock
+        run: |
+          set -euo pipefail
+          if test -f package-lock.json; then
+            echo MCP_LOCK_MODE=COMMITTED
+          else
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            echo MCP_LOCK_MODE=GENERATED_NOT_COMMITTED
+            node --input-type=module -e 'import fs from "node:fs"; for (const l of fs.readFileSync("package-lock.json","utf8").trimEnd().split("\n")) console.log("MCP_LOCK_LINE:"+l)'
+          fi
+          sha256sum package-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run isolated SDK tests
+        run: |
+          set -euo pipefail
+          node --version
+          npm ls --depth=0
+          npm test
+          echo MCP_SYNTHETIC_QUALIFICATION=PASS
+      - name: Audit candidate dependency resolution
+        run: npm audit --omit=dev --audit-level=high
