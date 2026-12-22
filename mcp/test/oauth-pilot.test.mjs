@@ -48,10 +48,11 @@ test('private app port defaults closed; prepared SQL uses non-provisioning owner
  const repo=createMcpReadRepository(db,{ownerSubject:'owner'});
  assert.equal(await repo.lookupExistingOwner('other'),null);assert.equal(statements.length,0);
  assert.equal((await repo.lookupExistingOwner('owner')).athleteId,'fixture');
- await repo.listPerformanceTestsInRange('fixture',{from:'2026-12-20T00:00:00Z',to:'2026-12-22T00:00:00Z',limit:11});
- assert.equal(statements.filter(x=>x[0]==='SET TRANSACTION READ ONLY').length,2);
+ await repo.listPerformanceTestsInRange('owner',{from:'2026-12-20T00:00:00Z',to:'2026-12-22T00:00:00Z',limit:11});
+ assert.equal(statements.filter(x=>x[0]==='SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY').length,2);
  assert.match(statements.at(-1)[0],/WHERE athlete_id=\? AND scheduled_at>=\? AND scheduled_at<\?/);
- assert.equal(statements.at(-1)[1][3],11);
- await assert.rejects(repo.listPerformanceTestsInRange('fixture',{from:'2026-12-20',to:'2026-12-22',limit:500}));
+ assert.equal(statements.at(-1)[1][0],'fixture');assert.equal(statements.at(-1)[1][3],11);
+ await assert.rejects(repo.listPerformanceTestsInRange('other',{from:'2026-12-20',to:'2026-12-22',limit:1}));
+ await assert.rejects(repo.listPerformanceTestsInRange('owner',{from:'2026-12-20',to:'2026-12-22',limit:500}));
  assert(!statements.some(([s])=>/\b(INSERT|UPDATE|DELETE)\b/i.test(s)));
 });
