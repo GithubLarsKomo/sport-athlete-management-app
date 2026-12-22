@@ -37,7 +37,7 @@ function payload(days,end){
  }
  return {from,through:end,context_from,sync:{first_date:'2020-01-01',through_date:through,state:'ready'},rows:rows.filter(r=>r.local_date>=context_from),coverage:[]};
 }
-const allowed=new Set(['/app/styles.css','/app/wellness-analytics.js','/app/wellness-series.js','/app/recovery-dashboard.js','/app/recovery-series.js']);
+const allowed=new Set(['/brand/dr-komorowski-header.png','/app/styles.css','/app/wellness-analytics.js','/app/wellness-series.js','/app/recovery-dashboard.js','/app/recovery-series.js']);
 const server=createServer(async(req,res)=>{
  try{
    const u=new URL(req.url,'http://127.0.0.1');
@@ -50,7 +50,7 @@ const server=createServer(async(req,res)=>{
      if(end==='2010-01-02'){res.writeHead(500).end();return;}
      res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify(payload(days,end)));return;
    }
-   if(allowed.has(u.pathname)){const file=await readFile(join(site,u.pathname.slice(1)));res.writeHead(200,{'content-type':u.pathname.endsWith('.css')?'text/css':'text/javascript'}).end(file);return;}
+   if(allowed.has(u.pathname)){const file=await readFile(join(site,u.pathname.slice(1)));res.writeHead(200,{'content-type':u.pathname.endsWith('.css')?'text/css':u.pathname.endsWith('.png')?'image/png':'text/javascript'}).end(file);return;}
    res.writeHead(404).end();
  }catch{res.writeHead(500).end();}
 });

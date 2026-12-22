@@ -23,8 +23,8 @@ const server=createServer(async(req,res)=>{
  const json=(value,status=200)=>res.writeHead(status,{'content-type':'application/json'}).end(JSON.stringify(value));
  try{
   if(path==='/'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(await readFile(join(site,'index.html')));return;}
-  if(/^\/app\/[a-z0-9-]+\.(js|css)$/.test(path)||/^\/brand\/[a-z0-9-]+\.svg$/.test(path)){
-   res.writeHead(200,{'content-type':path.endsWith('.css')?'text/css':path.endsWith('.svg')?'image/svg+xml':'text/javascript'}).end(await readFile(join(site,path.slice(1))));return;
+  if(/^\/app\/[a-z0-9-]+\.(js|css)$/.test(path)||/^\/brand\/[a-z0-9-]+\.(svg|png)$/.test(path)){
+   res.writeHead(200,{'content-type':path.endsWith('.css')?'text/css':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.png')?'image/png':'text/javascript'}).end(await readFile(join(site,path.slice(1))));return;
   }
   if(!path.startsWith('/api/')){res.writeHead(404).end();return;}
   if(deny)return json({error:'not_authenticated'},401);
@@ -74,6 +74,10 @@ try{
   page.on('dialog',d=>d.accept());
   activities=structuredClone(initialActivities);writes=[];coach=false;
   await page.goto(origin);
+  const mark=page.locator('.brand-mark');await page.waitForFunction(()=>document.querySelector('.brand-mark')?.naturalWidth===92);
+  assert.equal(await mark.getAttribute('src'),'/brand/dr-komorowski-header.png');
+  assert.equal(await page.locator('.brand-heading .eyebrow').innerText(),'DR. KOMOROWSKI SPORT');
+  const size=await mark.boundingBox();assert.equal(size.width,viewport.width<=760?38:46);assert.equal(size.height,size.width);
   await page.getByRole('heading',{name:session.objective,exact:true}).waitFor();
   await page.locator('#todayRecoveryMetrics dd').first().waitFor();
   const nav=page.locator(viewport.width<=760?'.mobile-nav':'.workspace-nav');
