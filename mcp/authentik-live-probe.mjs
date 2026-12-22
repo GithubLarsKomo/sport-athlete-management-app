@@ -4,9 +4,10 @@ import { createHash,randomBytes } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { SCOPES,outputSchema,TOOLS } from './catalog.mjs';
+class QualificationError extends Error {}
 async function main(){
 const [phase,configPath,statePath]=process.argv.slice(2);
-const fail=(msg)=>{throw Error(msg);};
+const fail=(msg)=>{throw new QualificationError(msg);};
 const cfg=JSON.parse(await readFile(configPath,'utf8'));
 if(cfg.mode!=='synthetic'||cfg.binding!=='authentik-static-resource'||cfg.clientId!==cfg.resource||((await stat(configPath)).mode&0o077)!==0)fail('private synthetic config required');
 const origin=new URL(cfg.issuer).origin,redirect='http://127.0.0.1:4319/callback',scopes=['openid','offline_access','sport:mcp:synthetic',...SCOPES];
@@ -75,9 +76,10 @@ if(phase==='begin'){
  }
  if((await initialize(token.access_token)).status!==401)fail('revoked token accepted');
  console.log('SPORT_AUTHENTIK_REAL_REVOCATION=PASS');
+ await writeFile(statePath+'.passed','PASS_STATIC_RESOURCE_SYNTHETIC_ONLY\n',{mode:0o600});
  console.log('SPORT_AUTHENTIK_LOCAL_ACCEPTANCE=PASS_STATIC_RESOURCE_SYNTHETIC_ONLY');
  console.log('RFC8707_DYNAMIC_RESOURCE=NOT_QUALIFIED; CHATGPT_EXTERNAL=NOT_RUN');
 }else fail('unknown phase');
 
 }
-main().catch(e=>{console.error('SPORT_AUTHENTIK_LOCAL_ACCEPTANCE=HOLD '+(e instanceof Error?e.name:'Error'));process.exitCode=1;});
+main().catch(e=>{console.error('SPORT_AUTHENTIK_LOCAL_ACCEPTANCE=HOLD '+(e instanceof QualificationError?e.message:e instanceof Error?e.name:'Error'));process.exitCode=1;});
