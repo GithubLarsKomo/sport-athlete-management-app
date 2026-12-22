@@ -1,0 +1,71 @@
+name: Sport MCP synthetic qualification
+on:
+  push:
+    branches:
+      - docs/sport-mcp-preparation
+    paths:
+      - 'mcp/**'
+      - 'src/mcp-private-read-port.mjs'
+      - 'src/mcp-personal-*.mjs'
+      - 'src/persistence/mcp-personal-repository.mjs'
+      - 'server.mjs'
+      - 'scripts/mcp-personal-review.mjs'
+      - 'Dockerfile'
+      - 'src/persistence/mcp-read-repository.mjs'
+      - '.github/workflows/sport-mcp-synthetic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: mcp_fixture
+          POSTGRES_PASSWORD: mcp_fixture_ci
+          POSTGRES_DB: mcp_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mcp_fixture -d mcp_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MCP_FIXTURE_DATABASE_URL: postgresql://mcp_fixture:mcp_fixture_ci@127.0.0.1:5432/mcp_fixture
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install exact committed candidate and application locks
+        run: |
+          set -euo pipefail
+          test -f package-lock.json
+          echo MCP_LOCK_MODE=COMMITTED
+          sha256sum package-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm --prefix .. ci --ignore-scripts --no-audit --no-fund
+      - name: Run isolated SDK tests and existing HTTP source parity
+        run: |
+          set -euo pipefail
+          node --version
+          npm ls --depth=0
+          for f in launch-stdio-pilot.sh install-tunnel-pilot.sh install-persistent-tunnel.sh stage-oauth-pilot.sh install-authentik-pilot.sh start-authentik-tunnel.sh launch-personal-stdio.sh stage-personal-candidate.sh; do bash -n "$f"; done
+          node --check oauth-pilot-runner.mjs
+          node --check authentik-live-probe.mjs
+          node --check personal-stdio.mjs
+          node --check ../scripts/mcp-personal-review.mjs
+          python3 -m py_compile authentik-provision-2026.8.py
+          npm test
+          echo MCP_SYNTHETIC_QUALIFICATION=PASS
+      - name: Audit candidate dependency resolution
+        run: npm audit --omit=dev --audit-level=low

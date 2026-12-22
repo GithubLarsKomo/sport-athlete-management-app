@@ -1,0 +1,84 @@
+import { z } from 'zod';
+
+export const SCOPES = Object.freeze(['sport:read:training','sport:read:wellness','sport:read:assessment','sport:read:specialist']);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => {
+  const d = new Date(v+'T00:00:00Z');
+  return v >= '1900-01-01' && v <= '2199-12-31' && Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === v;
+}, 'invalid calendar date');
+const time = z.iso.datetime({offset:true});
+const number = z.number().finite();
+const count = z.number().int().nonnegative();
+const tag = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/);
+const unit = z.string().regex(/^[A-Za-z0-9%°µμ/._ ·^()\-]{1,40}$/);
+const nullable = schema => schema.nullable();
+const obj = shape => z.strictObject(shape);
+const empty = obj({});
+const arr = (schema,max=200) => z.array(schema).max(max);
+const range = (max, extra={}) => obj({from:date,through:date,...extra}).refine(v=> {
+  const n = (Date.parse(v.through)-Date.parse(v.from))/86400000;
+  return n>=0 && n<max;
+}, 'invalid or excessive range');
+const plan = obj({local_date:date,session_type:tag,planned_duration_min:nullable(number),planned_rpe:nullable(number),status:tag,version:count});
+const actual = obj({duration_min:nullable(number),completion_status:nullable(tag),started_at:nullable(time)});
+const activity = obj({started_at:time,activity_type:tag,duration_s:nullable(number),distance_m:nullable(number),source:tag});
+const checkin = obj({local_date:date,sleep_duration_min:nullable(count),sleep_quality_1_5:nullable(z.number().int().min(1).max(5)),fatigue_1_5:nullable(z.number().int().min(1).max(5)),soreness_1_5:nullable(z.number().int().min(1).max(5)),stress_1_5:nullable(z.number().int().min(1).max(5)),motivation_1_5:nullable(z.number().int().min(1).max(5)),pain_0_10:nullable(z.number().min(0).max(10))});
+const source = {local_date:date,family:tag,variant:tag,source_field:tag,metric_code:tag,unit};
+const observation = obj({...source,value:nullable(number),imported_at:nullable(time)});
+const aggregate = obj({...source,n:count,lo:nullable(number),hi:nullable(number),representative:nullable(number)});
+const coverageStatus=z.enum(['DATA','NO_CONTENT','NOT_FOUND','NO_DATED_DATA','NOT_QUERIED']);
+const coverage = obj({local_date:date,family:tag,status:coverageStatus});
+const stats=obj({mean:number,sd:z.number().nonnegative(),n:count});
+const analyticsPoint=obj({date,value:nullable(number),n:count,lo:nullable(number),hi:nullable(number),coverage:coverageStatus,rolling:nullable(stats),reference:nullable(stats)});
+const latestSeries=obj({metric_code:tag,unit,family:tag,variant:tag,source_field:tag,days:count,latest:analyticsPoint});
+const assessment = obj({protocol_id:tag,protocol_version:count,modality:tag,status:tag,scheduled_at:nullable(time),performed_at:nullable(time),metrics:arr(obj({code:tag,value:number,unit,measurement_class:z.enum(['measured','derived','assumed_or_estimated']),stage_number:nullable(z.number().int().positive())}),120)});
+const decision = obj({decision_id:tag,generated_at:time,decision_level:z.enum(['acute','tactical','strategic']),action:tag,safety_state:z.enum(['GREEN','YELLOW','ORANGE','RED']),applied_at:nullable(time)});
+const specialist = obj({artifact_type:tag,artifact_version:count,generated_at:time});
+const goal = obj({goal_type:tag,target_value:nullable(number),target_unit:nullable(unit),target_date:nullable(date),priority:count,status:tag});
+const artifactType = z.enum(['endurance_plan','strength_power_plan','recovery_state','environment_adjustment','training_music_profile']);
+const tool = (description,scope,input,data)=>Object.freeze({description,scope,input,data});
+export const TOOLS = Object.freeze({
+  sport_get_status:tool('Synthetic capability status; no athlete data.',null,empty,obj({mode:z.literal('synthetic'),live_data:z.literal(false),tool_count:z.literal(12)})),
+  sport_get_today:tool('Today’s planned session; not evidence of completion.',SCOPES[0],empty,nullable(plan)),
+  sport_get_training_week:tool('Seven calendar days of planned training.',SCOPES[0],obj({from:date}),arr(plan,100)),
+  sport_get_week_comparison:tool('Plan versus actual duration and completion; subjective notes excluded.',SCOPES[0],obj({from:date}),arr(obj({plan:nullable(plan),actual:nullable(actual)}),100)),
+  sport_list_activities:tool('Canonical activities in inclusive Berlin dates, at most 50; no raw provider data.',SCOPES[0],range(366,{limit:z.number().int().min(1).max(50)}),arr(activity,50)),
+  sport_get_checkin:tool('Owner-authorized subjective check-in, no free text.',SCOPES[1],empty,nullable(checkin)),
+  sport_get_wellness:tool('Authorized descriptive wellness values, at most 31 dates, exact source identities.',SCOPES[1],range(31),obj({observations:arr(observation,500),coverage:arr(coverage,500)})),
+  sport_get_wellness_analytics:tool('Descriptive grouped values and coverage; no readiness score or recommendation.',SCOPES[1],obj({days:z.union([z.literal(7),z.literal(28),z.literal(90),z.literal(365)]),through:date.optional()}),obj({context_from:date,rows:arr(aggregate,4000),coverage:arr(coverage,4000),latest_series:arr(latestSeries,80)})),
+  sport_list_performance_tests:tool('Date-bounded performance test summaries; no notes.',SCOPES[2],range(366,{limit:z.number().int().min(1).max(50)}),arr(assessment,50)),
+  sport_get_adaptation_history:tool('Recorded decisions only, not a new recommendation.',SCOPES[3],obj({limit:z.number().int().min(1).max(20)}),arr(decision,20)),
+  sport_get_specialist_artifacts:tool('Approved synthetic specialist artifact metadata; sensitive psychology excluded.',SCOPES[3],obj({layer:z.enum(['P1','P2']),type:artifactType.optional()}),arr(specialist,20)),
+  sport_get_goals:tool('Structured goal targets without free-text descriptions.',SCOPES[0],empty,arr(goal,100))
+});
+export const PORT_MODES=Object.freeze({
+  synthetic:Object.freeze({mode:'synthetic',source:'sport_journal_fixture',live:false,limitation:'synthetic_only'}),
+  qualification:Object.freeze({mode:'synthetic',source:'sport_journal_qualification',live:false,limitation:'qualification_only'}),
+  personal:Object.freeze({mode:'personal',source:'sport_journal',live:true,limitation:'owner_only'})
+});
+export function outputSchema(name,{mode='synthetic'}={}) {
+  const profile=PORT_MODES[mode];
+  if(!profile||!Object.hasOwn(TOOLS,name))throw Error('invalid tool or mode');
+  const data=name==='sport_get_status'?obj({mode:z.literal(mode),live_data:z.literal(profile.live),tool_count:z.literal(12)}):TOOLS[name].data;
+  return obj({schema_version:z.literal(1),as_of:time,range:nullable(obj({from:date,through:date})),data,coverage:obj({status:z.enum(['data','empty','partial']),truncated:z.boolean()}),provenance:obj({mode:z.literal(profile.mode),source:z.literal(profile.source),source_as_of:nullable(time)}),limitations:arr(z.enum(['synthetic_only','qualification_only','owner_only','source_policy_applied','bounded_result','free_text_excluded','metadata_only','descriptive_only','no_source_checkpoint']),10)});
+}
+export function listTools({mode='synthetic'}={}) {
+  return Object.entries(TOOLS).map(([name,t])=>({name,description:mode==='synthetic'?t.description:t.description.replace('Synthetic capability status','Owner-bound capability status').replace('Approved synthetic specialist','Approved specialist'),inputSchema:z.toJSONSchema(t.input,{target:'draft-2020-12'}),outputSchema:z.toJSONSchema(outputSchema(name,{mode}),{target:'draft-2020-12'}),annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}}));
+}
+export function localDate(value) {
+  return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+}
+export function shiftDate(value,days) {
+  const d=new Date(value+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);
+}
+// Convert Berlin local midnight to a UTC instant; iterate over the two possible DST offsets.
+export function berlinMidnight(value) {
+  const target=Date.parse(value+'T00:00:00Z');
+  let ms=target;
+  const formatter=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  for(let i=0;i<3;i++){
+    const p=Object.fromEntries(formatter.formatToParts(new Date(ms)).map(x=>[x.type,x.value]));
+    const represented=Date.parse(p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second+'Z');
+    ms+=target-represented;
+  }
+  return new Date(ms).toISOString();
+}
