@@ -109,14 +109,15 @@ export function createPersonalRepository(conn,{ownerSubject,athleteId,policy,clo
    const coverage=await query('SELECT local_date::text,family,status FROM garmin_wellness_coverage WHERE athlete_id=? AND local_date BETWEEN ? AND ? ORDER BY local_date DESC,family LIMIT 501',[a,from,through]);
    return mark({from,through,sync:sync??null,observations:observations.map(wellnessApproval),coverage:coverage.map(coverageApproval)});
   },
-  async listWellnessAnalytics(a,{days,through}){
+  async listWellnessAnalytics(a,{days,through,metric_codes}){
    own(a);provider('garmin');
    const [sync]=await query('SELECT through_date::text,updated_at FROM garmin_wellness_sync WHERE athlete_id=?',[a]);
    const today=localDate(clock());through=through??sync?.through_date??shiftDate(today,-1);
    if(through>=today)deny('INVALID_ARGUMENTS');
    const from=shiftDate(through,1-Number(days)),context_from=shiftDate(from,-28);
    // Match canonical grouped source identities; share the existing buildSeries projection.
-   const rows=await query('SELECT local_date::text,family,variant,source_field,metric_code,unit,count(*)::int AS n,min(value) AS lo,max(value) AS hi FROM garmin_wellness_observations WHERE athlete_id=? AND local_date BETWEEN ? AND ? GROUP BY local_date,family,variant,source_field,metric_code,unit ORDER BY metric_code,family,variant,source_field,unit,local_date LIMIT 4001',[a,context_from,through]);
+   const filter=metric_codes?.length?' AND metric_code IN ('+metric_codes.map(()=>'?').join(',')+')':'';
+   const rows=await query('SELECT local_date::text,family,variant,source_field,metric_code,unit,count(*)::int AS n,min(value) AS lo,max(value) AS hi FROM garmin_wellness_observations WHERE athlete_id=? AND local_date BETWEEN ? AND ?'+filter+' GROUP BY local_date,family,variant,source_field,metric_code,unit ORDER BY metric_code,family,variant,source_field,unit,local_date LIMIT 4001',[a,context_from,through,...(metric_codes??[])]);
    const coverage=await query('SELECT local_date::text,family,status FROM garmin_wellness_coverage WHERE athlete_id=? AND local_date BETWEEN ? AND ? ORDER BY local_date,family LIMIT 4001',[a,from,through]);
    return mark({from,through,context_from,sync:sync??null,rows:rows.map(wellnessApproval),coverage:coverage.map(coverageApproval)});
   },
