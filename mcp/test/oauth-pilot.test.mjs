@@ -56,3 +56,46 @@ test('private app port defaults closed; prepared SQL uses non-provisioning owner
  await assert.rejects(repo.listPerformanceTestsInRange('owner',{from:'2026-12-20',to:'2026-12-22',limit:500}));
  assert(!statements.some(([s])=>/\b(INSERT|UPDATE|DELETE)\b/i.test(s)));
 });
+
+test('Authentik 2026.8 single-resource mode: exact URI client ID, stored access-token proof, no refresh/ID fallback',async()=>{
+ const endpoint='https://auth.example.invalid/application/o/introspect/';
+ const userinfo='https://auth.example.invalid/application/o/userinfo/';
+ const valid={active:true,iss:issuer,aud:resource,client_id:resource,sub:owner,exp:sec+300,scope:['openid','sport:mcp:synthetic',...SCOPES].join(' ')};
+ const config={issuer,resource,introspectionEndpoint:endpoint,clientId:resource,clientSecret:'fixture-secret',ownerSubject:owner,binding:'authentik-static-resource',userinfoEndpoint:userinfo,now:()=>sec*1000};
+ let payload={...valid},user={sub:owner},access=true,userinfoCalls=0;
+ const reply=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'content-type':'application/json'}});
+ assert.throws(()=>createOAuthFixturePilot({...config,clientId:'generic-client'}));
+ assert.throws(()=>createOAuthFixturePilot({...config,userinfoEndpoint:'https://other.invalid/application/o/userinfo/'}));
+ const app=createOAuthFixturePilot({...config,fetcher:async(url,init)=>{
+  assert.equal(init.redirect,'error');
+  if(url===endpoint){
+   assert.equal(init.body.get('token'),'test-token');
+   assert.equal(init.headers.authorization,'Basic '+Buffer.from(encodeURIComponent(resource)+':fixture-secret').toString('base64'));
+   return reply(payload);
+  }
+  assert.equal(url,userinfo);assert.equal(init.method,'GET');assert.equal(init.headers.authorization,'Bearer test-token');
+  userinfoCalls++;
+  return access?reply(user):reply({},401);
+ }});
+ const url=await app.start();
+ const req=()=>fetch(url,{method:'POST',headers:{authorization:'Bearer test-token',accept:'application/json, text/event-stream','content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}}})});
+ const client=new Client({name:'authentik-fixture',version:'1'});
+ try{
+  const meta=await (await fetch(new URL('/.well-known/oauth-protected-resource/mcp',url))).json();
+  assert(meta.scopes_supported.includes('openid'));
+  assert.equal((await req()).status,200);
+  access=false;assert.equal((await req()).status,401,'refresh or ID token with valid introspection cannot authorize');access=true;
+  user={sub:'other'};assert.equal((await req()).status,401);user={sub:owner};
+  for(const change of [{aud:'other'},{client_id:'other'},{iss:'https://other.invalid'},{sub:'other'},{exp:sec},{active:false},{scope:['sport:mcp:synthetic',...SCOPES].join(' ')},{token_type:'refresh_token'}]){
+   payload={...valid,...change};const before=userinfoCalls;assert.equal((await req()).status,401);assert.equal(userinfoCalls,before);
+  }
+  payload={...valid};
+  await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{authorization:'Bearer test-token'}}}));
+  assert.equal((await client.listTools()).tools.length,12);
+  for(const [name,input] of Object.entries(args)){
+   const r=await client.callTool({name,arguments:input});
+   assert.notEqual(r.isError,true,name);assert(outputSchema(name).safeParse(r.structuredContent).success,name);assert.equal(r.structuredContent.provenance.mode,'synthetic');
+  }
+  access=false;assert.equal((await req()).status,401);
+ }finally{await client.close();await app.close();}
+});
