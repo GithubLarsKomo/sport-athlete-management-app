@@ -36,6 +36,7 @@ jobs:
           set -euo pipefail
           node --version
           npm ls --depth=0
+          bash -n launch-stdio-pilot.sh install-tunnel-pilot.sh
           npm test
           echo MCP_SYNTHETIC_QUALIFICATION=PASS
       - name: Audit candidate dependency resolution
