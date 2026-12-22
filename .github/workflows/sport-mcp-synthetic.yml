@@ -9,6 +9,7 @@ on:
       - 'src/mcp-personal-*.mjs'
       - 'src/persistence/mcp-personal-repository.mjs'
       - 'server.mjs'
+      - 'scripts/mcp-personal-review.mjs'
       - 'Dockerfile'
       - 'src/persistence/mcp-read-repository.mjs'
       - '.github/workflows/sport-mcp-synthetic.yml'
@@ -58,9 +59,11 @@ jobs:
           set -euo pipefail
           node --version
           npm ls --depth=0
-          for f in launch-stdio-pilot.sh install-tunnel-pilot.sh install-persistent-tunnel.sh stage-oauth-pilot.sh install-authentik-pilot.sh start-authentik-tunnel.sh launch-personal-stdio.sh; do bash -n "$f"; done
+          for f in launch-stdio-pilot.sh install-tunnel-pilot.sh install-persistent-tunnel.sh stage-oauth-pilot.sh install-authentik-pilot.sh start-authentik-tunnel.sh launch-personal-stdio.sh stage-personal-candidate.sh; do bash -n "$f"; done
           node --check oauth-pilot-runner.mjs
           node --check authentik-live-probe.mjs
+          node --check personal-stdio.mjs
+          node --check ../scripts/mcp-personal-review.mjs
           python3 -m py_compile authentik-provision-2026.8.py
           npm test
           echo MCP_SYNTHETIC_QUALIFICATION=PASS
