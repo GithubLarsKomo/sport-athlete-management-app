@@ -13,7 +13,7 @@ import { reviewedDigest,listPersonalReviewCandidates } from '../../src/persisten
 import { createPersonalBridge,createPersonalBridgeClient } from '../personal-bridge.mjs';
 import { validatePersonalPolicy } from '../personal-policy.mjs';
 import { startPersonalRuntime } from '../../src/mcp-personal-runtime.mjs';
-import { outputSchema,TOOLS,shiftDate } from '../catalog.mjs';
+import { outputSchema,TOOLS,listTools,shiftDate } from '../catalog.mjs';
 
 const adminUrl=process.env.MCP_FIXTURE_DATABASE_URL;
 const expectedAdmin='postgresql://mcp_fixture:mcp_fixture_ci@127.0.0.1:5432/mcp_fixture';
@@ -111,7 +111,7 @@ test('full migrated PostgreSQL: actual twelve source reads through private socke
   const child=fileURLToPath(new URL('./personal-stdio-fixture.mjs',import.meta.url));
   await client.connect(new StdioClientTransport({command:process.execPath,args:[child,socketPath,token],env:{PATH:process.env.PATH??'/usr/bin:/bin'}}));
   const tools=(await client.listTools()).tools;
-  assert.deepEqual(tools.map(t=>t.name).sort(),Object.keys(TOOLS).sort());
+  assert.deepEqual(tools.map(t=>t.name).sort(),listTools({mode:'qualification'}).map(t=>t.name).sort());
   const out={};
   for(const [name,input] of Object.entries(args)){
    const r=await client.callTool({name,arguments:input});
@@ -152,6 +152,37 @@ test('full migrated PostgreSQL: actual twelve source reads through private socke
   await rejectCode(()=>local.call('sport_get_specialist_artifacts',{layer:'P2',type:'endurance_plan'}),'ARTIFACT_CLASS_DISABLED');
   assert.deepEqual(await q("SELECT (SELECT count(*) FROM athletes) AS athletes,(SELECT count(*) FROM planned_sessions) AS plans,(SELECT count(*) FROM activities) AS activities,(SELECT count(*) FROM audit_log) AS audit,(SELECT count(*) FROM goals) AS goals"),baseline);
   const original=structuredClone(currentPolicy);
+  const reviewRange={from:day,through:today,limit:10};
+  const input={kind:'weekly',period_from:day,recommendation_from:day,recommendation_through:'2026-12-27',analysis:'Invented review',recommendation:'Invented recommendation',evidence_summary:'Synthetic evidence',uncertainties:'Fixture only',data_coverage:'partial',source_as_of:null,expected_revision:0,request_id:'11111111-1111-4111-8111-111111111111'};
+  await rejectCode(()=>local.call('sport_get_reviews',reviewRange),'INSUFFICIENT_SCOPE');
+  await rejectCode(()=>local.call('sport_save_review',input),'INSUFFICIENT_SCOPE');
+  currentPolicy={...original,review_access:'read'};
+  assert.deepEqual((await local.call('sport_get_reviews',reviewRange)).data,[]);
+  await rejectCode(()=>local.call('sport_save_review',input),'INSUFFICIENT_SCOPE');
+  currentPolicy={...original,review_access:'write'};
+  await rejectCode(()=>local.call('sport_save_review',input),'INSUFFICIENT_SCOPE');
+  state.reviewWriteEnabled=true;
+  const saved=await client.callTool({name:'sport_save_review',arguments:input});
+  assert.notEqual(saved.isError,true,JSON.stringify(saved.content));assert.equal(saved.structuredContent.data.revision,1);
+  const retry=await local.call('sport_save_review',input);assert.equal(retry.data.id,saved.structuredContent.data.id);assert.equal(retry.data.idempotent,true);
+  await rejectCode(()=>local.call('sport_save_review',{...input,analysis:'changed'}),'IDEMPOTENCY_CONFLICT');
+  await rejectCode(()=>local.call('sport_save_review',{...input,request_id:'22222222-2222-4222-8222-222222222222'}),'REVISION_CONFLICT');
+  await rejectCode(()=>local.call('sport_save_review',{...input,athlete_id:other}),'INVALID_ARGUMENTS');
+  await rejectCode(()=>local.call('sport_save_review',{...input,period_from:today}),'INVALID_ARGUMENTS');
+  const v2=await local.call('sport_save_review',{...input,analysis:'Revised review',expected_revision:1,request_id:'22222222-2222-4222-8222-222222222222'});
+  assert.equal(v2.data.revision,2);
+  const latest=await local.call('sport_get_reviews',reviewRange);
+  assert.equal(latest.data.length,1);assert.equal(latest.data[0].analysis,'Revised review');assert.equal(latest.data[0].period_complete,false);
+  assert.equal((await local.call('sport_get_reviews',{...reviewRange,include_history:true})).data.length,2);
+  const [written]=await q("SELECT count(*)::int AS n FROM journal_period_reviews WHERE athlete_id=?",[athlete]);assert.equal(written.n,2);
+  const [otherWritten]=await q("SELECT count(*)::int AS n FROM journal_period_reviews WHERE athlete_id=?",[other]);assert.equal(otherWritten.n,0);
+  const [auditReviews]=await q("SELECT count(*)::int AS n FROM audit_log WHERE event_type='journal.review_saved' AND athlete_id=?",[athlete]);assert.equal(auditReviews.n,2);
+  const unchanged=await q("SELECT (SELECT count(*) FROM planned_sessions) AS plans,(SELECT count(*) FROM activities) AS activities,(SELECT count(*) FROM goals) AS goals");
+  assert.deepEqual(unchanged,[{plans:baseline[0].plans,activities:baseline[0].activities,goals:baseline[0].goals}]);
+  currentPolicy={...original,review_access:'read'};await rejectCode(()=>local.call('sport_save_review',input),'INSUFFICIENT_SCOPE');
+  currentPolicy=original;state.reviewWriteEnabled=false;
+  await rejectCode(()=>local.call('sport_get_reviews',reviewRange),'INSUFFICIENT_SCOPE');
+  console.log('PERSONAL_PG_JOURNAL_REVIEW_WRITE_READBACK=PASS');
   currentPolicy={...original,activity_providers:['garmin']};await rejectCode(()=>local.call('sport_list_activities',args.sport_list_activities),'SOURCE_NOT_APPROVED');
   currentPolicy={...original,wellness_series:[]};await rejectCode(()=>local.call('sport_get_wellness_analytics',args.sport_get_wellness_analytics),'SOURCE_NOT_APPROVED');
   await rejectCode(()=>local.call('sport_get_wellness_analytics',{...args.sport_get_wellness_analytics,metric_codes:['resting_hr'],view:'summary'}),'SOURCE_NOT_APPROVED');

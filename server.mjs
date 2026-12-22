@@ -10,10 +10,11 @@ import { createDataExportRepository } from './src/persistence/data-export-reposi
 
 import { createWellnessRepository } from './src/persistence/wellness-repository.mjs';
 import { createPersonalSupervisor } from './src/mcp-personal-supervisor.mjs';
+import { createJournalReviewRepository } from './src/persistence/journal-review-repository.mjs';
 
 const config = loadConfig();
 const db = createDatabase(config);
-const repository = Object.assign(createRepository(db), createP1Repository(db), createActivityRepository(db), createPerformanceTestRepository(db), createDataExportRepository(db), createWellnessRepository(db));
+const repository = Object.assign(createRepository(db), createP1Repository(db), createActivityRepository(db), createPerformanceTestRepository(db), createDataExportRepository(db), createWellnessRepository(db),createJournalReviewRepository(db));
 const handler = createApplication({ config, repository });
 
 // Optional dedicated personal MCP listener; the public HTTP handler is unchanged.

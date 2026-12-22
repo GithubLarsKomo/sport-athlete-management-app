@@ -576,3 +576,12 @@ body:not(:has(.workspace-nav)) .shell{grid-column:1/-1}
  .longitudinal-summary dt{font-size:.72rem}
  .longitudinal-summary dd{font-size:.85rem;line-height:1.35}
 }
+
+/* Journal reviews follow the existing Sport Journal design tokens. */
+#journalReviewFilter{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-block:12px}
+#journalReviewFilter label{display:flex;flex-direction:column;gap:4px;min-width:0}
+#journalReviewFilter label:has(input[type=checkbox]){flex-direction:row;align-items:center}
+#journalReviewFilter input,#journalReviewFilter select{max-width:100%}
+.journal-review-card .review-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.journal-review-card h4{margin-top:16px;margin-bottom:6px}
+@media(max-width:600px){#journalReviewFilter label{flex:1 1 130px}#journalReviewFilter button{flex:1 1 100%}}

@@ -17,7 +17,7 @@ function mapRows(rows, jsonFields = {}) {
 
 export function createDataExportRepository(db) {
   return {
-    async getAthleteDataExportSource(athleteId, {includeWellness=true}={}) {
+    async getAthleteDataExportSource(athleteId, {includeWellness=true,includeReviews=true}={}) {
       const accountRows = await db.query(
         'SELECT id AS athlete_id, email, display_name, timezone, active, created_at, updated_at FROM athletes WHERE id=? LIMIT 1',
         [athleteId]
@@ -89,6 +89,9 @@ export function createDataExportRepository(db) {
         'SELECT activity_id, session_rpe, expectation_match, pain_0_10, comment, deviations_json, authored_by_subject, finalized_at, created_at, updated_at FROM activity_journal_entries WHERE athlete_id=? ORDER BY created_at, activity_id',
         [athleteId]
       );
+      const [reviewSchema]=await db.query("SELECT to_regclass('public.journal_period_reviews') IS NOT NULL AS present");
+      const periodReviews=includeReviews&&reviewSchema?.present?await db.query(
+        'SELECT id,kind,period_from::text,period_through::text,recommendation_from::text,recommendation_through::text,revision,analysis,recommendation,evidence_summary,uncertainties,data_coverage,source_as_of,period_complete,author_type,authored_by_subject,created_at FROM journal_period_reviews WHERE athlete_id=? ORDER BY period_from,kind,revision',[athleteId]):[];
       const coachNotes = await db.query(
         'SELECT id, completed_session_id, authored_by_subject, note, created_at, updated_at FROM coach_session_notes WHERE athlete_id=? ORDER BY created_at, id',
         [athleteId]
@@ -147,7 +150,8 @@ export function createDataExportRepository(db) {
           garmin_wellness_coverage: wellnessCoverage,
           garmin_wellness_sync: wellnessSync,
           entries: mapRows(journalEntries, { deviations_json: 'deviations' }),
-          coach_notes: coachNotes
+          coach_notes: coachNotes,
+          period_reviews:periodReviews
         },
         checkins: mapRows(checkins, { payload_json: 'checkin' }),
         performance_testing: {
