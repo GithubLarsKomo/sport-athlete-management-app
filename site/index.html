@@ -53,7 +53,7 @@
       <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-today" tabindex="-1">Heute</h2><p class="muted">Dein Training und die nächste Aktion.</p></div></div>
     <section class="hero card">
       <div>
-        <p class="eyebrow">HEUTE</p>
+        <p class="eyebrow">DEINE NÄCHSTE EINHEIT</p>
         <h2 id="sessionTitle">Training wird geladen</h2>
         <p id="sessionMeta" class="muted"></p>
         <div class="today-actions"><a class="primary" href="#plan">Wochenplan öffnen</a><a class="secondary" href="#journal">Einheit dokumentieren</a></div>
@@ -61,14 +61,14 @@
       <div id="statusBadge" class="status neutral">Kein Entscheid</div>
     </section>
       <div class="today-layout">      <article class="card">
-        <div class="section-head"><div><p class="eyebrow">MORNING CHECK</p><h2>Morning Check</h2></div><span class="pill">20–40 s</span></div>
+        <div class="section-head"><div><h2>Morning Check</h2></div><span class="pill">20–40 s</span></div>
         <form id="checkinForm" class="form-grid">
           <label>Schlafdauer <input name="sleep_duration_min" type="number" min="0" step="15" placeholder="Minuten"></label>
-          <label>Schlafqualität <select name="sleep_quality_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-          <label>Müdigkeit <select name="fatigue_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-          <label>Muskelkater <select name="soreness_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-          <label>Stress <select name="stress_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-          <label>Motivation <select name="motivation_1_5" required><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+          <fieldset class="checkin-rating"><legend>Schlafqualität</legend><div class="rating-options"><label><input type="radio" name="sleep_quality_1_5" value="1" required><span>1</span></label><label><input type="radio" name="sleep_quality_1_5" value="2" required><span>2</span></label><label><input type="radio" name="sleep_quality_1_5" value="3" required><span>3</span></label><label><input type="radio" name="sleep_quality_1_5" value="4" required><span>4</span></label><label><input type="radio" name="sleep_quality_1_5" value="5" required><span>5</span></label></div><small>1 schlecht · 5 sehr gut</small></fieldset>
+          <fieldset class="checkin-rating"><legend>Müdigkeit</legend><div class="rating-options"><label><input type="radio" name="fatigue_1_5" value="1" required><span>1</span></label><label><input type="radio" name="fatigue_1_5" value="2" required><span>2</span></label><label><input type="radio" name="fatigue_1_5" value="3" required><span>3</span></label><label><input type="radio" name="fatigue_1_5" value="4" required><span>4</span></label><label><input type="radio" name="fatigue_1_5" value="5" required><span>5</span></label></div><small>1 gering · 5 stark</small></fieldset>
+          <fieldset class="checkin-rating"><legend>Muskelkater</legend><div class="rating-options"><label><input type="radio" name="soreness_1_5" value="1" required><span>1</span></label><label><input type="radio" name="soreness_1_5" value="2" required><span>2</span></label><label><input type="radio" name="soreness_1_5" value="3" required><span>3</span></label><label><input type="radio" name="soreness_1_5" value="4" required><span>4</span></label><label><input type="radio" name="soreness_1_5" value="5" required><span>5</span></label></div><small>1 gering · 5 stark</small></fieldset>
+          <fieldset class="checkin-rating"><legend>Stress</legend><div class="rating-options"><label><input type="radio" name="stress_1_5" value="1" required><span>1</span></label><label><input type="radio" name="stress_1_5" value="2" required><span>2</span></label><label><input type="radio" name="stress_1_5" value="3" required><span>3</span></label><label><input type="radio" name="stress_1_5" value="4" required><span>4</span></label><label><input type="radio" name="stress_1_5" value="5" required><span>5</span></label></div><small>1 gering · 5 stark</small></fieldset>
+          <fieldset class="checkin-rating"><legend>Motivation</legend><div class="rating-options"><label><input type="radio" name="motivation_1_5" value="1" required><span>1</span></label><label><input type="radio" name="motivation_1_5" value="2" required><span>2</span></label><label><input type="radio" name="motivation_1_5" value="3" required><span>3</span></label><label><input type="radio" name="motivation_1_5" value="4" required><span>4</span></label><label><input type="radio" name="motivation_1_5" value="5" required><span>5</span></label></div><small>1 gering · 5 hoch</small></fieldset>
           <label>Schmerz 0–10 <input name="pain_0_10" type="number" min="0" max="10" step="1" value="0"></label>
           <label class="wide">Krankheitssymptome <input name="illness_symptoms" type="text" placeholder="leer lassen oder kommagetrennt"></label>
           <button class="primary wide" type="submit">Check-in speichern</button>
@@ -97,7 +97,7 @@
           <button id="weekNext" class="secondary" type="button" aria-label="Nächste Woche">→</button>
         </div>
       </div>
-      <div id="weekSessions" class="week-sessions"></div>
+      <div id="weekSessions" class="week-sessions" aria-label="Wochentage"></div><button id="weekAllDays" type="button" class="secondary" aria-pressed="true">Alle Tage</button><p id="weekFilterStatus" class="muted" role="status"></p>
       <div id="weekComparisonSummary" class="comparison-summary"><p class="muted">Soll/Ist wird geladen …</p></div>
       <div id="weekComparisonDetails" class="comparison-list"></div><p id="weekNoteMessage" class="message" aria-live="polite"></p>
     </section>
@@ -202,14 +202,11 @@
           </form>
           <p id="wellnessAnalyticsStatus" class="muted" role="status"></p>
           <section id="recoveryDashboard" class="recovery-dashboard" aria-labelledby="recoveryDashboardTitle">
-            <div class="recovery-heading">
-              <div><p class="eyebrow">ERHOLUNG · PERSÖNLICHER VERLAUF</p><h3 id="recoveryDashboardTitle">Persönliche Erholung</h3></div>
-              <span class="recovery-note">Ohne Gesamtscore</span>
-            </div>
-            <p class="muted">Sieben Parameter am Stichtag · Verlauf 14 Tage · Wochenvergleich. Der Detailzeitraum steuert die erweiterte Analyse unten.</p>
+            <h3 id="recoveryDashboardTitle" class="sr-only">Persönliche Erholung</h3>
             <div data-recovery-overview aria-live="polite">Recovery wird geladen …</div>
             <label class="recovery-mobile-picker" for="recoveryMobileMetric">Messgröße für Diagramm <select id="recoveryMobileMetric"></select></label><div class="recovery-workspace"><div data-recovery-grid class="recovery-grid"></div><div data-recovery-detail class="recovery-detail"></div></div>
-            <details class="recovery-method"><summary>Referenzen, Trends und Grenzen</summary>
+            <details class="recovery-method"><summary>Referenzen, Trends und Datenqualität</summary>
+              <p>Sieben Messgrößen, 14-Tage-Verlauf und Wochenvergleich. Der Detailzeitraum steuert die erweiterte Analyse. Der Quellenstatus bezeichnet die letzte reguläre Familienabfrage, nicht zwingend einen einzelnen Messwert. Historisch ergänzte Felder können unabhängig davon verfügbar sein.</p>
               <p>Referenz: Mittelwert ± eine Populationsstandardabweichung aus den vorherigen 28 Kalendertagen (mindestens 14 eindeutige Tageswerte, ohne Stichtag). Das Band ist eine Beschreibung persönlicher Streuung, kein gesundheitlicher Grenzwert. Das Diagramm zeigt dieses Band am Stichtag und 14 einzelne Tageswerte. Die Wochenänderung vergleicht zwei nicht überlappende 7-Tage-Mittel (je mindestens 4 eindeutige Tage). Kein Auffüllen von Lücken, keine Mittelung zwischen Quellen, keine Diagnose oder automatische Trainingsfreigabe. Die Standardquelle folgt fester fachlicher Reihenfolge und bevorzugt ausreichende Referenzdaten; innerhalb der Berechnung kein Quellenwechsel. Die genaue Quelle ist pro Parameter wählbar. Body Battery bezeichnet das Tagesmaximum, nicht den Aufwachwert. Garmin-Einheiten und Scores sind quellenabhängig und fachlich noch nicht vollständig validiert.</p>
             </details>
           </section>
@@ -240,9 +237,9 @@
         <div>
           <p class="eyebrow">LEISTUNGSDIAGNOSTIK</p>
           <h2>RowErg- &amp; Laktattests</h2>
-          <p class="muted">Plane feste RowErg-Tests oder Stufenprotokolle und erfasse Messwerte mit sichtbarer Herkunft: gemessen, abgeleitet oder angenommen/geschätzt. Die App speichert Evidenz; die sportwissenschaftliche Interpretation bleibt bei Skillz.</p>
+          <p class="muted">Tests planen und Werte erfassen: gemessen, abgeleitet oder angenommen/geschätzt.</p><details class="diagnostic-method"><summary>Methodik und Herkunft</summary><p class="muted">Die App speichert Evidenz; die sportwissenschaftliche Interpretation bleibt bei Skillz.</p></details>
         </div>
-        <span class="pill">Evidenz · keine Schwellen-Automatik</span>
+        <span class="pill diagnostics-badge">Keine Schwellen-Automatik</span>
       </div>
 
       <div class="performance-layout">

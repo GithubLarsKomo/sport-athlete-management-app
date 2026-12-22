@@ -70,7 +70,7 @@ export function initWellnessAnalytics(api){
       recovery.show(data);
       document.dispatchEvent(new CustomEvent('sport:analytics-loaded',{detail:{through:data.through}}));
       stream=sources(data.rows,data.from,data.through);
-      status.textContent=data.from+' bis '+data.through+' · '+stream.length+' Messreihen · Import bis '+(data.sync?.through_date||'–')+(data.sync?.state==='hold'?' (angehalten)':'')+'. Quellenstatus bezeichnet die letzte reguläre Familienabfrage, nicht zwingend einen einzelnen Messwert. Historisch ergänzte Felder können unabhängig davon verfügbar sein.';
+      status.textContent='Detailzeitraum '+data.from+' bis '+data.through+' · '+stream.length+' Messreihen'+(data.sync?.state==='hold'?' · Import angehalten':'')+'.';
       for(const s of stream){const o=el('option',(labels[s.metric_code]||s.metric_code)+' · '+s.family+' / '+s.source_field+' / '+s.variant+' ('+s.days+' Tage)');o.value=s.key;select.append(o);}
       select.disabled=!stream.length;if(stream.some(s=>s.key===previous))select.value=previous;
       else{const pref=stream.find(s=>s.metric_code==='overnight_hrv')||stream.find(s=>s.metric_code==='resting_hr');if(pref)select.value=pref.key;}

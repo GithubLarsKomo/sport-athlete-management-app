@@ -491,3 +491,33 @@ body:not(:has(.workspace-nav)) .shell{grid-column:1/-1}
 @media(max-width:760px){.recovery-mobile-picker{display:block!important;margin-top:12px;font-weight:700;font-size:.82rem}.recovery-mobile-picker select{min-height:44px;margin-top:5px}.recovery-detail{grid-row:1}.recovery-grid{grid-row:2}.recovery-grid .recovery-row{min-height:76px}.topbar .brand-heading{min-width:0}.workspace .pill{white-space:normal}}
 
 @media(max-width:760px){body[data-role=coach] .topbar{position:sticky;top:0}.workspace-heading,.recovery-detail,.performance-result-editor{scroll-margin-top:calc(var(--chrome-height,0px) + 10px)}.journal-rail .activity-list{max-height:190px}}
+
+/* G2UX visual review fixes — ratings and compact week navigation. */
+.message:empty{display:none;min-height:0}
+.checkin-rating{min-width:0;margin:0;padding:0;border:0}
+.checkin-rating legend{font-size:.82rem;font-weight:750;margin:0 0 5px}
+.checkin-rating small{display:block;color:var(--sport-muted);font-size:.71rem;margin-top:3px}
+.rating-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.rating-options label{position:relative;display:grid;cursor:pointer;min-width:0}
+.rating-options input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}
+.rating-options span{display:grid;place-items:center;min-height:44px;background:var(--sport-white);color:var(--sport-navy);border:1px solid var(--sam-border-strong);border-radius:6px;font-weight:700}
+.rating-options input:checked+span{background:var(--sport-teal);border-color:var(--sport-teal);color:var(--sport-white)}
+.rating-options input:focus-visible+span{outline:3px solid var(--sam-focus);outline-offset:2px}
+.rating-options input:disabled+span{opacity:.6;cursor:not-allowed}
+.primary,a.primary{background:var(--sport-teal);border-color:var(--sport-teal);color:var(--sport-white)}
+.primary:hover,a.primary:hover{background:var(--sport-navy);border-color:var(--sport-navy)}
+#weekSessions.week-sessions{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+#weekSessions .week-day{min-height:94px;padding:8px 4px;display:grid;gap:4px;place-items:center;border:1px solid var(--sport-border);background:var(--sport-surface-subtle);color:var(--sport-navy);text-align:center;min-width:0;border-radius:6px;overflow-wrap:anywhere;cursor:pointer}
+.week-day span,.week-day small{font-size:.73rem;line-height:1.2}
+.week-day strong{font-size:1.14rem}
+#weekSessions .week-day.current-day{border-color:var(--sport-teal)}
+#weekSessions .week-day[aria-pressed=true]{background:var(--sport-navy);color:var(--sport-white)}
+#weekAllDays[aria-pressed=true]{background:var(--sport-surface);border-color:var(--sport-teal)}
+.diagnostic-method summary{font-size:.78rem;color:var(--sport-teal);font-weight:700;cursor:pointer;min-height:44px;padding:12px 0}
+#wellnessAnalyticsStatus{font-size:.77rem;margin:.5rem 0}
+[data-recovery-overview]>p{margin:.5rem 0;font-size:.81rem}
+.recovery-quality{margin:.4rem 0}
+.recovery-chart-label{font-size:.8rem;margin:.4rem 0}
+.recovery-evidence{gap:16px;margin:6px 0;padding:8px 0}
+@media(max-width:1120px){#checkinForm{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){#checkinForm{grid-template-columns:minmax(0,1fr)}.diagnostics-badge{display:none}#weekSessions.week-sessions{gap:3px}.week-day span,.week-day small{font-size:.62rem}.week-day strong{font-size:.92rem}#weekSessions .week-day{min-height:76px;padding:5px 1px}.recovery-evidence{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.recovery-evidence span{font-size:.66rem}.recovery-evidence strong{font-size:.95rem}.recovery-workspace{margin:8px 0}.recovery-mobile-picker{margin-top:8px!important}.workspace-heading p.eyebrow{display:none}.workspace-heading{margin-bottom:10px}.workspace-heading h2{margin:.1rem 0}.today-actions{margin-top:10px}.recovery-chart-label{margin:.1rem 0}}

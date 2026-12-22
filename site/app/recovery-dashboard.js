@@ -42,7 +42,7 @@ function renderCard(c,select){
   const current=el('p',value(c.current,c),'recovery-value');
   article.append(current);
   if(c.state==='ambiguous')article.append(el('p',c.currentCount+' unterschiedliche Werte: '+value(c.currentMin,c)+' bis '+value(c.currentMax,c),'muted'));
-  article.append(spark(c));
+  article.append(el('p','14 Tage · Referenzband am Stichtag','muted recovery-chart-label'),spark(c));
   const stats=el('dl',undefined,'recovery-stats');
   stats.append(stat('28-Tage-Referenz',c.reference?value(c.reference.mean,c)+' ± '+value(c.reference.sd,c)+' · '+c.reference.n+'/28 Tage':'Nicht ausreichend belegt'),
     stat('Letzte 7 Tage',value(c.recent.mean,c)+' · '+c.recent.n+'/7 Tage'),
@@ -72,14 +72,13 @@ export function createRecoveryDashboard(root){
   function render(focusId){
     if(!payload)return;
     const model=compareRecovery(payload,choices),c=model.counts;
-    const context=el('p','Stichtag '+model.through+' · Referenz: '+model.referenceFrom+' bis '+model.referenceThrough+
-      ' · Import bis '+(payload.sync?.through_date||'–')+(payload.sync?.state==='hold'?' (angehalten)':'')+
+    const context=el('p','Stichtag '+model.through+' · Import bis '+(payload.sync?.through_date||'–')+(payload.sync?.state==='hold'?' (angehalten)':'')+
       (payload.sync?.through_date&&model.through>payload.sync.through_date?' · Stichtag nach Importcheckpoint':''));
     const evidence=el('div',undefined,'recovery-evidence');
     for(const [label,v] of [['Eindeutige Tageswerte',c.dated+'/'+model.cards.length],['Persönliche Referenzen',c.referenced+'/'+model.cards.length],['Vergleichbare Wochen',c.comparable+'/'+model.cards.length]]){
       const item=el('div');item.append(el('span',label),el('strong',v));evidence.append(item);
     }
-    const summary=el('p',c.above+' über, '+c.within+' im und '+c.below+' unter dem jeweiligen Referenzband; '+c.no_reference+' ohne Referenz, '+c.missing+' ohne Tageswert, '+c.ambiguous+' mehrdeutig. Die Richtung ist keine Bewertung der Erholung.','muted');
+    const summary=el('p',c.missing+' ohne Tageswert · '+c.ambiguous+' mehrdeutig · '+c.no_reference+' ohne Referenz. Kein Gesamtscore.','muted recovery-quality');
     overview.replaceChildren(context,evidence,summary);
     const choose=(id,key)=>{choices={...choices,[id]:key};render(id);};
     const current=model.cards.find(card=>card.id===selected)||model.cards[0];
