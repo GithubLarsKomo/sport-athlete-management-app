@@ -4,6 +4,7 @@ import { createHash,randomBytes } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { SCOPES,outputSchema,TOOLS } from './catalog.mjs';
+async function main(){
 const [phase,configPath,statePath]=process.argv.slice(2);
 const fail=(msg)=>{throw Error(msg);};
 const cfg=JSON.parse(await readFile(configPath,'utf8'));
@@ -42,7 +43,7 @@ if(phase==='begin'){
  const {state,verifier,created}=JSON.parse(await readFile(statePath,'utf8'));await unlink(statePath);
  if(Date.now()-created>600000)fail('authorization attempt expired');
  let input='';for await(const chunk of process.stdin){input+=chunk;if(input.length>8192)fail('callback too long');}
- const cb=new URL(input.trim());
+ let cb;try{cb=new URL(input.trim());}catch{fail('invalid callback');}
  if(cb.origin+cb.pathname!==redirect||cb.searchParams.get('state')!==state||cb.searchParams.getAll('code').length!==1||cb.searchParams.has('error')||(cb.searchParams.has('iss')&&cb.searchParams.get('iss')!==cfg.issuer))fail('callback state/issuer mismatch');
  const form={grant_type:'authorization_code',code:cb.searchParams.get('code'),redirect_uri:redirect,code_verifier:verifier,resource:cfg.resource};
  const token=await json(meta.token_endpoint,{method:'POST',headers:{authorization:auth,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(form)});
@@ -77,3 +78,6 @@ if(phase==='begin'){
  console.log('SPORT_AUTHENTIK_LOCAL_ACCEPTANCE=PASS_STATIC_RESOURCE_SYNTHETIC_ONLY');
  console.log('RFC8707_DYNAMIC_RESOURCE=NOT_QUALIFIED; CHATGPT_EXTERNAL=NOT_RUN');
 }else fail('unknown phase');
+
+}
+main().catch(e=>{console.error('SPORT_AUTHENTIK_LOCAL_ACCEPTANCE=HOLD '+(e instanceof Error?e.name:'Error'));process.exitCode=1;});
