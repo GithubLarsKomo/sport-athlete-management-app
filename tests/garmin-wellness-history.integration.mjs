@@ -96,7 +96,7 @@ test('real PG: contiguous history, replay, shared lock, provider HOLD, export an
     assert.equal(hr.month,'2020-01');assert.equal(hr.valid_days,4);assert.equal(hr.mean,50);assert.equal(hr.sd,0);
     assert.equal(steps.valid_days,2);assert.equal(steps.ambiguous_days,1);assert.equal(steps.mean,124);assert.equal(steps.sd,1);
     assert.equal(await wellness.listWellnessLongitudinal(athleteId,{years:'7'}),null);
-    const foreign=await wellness.listWellnessLongitudinal('unbound-synthetic-other',{years:'1',through:'2020-01-04'});assert.deepEqual(foreign.rows,[]);
+    const foreign=await wellness.listWellnessLongitudinal('unbound-synthetic-other',{years:'1',through:'2020-01-04'});assert.equal(foreign.rows.length,0);
   }finally{await privacy.deleteAthleteData(athleteId,'operator:test');}
   for(const table of ['garmin_wellness_observations','garmin_wellness_coverage','garmin_wellness_sync']){
     const [r]=await db.query('SELECT count(*)::int AS n FROM '+table+' WHERE athlete_id=?',[athleteId]);assert.equal(r.n,0);
