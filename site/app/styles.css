@@ -532,3 +532,29 @@ body:not(:has(.workspace-nav)) .shell{grid-column:1/-1}
 #view-diagnostics .performance-result-editor{scroll-margin-top:calc(var(--chrome-height,80px) + 10px)}
 @media(max-width:760px){#checkinForm{grid-template-columns:minmax(0,1fr)}.recovery-spark text{font-size:10px}#weekSessions.week-sessions{gap:2px}}
 @media(max-width:360px){#view-plan .week-card{padding:9px}#weekSessions.week-sessions{gap:1px}}
+
+/* G2b.4 — one analytical workspace, shared date control and explicit view mode. */
+.wellness-mode{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.wellness-mode button{min-height:44px;text-align:left;white-space:normal}
+.wellness-mode button[aria-pressed=true]{background:var(--sport-navy);color:var(--sport-white);border-color:var(--sport-navy)}
+.longitudinal-workspace{min-width:0;background:var(--sport-white);border:1px solid var(--sport-border);border-radius:9px;padding:18px;margin:12px 0}
+.longitudinal-workspace h3,.longitudinal-workspace h4{color:var(--sport-navy);margin:.1rem 0 .55rem}
+.longitudinal-workspace label{font-size:.82rem;font-weight:650}
+.longitudinal-workspace select{min-height:44px;width:100%;margin-top:5px}
+.longitudinal-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding:12px 0;border-block:1px solid var(--sport-border);margin:14px 0}
+.longitudinal-summary dt{font-size:.77rem;color:var(--sport-muted)}
+.longitudinal-summary dd{margin:.25rem 0 0;font-weight:750;color:var(--sport-navy);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.longitudinal-summary:empty{display:none}
+.longitudinal-chart{display:block;width:100%;height:auto;max-height:360px}
+.longitudinal-chart text{font-size:10px;fill:var(--sport-muted)}
+.long-axis{stroke:var(--sport-border);stroke-width:1}
+.long-trace{fill:none;stroke:var(--sport-navy);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.long-dot{fill:var(--sport-navy)}
+.long-provisional{fill:var(--sport-white);stroke:var(--sport-recovery);stroke-width:1.6}
+.long-chart-legend{font-size:.76rem;color:var(--sport-muted);margin:.25rem 0 1rem}
+.longitudinal-comparison{border-top:1px solid var(--sport-border);padding-top:14px;margin-top:12px}
+.longitudinal-comparison label{max-width:250px}
+.longitudinal-workspace .wellness-table-scroll{max-width:100%;margin:.65rem 0}
+.longitudinal-workspace table th[scope=row]{text-align:left;color:var(--sport-navy);font-variant-numeric:tabular-nums}
+.longitudinal-workspace>.expert-panel{padding-inline:0;border:0;border-top:1px solid var(--sport-border);border-radius:0}
+@media(max-width:760px){.wellness-mode button{flex:1;font-size:.81rem;padding:8px}.longitudinal-workspace{padding:12px}.longitudinal-summary{grid-template-columns:minmax(0,1fr);gap:8px}.longitudinal-summary>div{display:grid;grid-template-columns:1fr 1.15fr;gap:8px;align-items:baseline}.longitudinal-summary dd{margin:0}.longitudinal-chart text{font-size:10px}.longitudinal-comparison label{max-width:none}}

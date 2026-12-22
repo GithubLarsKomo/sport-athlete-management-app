@@ -353,3 +353,19 @@ test('wellness analytics is owner-only, validates query shape and no-store',asyn
   });
   assert.equal(reads,2);
 });
+
+test('longitudinal route: owner-only, strict query shape, no-store',async()=>{
+ let reads=0;
+ const coach={async resolvePrincipal(identity){return {...identity,role:'coach',athleteId:null};},async coachCanAccess(){return true;},async listWellnessLongitudinal(){reads++;return {};},async audit(){}};
+ await withServer(coach,async port=>{const r=await fetch('http://127.0.0.1:'+port+'/api/v1/wellness/longitudinal',{headers:{'x-sam-target-athlete':'athlete-a'}});assert.equal(r.status,403);assert.equal(reads,0);});
+ const athlete={async resolvePrincipal(identity){return {...identity,role:'athlete',athleteId:'athlete-a'};},async listWellnessLongitudinal(id,q){assert.equal(id,'athlete-a');reads++;return q.years==='6'?{rows:[]}:null;}};
+ await withServer(athlete,async port=>{
+  const url='http://127.0.0.1:'+port+'/api/v1/wellness/longitudinal';
+  const ok=await fetch(url+'?years=6');assert.equal(ok.status,200);assert.equal(ok.headers.get('cache-control'),'private, no-store');
+  assert.equal((await fetch(url+'?years=7')).status,400);
+  assert.equal((await fetch(url+'?years=1&years=6')).status,400);
+  assert.equal((await fetch(url+'?years=6&athlete=foreign')).status,400);
+  assert.equal((await fetch(url+'?years=6',{headers:{'x-sam-target-athlete':'athlete-b'}})).status,403);
+ });
+ assert.equal(reads,2);
+});

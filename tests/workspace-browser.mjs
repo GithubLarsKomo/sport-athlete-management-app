@@ -52,6 +52,17 @@ const server=createServer(async(req,res)=>{
   if(path==='/api/v1/journal')return json({activities});
   if(path==='/api/v1/tests/protocols')return json({protocols:[protocol]});
   if(path==='/api/v1/tests')return json({tests:[plannedTest]});
+  if(path==='/api/v1/wellness/longitudinal'){
+   if(coach){unknown.push('coach-longitudinal');return json({error:'forbidden'},403);}
+   const end=u.searchParams.get('through')||through,years=Number(u.searchParams.get('years')||6),from=String(Number(end.slice(0,4))-years+1)+'-01-01';
+   if(end==='2010-01-02')return json({error:'fixture_failure'},500);
+   const monthly=[['2018-02',26,47],['2019-02',25,50],['2019-03',15,51],['2020-01',31,52],['2020-02',28,54],['2020-03',1,56]].filter(r=>r[0]>=from.slice(0,7)&&r[0]<=end.slice(0,7));
+   const rows=end<'2018-01-01'?[]:monthly.flatMap(([month,valid_days,mean])=>[
+    {month,valid_days,ambiguous_days:0,mean,sd:2,metric_code:'overnight_hrv',unit:'ms',family:'hrv_summary',variant:'default',source_field:'lastNightAvg'},
+    {month,valid_days,ambiguous_days:0,mean:mean+4,sd:1,metric_code:'resting_hr',unit:'bpm',family:'daily_summary',variant:'default',source_field:'restingHeartRate'}
+   ]);
+   return json({from,through:end,years,sync:{first_date:'2018-01-01',through_date:through,state:'ready'},rows});
+  }
   if(path==='/api/v1/wellness/analytics'){
    if(coach){unknown.push('coach-wellness');return json({error:'forbidden'},403);}
    const end=u.searchParams.get('through')||through,from=shift(end,1-Number(u.searchParams.get('days')||28));
@@ -133,6 +144,29 @@ try{
   assert.match(await page.locator('[data-recovery-detail]').innerText(),/Schlafdauer/);
   await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-recovery-'+viewport.width+'.png'),fullPage:true});
+  await page.locator('#wellnessModeLong').click();
+  const long=page.locator('#wellnessLongTerm');await long.locator('.longitudinal-chart').waitFor();
+  assert.equal(await page.locator('#wellnessShortTerm').isVisible(),false);
+  assert.equal(await long.locator('.long-provisional').count(),2);
+  assert.match(await long.locator('#wellnessSeasonTable').innerText(),/\+4 ms/);
+  await long.locator('#wellnessSeasonMonth').selectOption('3');
+  assert.match(await long.locator('#wellnessSeasonTable').innerText(),/Teilmonat/);
+  const key=await long.locator('#wellnessLongSource option').last().getAttribute('value');
+  await long.locator('#wellnessLongSource').selectOption(key);
+  assert.match(await long.locator('#wellnessLongSummary').innerText(),/bpm/);
+  const layout=await page.evaluate(()=>({page:document.documentElement.scrollWidth,viewport:innerWidth}));
+  assert.ok(layout.page<=layout.viewport+1,'longitudinal overflow '+JSON.stringify(layout));
+  await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:join(output,'workspace-longitudinal-'+viewport.width+'.png'),fullPage:true});
+  await page.locator('#wellnessAnalyticsRange [name=years]').selectOption('1');await page.locator('#wellnessAnalyticsRange button').click();
+  await long.getByText(/2020-01-01 bis 2020-03-01/).waitFor();
+  await page.locator('#wellnessAnalyticsRange [name=through]').fill('2010-01-01');await page.locator('#wellnessAnalyticsRange button').click();
+  await long.getByText('Keine Messreihen im gewählten Zeitraum.').waitFor();
+  assert.equal(await long.locator('#wellnessLongSource').isDisabled(),true);
+  await page.locator('#wellnessAnalyticsRange [name=through]').fill('2010-01-02');await page.locator('#wellnessAnalyticsRange button').click();
+  await long.getByText('Langzeitdaten konnten nicht geladen werden.').waitFor();
+  await page.locator('#wellnessAnalyticsRange [name=through]').fill(through);
+  await page.locator('#wellnessModeCurrent').click();await page.locator('[data-metric=overnight_hrv]').waitFor();
+  assert.equal(await long.isVisible(),false);
   await go('diagnostics');await page.locator('.record-test-result').click();
   const editor=page.locator('#performanceResultEditor');await editor.waitFor();
   assert.equal(await editor.locator('.performance-stage-editor').count(),2);

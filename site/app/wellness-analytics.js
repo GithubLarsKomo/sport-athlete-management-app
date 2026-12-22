@@ -1,6 +1,7 @@
 import {sources,buildSeries,coverageSummary} from './wellness-series.js';
 import {compareRecovery} from './recovery-series.js';
 import {createRecoveryDashboard} from './recovery-dashboard.js';
+import {createLongitudinal} from './wellness-longitudinal.js';
 const labels={resting_hr:'Ruhe-HF',min_hr:'Min. HF',max_hr:'Max. HF',overnight_hrv:'Nächtliche HRV',weekly_hrv:'HRV 7 Tage',hrv_5min_high:'HRV 5-min-Max.',sleep_duration:'Schlafdauer',deep_sleep:'Tiefschlaf',light_sleep:'Leichtschlaf',rem_sleep:'REM-Schlaf',awake:'Wach',sleep_score:'Schlafscore',avg_stress:'Ø Stress',max_stress:'Max. Stress',battery_high:'Body Battery Max.',battery_low:'Body Battery Min.',battery_last:'Body Battery zuletzt',battery_charged:'Body Battery geladen',battery_drained:'Body Battery entladen',vo2max:'VO₂max',vo2max_precise:'VO₂max (präzise)',weight:'Gewicht',bmi:'BMI',body_fat:'Körperfett',avg_spo2:'Ø SpO₂',min_spo2:'Min. SpO₂',steps:'Schritte',total_energy:'Gesamtenergie',active_energy:'Aktive Energie',bmr_energy:'Grundumsatz',daily_distance:'Tagesdistanz',step_goal:'Schrittziel',moderate_minutes:'Moderate Intensität',vigorous_minutes:'Hohe Intensität',avg_respiration:'Ø Atemfrequenz',min_respiration:'Min. Atemfrequenz',max_respiration:'Max. Atemfrequenz',stress_rest_duration:'Stress · Ruhezeit',stress_low_duration:'Stress · niedrig',stress_medium_duration:'Stress · mittel',stress_high_duration:'Stress · hoch',nap_duration:'Nickerchen',sleep_stress:'Schlafstress',body_water:'Körperwasser',muscle_mass:'Muskelmasse',bone_mass:'Knochenmasse',step_distance:'Schrittdistanz',resting_energy:'Ruheenergie',hydration_consumed:'Getrunkene Flüssigkeit',hydration_goal:'Trinkziel',latest_spo2:'Letzte SpO₂'};
 const statuses={DATA:'Quelle mit Daten',NO_CONTENT:'204 – kein Inhalt',NOT_FOUND:'404 – nicht gefunden',NO_DATED_DATA:'Keine datierten Werte',NOT_QUERIED:'Nicht abgefragt'};
 const $=s=>document.querySelector(s);
@@ -35,6 +36,7 @@ export function initWellnessAnalytics(api){
   const panel=$('#wellnessAnalytics');if(!panel)return;
   const form=$('#wellnessAnalyticsRange'),select=$('#wellnessAnalyticsSource'),day=$('#wellnessAnalyticsDay'),status=$('#wellnessAnalyticsStatus'),summary=$('#wellnessAnalyticsSummary'),chart=$('#wellnessAnalyticsChart'),detail=$('#wellnessAnalyticsDetail'),rows=$('#wellnessAnalyticsTable'),coverage=$('#wellnessAnalyticsCoverage');
   const recovery=createRecoveryDashboard($('#recoveryDashboard'));
+  const long=createLongitudinal(labels);let mode='current';
   let data=null,stream=[],points=[],source=null,generation=0;
   const clear=()=>{recovery.clear();data=null;stream=[];points=[];source=null;select.replaceChildren();day.replaceChildren();select.disabled=day.disabled=true;summary.replaceChildren();chart.replaceChildren();detail.textContent='';rows.replaceChildren();coverage.replaceChildren();};
   function showDay(){
@@ -60,6 +62,13 @@ export function initWellnessAnalytics(api){
   }
   async function load(){
     const n=++generation,previous=select.value;
+    if(mode==='long'){
+      const q=new URLSearchParams({years:form.elements.years.value});
+      if(form.elements.through.value)q.set('through',form.elements.through.value);
+      long.clear();
+      try{const payload=await api('/api/v1/wellness/longitudinal?'+q);if(n!==generation)return;form.elements.through.value=payload.through;long.show(payload);}catch{if(n===generation)long.clear('Langzeitdaten konnten nicht geladen werden.');}
+      return;
+    }
     const q=new URLSearchParams({days:form.elements.days.value});
     if(form.elements.through.value)q.set('through',form.elements.through.value);
     clear();status.textContent='Analyse wird geladen …';
@@ -78,6 +87,14 @@ export function initWellnessAnalytics(api){
       showSource();
     }catch{if(n===generation){clear();recovery.clear('Recovery konnte nicht geladen werden.');status.textContent='Wellness Analytics konnte nicht geladen werden.';}}
   }
+  function changeMode(next){
+    if(next===mode)return;mode=next;const isLong=mode==='long';
+    $('#wellnessModeCurrent').setAttribute('aria-pressed',String(!isLong));$('#wellnessModeLong').setAttribute('aria-pressed',String(isLong));
+    $('#wellnessShortDays').hidden=isLong;$('#wellnessLongYears').hidden=!isLong;
+    $('#wellnessShortTerm').hidden=isLong;$('#wellnessLongTerm').hidden=!isLong;
+    load();
+  }
+  $('#wellnessModeCurrent').addEventListener('click',()=>changeMode('current'));$('#wellnessModeLong').addEventListener('click',()=>changeMode('long'));
   form.addEventListener('submit',e=>{e.preventDefault();load();});select.addEventListener('change',showSource);day.addEventListener('change',showDay);load();
 }
 
