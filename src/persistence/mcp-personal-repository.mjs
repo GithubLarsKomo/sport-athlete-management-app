@@ -116,8 +116,9 @@ export function createPersonalRepository(conn,{ownerSubject,athleteId,policy,clo
    if(through>=today)deny('INVALID_ARGUMENTS');
    const from=shiftDate(through,1-Number(days)),context_from=shiftDate(from,-28);
    // Match canonical grouped source identities; share the existing buildSeries projection.
+   const rowLimit=Number(days)<=28?4481:4001;
    const filter=metric_codes?.length?' AND metric_code IN ('+metric_codes.map(()=>'?').join(',')+')':'';
-   const rows=await query('SELECT local_date::text,family,variant,source_field,metric_code,unit,count(*)::int AS n,min(value) AS lo,max(value) AS hi FROM garmin_wellness_observations WHERE athlete_id=? AND local_date BETWEEN ? AND ?'+filter+' GROUP BY local_date,family,variant,source_field,metric_code,unit ORDER BY metric_code,family,variant,source_field,unit,local_date LIMIT 4001',[a,context_from,through,...(metric_codes??[])]);
+   const rows=await query('SELECT local_date::text,family,variant,source_field,metric_code,unit,count(*)::int AS n,min(value) AS lo,max(value) AS hi FROM garmin_wellness_observations WHERE athlete_id=? AND local_date BETWEEN ? AND ?'+filter+' GROUP BY local_date,family,variant,source_field,metric_code,unit ORDER BY metric_code,family,variant,source_field,unit,local_date LIMIT ?',[a,context_from,through,...(metric_codes??[]),rowLimit]);
    const coverage=await query('SELECT local_date::text,family,status FROM garmin_wellness_coverage WHERE athlete_id=? AND local_date BETWEEN ? AND ? ORDER BY local_date,family LIMIT 4001',[a,from,through]);
    return mark({from,through,context_from,sync:sync??null,rows:rows.map(wellnessApproval),coverage:coverage.map(coverageApproval)});
   },
