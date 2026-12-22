@@ -222,6 +222,13 @@ export function createApplication({ config, repository }) {
           return sendJson(res, 403, { error: 'athlete_scope_forbidden' });
         }
       }
+      if (req.method === 'GET' && url.pathname === '/api/v1/wellness/longitudinal') {
+        if(principal.role!=='athlete')return sendJson(res,403,{error:'wellness_owner_required'});
+        if([...url.searchParams.keys()].some(k=>!['years','through'].includes(k))||['years','through'].some(k=>url.searchParams.getAll(k).length>1))return sendJson(res,400,{error:'invalid_wellness_longitudinal_range'});
+        const data=await repository.listWellnessLongitudinal(athleteId,{years:url.searchParams.get('years'),through:url.searchParams.get('through')});
+        if(!data)return sendJson(res,400,{error:'invalid_wellness_longitudinal_range'});
+        return sendJson(res,200,data,{'Cache-Control':'private, no-store'});
+      }
       if (req.method === 'GET' && url.pathname === '/api/v1/wellness/analytics') {
         if (principal.role !== 'athlete') return sendJson(res,403,{error:'wellness_owner_required'});
         if ([...url.searchParams.keys()].some(k=>!['days','through'].includes(k))||['days','through'].some(k=>url.searchParams.getAll(k).length>1)) return sendJson(res,400,{error:'invalid_wellness_analytics_range'});

@@ -23,6 +23,43 @@ export function createWellnessRepository(db){
         return {from,through:end,context_from,sync:sync??null,rows,coverage};
       });
     },
+    async listWellnessLongitudinal(athleteId,{years,through}={}){
+      const size=years??'6';
+      if(!['1','3','6'].includes(size))return null;
+      const today=new Date().toISOString().slice(0,10);
+      if(through!==null&&through!==undefined&&(!wellnessDateValid(through)||through>=today))return null;
+      return db.transaction(async tx=>{
+        await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+        await tx.query("SET LOCAL statement_timeout='10s'");
+        const [sync]=await tx.query('SELECT first_date::text,through_date::text,state FROM garmin_wellness_sync WHERE athlete_id=?',[athleteId]);
+        const end=through??sync?.through_date??shiftWellnessDate(today,-1);
+        if(!wellnessDateValid(end)||end>=today)return null;
+        const year=Number(end.slice(0,4))-Number(size)+1;
+        if(year<1)return null;
+        const from=String(year).padStart(4,'0')+'-01-01';
+        // Aggregate only exact-source unique daily scalars. Ambiguous days
+        // are counted but do not enter any monthly statistic. One bounded
+        // read-only snapshot, no provider call, no row-level export.
+        const rows=await tx.query(`WITH daily AS (
+          SELECT local_date,family,variant,source_field,metric_code,unit,
+                 count(*)::int AS n,min(value)::double precision AS sample
+          FROM garmin_wellness_observations
+          WHERE athlete_id=? AND local_date BETWEEN ? AND ?
+          GROUP BY local_date,family,variant,source_field,metric_code,unit
+        )
+        SELECT to_char(local_date,'YYYY-MM') AS month,family,variant,source_field,metric_code,unit,
+               count(*) FILTER (WHERE n=1)::int AS valid_days,
+               count(*) FILTER (WHERE n>1)::int AS ambiguous_days,
+               avg(sample) FILTER (WHERE n=1) AS mean,
+               stddev_pop(sample) FILTER (WHERE n=1) AS sd
+        FROM daily
+        GROUP BY to_char(local_date,'YYYY-MM'),family,variant,source_field,metric_code,unit
+        ORDER BY metric_code,family,variant,source_field,unit,month
+        LIMIT 20001`,[athleteId,from,end]);
+        if(rows.length>20000)throw Error('WELLNESS_LONGITUDINAL_LIMIT');
+        return {from,through:end,years:Number(size),sync:sync??null,rows};
+      });
+    },
     async listWellness(athleteId,{from,through}={}){
       const [state]=await db.query('SELECT first_date::text,through_date::text,state,hold_reason,updated_at FROM garmin_wellness_sync WHERE athlete_id=?',[athleteId]);
       const today=new Date().toISOString().slice(0,10);

@@ -196,11 +196,14 @@
         <h3 id="wellnessTitle" class="sr-only">Garmin-Erholungsdaten</h3>
         <section id="wellnessAnalytics" class="wellness-analytics" aria-labelledby="wellnessAnalyticsTitle">
           <h3 id="wellnessAnalyticsTitle" class="sr-only">Erholungsanalyse</h3>
+          <div class="wellness-mode" role="group" aria-label="Analyseansicht"><button type="button" class="secondary" id="wellnessModeCurrent" aria-pressed="true" aria-controls="wellnessShortTerm">Erholung &amp; Tageswerte</button><button type="button" class="secondary" id="wellnessModeLong" aria-pressed="false" aria-controls="wellnessLongTerm">Langzeit &amp; Jahresvergleich</button></div>
           <form id="wellnessAnalyticsRange" class="form-grid compact">
-            <label>Detailzeitraum <select name="days"><option value="7">7 Tage</option><option value="28" selected>28 Tage</option><option value="90">90 Tage</option><option value="365">365 Tage</option></select></label>
+            <label id="wellnessShortDays">Detailzeitraum <select name="days"><option value="7">7 Tage</option><option value="28" selected>28 Tage</option><option value="90">90 Tage</option><option value="365">365 Tage</option></select></label>
+            <label id="wellnessLongYears" hidden>Kalenderjahre bis Stichtag <select name="years"><option value="1">1 Jahr</option><option value="3">3 Jahre</option><option value="6" selected>6 Jahre</option></select></label>
             <label>Stichtag <input name="through" type="date"></label>
             <button type="submit" class="secondary">Analyse anzeigen</button>
           </form>
+          <div id="wellnessShortTerm">
           <p id="wellnessAnalyticsStatus" class="muted" role="status"></p>
           <section id="recoveryDashboard" class="recovery-dashboard" aria-labelledby="recoveryDashboardTitle">
             <h3 id="recoveryDashboardTitle" class="sr-only">Persönliche Erholung</h3>
@@ -211,7 +214,7 @@
               <p>Referenz: Mittelwert ± eine Populationsstandardabweichung aus den vorherigen 28 Kalendertagen (mindestens 14 eindeutige Tageswerte, ohne Stichtag). Das Band ist eine Beschreibung persönlicher Streuung, kein gesundheitlicher Grenzwert. Das Diagramm zeigt dieses Band am Stichtag und 14 einzelne Tageswerte. Die Wochenänderung vergleicht zwei nicht überlappende 7-Tage-Mittel (je mindestens 4 eindeutige Tage). Kein Auffüllen von Lücken, keine Mittelung zwischen Quellen, keine Diagnose oder automatische Trainingsfreigabe. Die Standardquelle folgt fester fachlicher Reihenfolge und bevorzugt ausreichende Referenzdaten; innerhalb der Berechnung kein Quellenwechsel. Die genaue Quelle ist pro Parameter wählbar. Body Battery bezeichnet das Tagesmaximum, nicht den Aufwachwert. Garmin-Einheiten und Scores sind quellenabhängig und fachlich noch nicht vollständig validiert.</p>
             </details>
           </section>
-          <details class="expert-panel" id="wellnessExtended"><summary>Weitere Messgrößen &amp; Langzeitverlauf (gewählter Zeitraum)</summary>
+          <details class="expert-panel" id="wellnessExtended"><summary>Weitere Messgrößen &amp; Tagesverlauf (7–365 Tage)</summary>
           <label>Messreihe und Quelle <select id="wellnessAnalyticsSource" disabled></select></label>
           <div id="wellnessAnalyticsSummary" class="wellness-summary"></div>
           <div id="wellnessAnalyticsChart"></div>
@@ -220,6 +223,21 @@
           <details><summary>Messwerte und Datenabdeckung</summary><div id="wellnessAnalyticsTable" class="wellness-table-scroll"></div><div id="wellnessAnalyticsCoverage" class="wellness-table-scroll"></div></details>
           <p class="muted">Tageswerte, gleitender 7-Tage-Mittelwert (mindestens 4 eindeutige Tage) und persönliche 28-Tage-Referenz (vorherige 28 Kalendertage, mindestens 14 eindeutige Tage; Mittelwert und Standardabweichung). Keine klinischen Grenzwerte. Fehlende und mehrdeutige Tageswerte bleiben Lücken. Einheiten sind Garmin-Zuordnungen und noch nicht vollständig fachlich validiert.</p>
           </details>
+          </div>
+          <section id="wellnessLongTerm" class="longitudinal-workspace" hidden aria-labelledby="wellnessLongTitle">
+            <h3 id="wellnessLongTitle">Persönlicher Langzeitverlauf</h3>
+            <p id="wellnessLongStatus" class="muted" role="status"></p>
+            <label for="wellnessLongSource">Messgröße und exakte Quelle <select id="wellnessLongSource" disabled></select></label>
+            <dl id="wellnessLongSummary" class="longitudinal-summary"></dl>
+            <div id="wellnessLongChart"></div>
+            <section class="longitudinal-comparison" aria-labelledby="wellnessSeasonTitle">
+              <h4 id="wellnessSeasonTitle">Derselbe Monat im Jahresvergleich</h4>
+              <label for="wellnessSeasonMonth">Kalendermonat <select id="wellnessSeasonMonth" disabled></select></label>
+              <div id="wellnessSeasonTable" class="wellness-table-scroll"></div>
+            </section>
+            <details class="expert-panel"><summary>Alle Monate und Datenabdeckung</summary><div id="wellnessLongTable" class="wellness-table-scroll"></div></details>
+            <details class="recovery-method"><summary>Vergleichsregeln und Grenzen</summary><p>Monatsmittel und Populationsstandardabweichung aus eindeutigen Tageswerten derselben exakten Quelle. Vergleichbar ist ein vollständiger Kalendermonat mit mindestens 75 % eindeutigen Tageswerten. Teilmonate und geringe Abdeckung sind nur deskriptiv; sie werden im Diagramm als einzelne offene Punkte und nicht in der Vergleichslinie gezeigt. Differenzen zum Vorjahr nur für denselben vergleichbaren Kalendermonat. Fehlende und mehrdeutige Tage werden nicht ersetzt. Die Quote ist eine bewusst konservative Datenqualitätsregel, kein klinischer Grenzwert, keine Signifikanzprüfung und kein Nachweis saisonaler Ursachen. Einheiten sind quellenabhängig; kein Wechsel oder Zusammenführen von Messreihen.</p></details>
+          </section>
         </section>
         <details class="expert-panel" id="wellnessRaw"><summary>Originale Einzelmesswerte (separater Auszug, max. 31 Tage)</summary>
         <p id="wellnessStatus" class="muted" aria-live="polite">Wellness wird geladen …</p>

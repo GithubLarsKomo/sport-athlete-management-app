@@ -85,6 +85,18 @@ test('real PG: contiguous history, replay, shared lock, provider HOLD, export an
     assert.equal(daily.status,'PASS');assert.equal(daily.changed_fields,1);
     const after=await wellness.listWellness(athleteId,{from:first,through:'2020-01-04'});
     assert.equal(after.observations.length,5);assert.equal(after.sync.through_date,'2020-01-04');
+    const supplementMonth=await run({mode:'enrich',start:'2020-01-02',target:'2020-01-03',families:['daily_summary'],clientFactory:async()=>({...client,readWellnessDaily:async({from,to})=>({status:'PASS',observations:[
+      {date:from,family:'daily_summary',variant:'default',field:'movement.steps.value',metric:'steps',unit:'count',values:[123,125]},
+      {date:to,family:'daily_summary',variant:'default',field:'movement.steps.value',metric:'steps',unit:'count',values:[125]}
+    ],coverage:wellnessDays(from,to).map(date=>({date,family:'daily_summary',status:'DATA'}))})})});
+    assert.equal(supplementMonth.status,'PASS');
+    const long=await wellness.listWellnessLongitudinal(athleteId,{years:'3'});
+    assert.equal(long.from,'2018-01-01');assert.equal(long.through,'2020-01-04');
+    const hr=long.rows.find(r=>r.metric_code==='resting_hr'),steps=long.rows.find(r=>r.metric_code==='steps');
+    assert.equal(hr.month,'2020-01');assert.equal(hr.valid_days,4);assert.equal(hr.mean,50);assert.equal(hr.sd,0);
+    assert.equal(steps.valid_days,2);assert.equal(steps.ambiguous_days,1);assert.equal(steps.mean,124);assert.equal(steps.sd,1);
+    assert.equal(await wellness.listWellnessLongitudinal(athleteId,{years:'7'}),null);
+    const foreign=await wellness.listWellnessLongitudinal('unbound-synthetic-other',{years:'1',through:'2020-01-04'});assert.equal(foreign.rows.length,0);
   }finally{await privacy.deleteAthleteData(athleteId,'operator:test');}
   for(const table of ['garmin_wellness_observations','garmin_wellness_coverage','garmin_wellness_sync']){
     const [r]=await db.query('SELECT count(*)::int AS n FROM '+table+' WHERE athlete_id=?',[athleteId]);assert.equal(r.n,0);
