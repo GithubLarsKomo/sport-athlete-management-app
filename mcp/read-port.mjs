@@ -1,5 +1,6 @@
 // Synthetic repository contract only. This module has no database, network, or provider imports.
 import { TOOLS,outputSchema,localDate,shiftDate,berlinMidnight } from './catalog.mjs';
+import { sources,buildSeries,sourceKey } from '../site/app/wellness-series.js';
 export class Denial extends Error {
   constructor(code){super(code);this.code=code;}
 }
@@ -26,6 +27,8 @@ function wrapRows(rows,limit,map){
   return {data:rows.slice(0,limit).map(r=>{fixtureLineage(r);return map(r);}),truncated:rows.length>limit};
 }
 function isoRange(from,through){return {from,through};}
+function requireDay(value,range){if(typeof value!=='string'||value<range.from||value>range.through)deny('SOURCE_SCHEMA_INVALID');}
+function requireInstant(value,range){if(value==null)deny('SOURCE_SCHEMA_INVALID');requireDay(localDate(value),range);}
 function hasData(data){return data!==null&&(!Array.isArray(data)||data.length>0)&&(!(data.observations||data.rows)||(data.observations??data.rows).length>0);}
 export function createReadPort({repository,lookupPrincipal,state,clock=()=>new Date()}){
   if(!repository||typeof lookupPrincipal!=='function'||typeof state!=='function')throw Error('fixture dependencies required');
@@ -51,11 +54,11 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
       case 'sport_get_status':data={mode:'synthetic',live_data:false,tool_count:12};break;
       case 'sport_get_today':{
         range=isoRange(today,today);
-        const r=await repository.getTodaySession(athlete,today);if(r)fixtureLineage(r);data=plan(r);break;
+        const r=await repository.getTodaySession(athlete,today);if(r){fixtureLineage(r);requireDay(day(r.local_date),range);}data=plan(r);break;
       }
       case 'sport_get_training_week':{
         range=isoRange(args.from,shiftDate(args.from,6));
-        setRows(await repository.getWeekSessions(athlete,args.from),100,plan);break;
+        setRows(await repository.getWeekSessions(athlete,args.from),100,r=>{requireDay(day(r.local_date),range);return plan(r);});break;
       }
       case 'sport_get_week_comparison':{
         range=isoRange(args.from,shiftDate(args.from,6));
@@ -63,31 +66,46 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
         fixtureLineage(r);const rows=[...safeList(r.sessions,200),...safeList(r.unplanned,200)];
         setRows(rows,100,x=>{
           if(x.actual){fixtureLineage(x.actual);if(x.actual.activity_id)sourceProviders(x.actual.provenance?.activity_sources);}
+          if(x.plan)requireDay(day(x.plan.local_date),range);else if(x.actual)requireInstant(x.actual.started_at,range);else deny('SOURCE_SCHEMA_INVALID');
           return {plan:plan(x.plan),actual:actual(x.actual)};
         });break;
       }
       case 'sport_list_activities':{
         range=isoRange(args.from,args.through);
         const rows=await repository.listJournal(athlete,{from:berlinMidnight(args.from),to:berlinMidnight(shiftDate(args.through,1)),limit:args.limit+1});
-        setRows(rows,args.limit,r=>{sourceProviders(r.sources);if(r.canonical_source!=='synthetic-approved')deny('SOURCE_NOT_APPROVED');return {started_at:iso(r.started_at),activity_type:r.activity_type,duration_s:num(r.duration_s),distance_m:num(r.distance_m),source:r.canonical_source};});break;
+        setRows(rows,args.limit,r=>{requireInstant(r.started_at,range);sourceProviders(r.sources);if(r.canonical_source!=='synthetic-approved')deny('SOURCE_NOT_APPROVED');return {started_at:iso(r.started_at),activity_type:r.activity_type,duration_s:num(r.duration_s),distance_m:num(r.distance_m),source:r.canonical_source};});break;
       }
       case 'sport_get_checkin':{
-        range=isoRange(today,today);const r=await repository.getTodayCheckin(athlete,today);if(r)fixtureLineage(r);data=checkin(r);break;
+        range=isoRange(today,today);const r=await repository.getTodayCheckin(athlete,today);if(r){fixtureLineage(r);requireDay(day(r.local_date),range);}data=checkin(r);break;
       }
       case 'sport_get_wellness':{
         if(args.through>=today)deny('INVALID_ARGUMENTS');
         range=isoRange(args.from,args.through);
         const r=await repository.listWellness(athlete,args);fixtureLineage(r);
-        const obs=wrapRows(r.observations,500,x=>({...source(x),value:num(x.value),imported_at:iso(x.imported_at)}));
-        const c=wrapRows(r.coverage,500,cov);data={observations:obs.data,coverage:c.data};truncated=obs.truncated||c.truncated;
+        const obs=wrapRows(r.observations,500,x=>{requireDay(day(x.local_date),range);return {...source(x),value:num(x.value),imported_at:iso(x.imported_at)};});
+        const c=wrapRows(r.coverage,500,x=>{requireDay(day(x.local_date),range);return cov(x);});data={observations:obs.data,coverage:c.data};truncated=obs.truncated||c.truncated;
         sourceAsOf=iso(r.sync?.updated_at);break;
       }
       case 'sport_get_wellness_analytics':{
         if(args.through&&args.through>=today)deny('INVALID_ARGUMENTS');
         const r=await repository.listWellnessAnalytics(athlete,{days:String(args.days),through:args.through??null});fixtureLineage(r);
         range=isoRange(r.from,r.through);
-        const rows=wrapRows(r.rows,4000,x=>{const lo=num(x.lo),hi=num(x.hi),n=integer(x.n);return {...source(x),n,lo,hi,representative:n>0&&lo!==null&&lo===hi?lo:null};});
-        const c=wrapRows(r.coverage,4000,cov);data={rows:rows.data,coverage:c.data};truncated=rows.truncated||c.truncated;
+        if(r.through>=today||(args.through&&r.through!==args.through)||r.from!==shiftDate(r.through,1-args.days)||r.context_from!==shiftDate(r.from,-28))deny('SOURCE_SCHEMA_INVALID');
+        const context=isoRange(r.context_from,r.through);
+        const seen=new Set(),coverageSeen=new Set();
+        const rows=wrapRows(r.rows,4000,x=>{
+          requireDay(day(x.local_date),context);const lo=num(x.lo),hi=num(x.hi),n=integer(x.n);
+          if(!Number.isInteger(n)||n<1||!Number.isFinite(lo)||!Number.isFinite(hi)||lo>hi||(n===1&&lo!==hi))deny('SOURCE_SCHEMA_INVALID');
+          const row={...source(x),n,lo,hi,representative:n===1&&lo===hi?lo:null};
+          const key=sourceKey(row)+'|'+row.local_date;if(seen.has(key))deny('SOURCE_SCHEMA_INVALID');seen.add(key);return row;
+        });
+        const c=wrapRows(r.coverage,4000,x=>{requireDay(day(x.local_date),range);const row=cov(x),key=row.family+'|'+row.local_date;if(coverageSeen.has(key))deny('SOURCE_SCHEMA_INVALID');coverageSeen.add(key);return row;});
+        if(rows.truncated||c.truncated)deny('SOURCE_LIMIT');
+        const analytics={...range,rows:rows.data,coverage:c.data};
+        const streams=sources(analytics.rows,range.from,range.through);
+        if(streams.length>80)deny('SOURCE_LIMIT');
+        const latest_series=streams.map(({key,...stream})=>({...stream,latest:buildSeries(analytics,key).at(-1)}));
+        data={context_from:r.context_from,rows:rows.data,coverage:c.data,latest_series};
         sourceAsOf=iso(r.sync?.updated_at);limitations.push('descriptive_only');break;
       }
       case 'sport_list_performance_tests':{
@@ -95,7 +113,7 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
         // Explicit range-aware repository contract. Existing live listPerformanceTests lacks a range filter;
         // the production adapter must implement and qualify this port before enabling the tool.
         const rows=await repository.listPerformanceTestsInRange(athlete,{from:berlinMidnight(args.from),to:berlinMidnight(shiftDate(args.through,1)),limit:args.limit+1});
-        setRows(rows,args.limit,r=>({protocol_id:r.protocol_id,protocol_version:integer(r.protocol_version),modality:r.modality,status:r.status,scheduled_at:iso(r.scheduled_at),performed_at:iso(r.performed_at),metrics:safeList(r.approved_metrics,40).map(x=>{fixtureLineage(x);return {code:x.code,value:num(x.value),unit:x.unit};})}));break;
+        setRows(rows,args.limit,r=>{requireInstant(r.scheduled_at,range);return {protocol_id:r.protocol_id,protocol_version:integer(r.protocol_version),modality:r.modality,status:r.status,scheduled_at:iso(r.scheduled_at),performed_at:iso(r.performed_at),metrics:safeList(r.approved_metrics,40).map(x=>{fixtureLineage(x);return {code:x.code,value:num(x.value),unit:x.unit};})};});break;
       }
       case 'sport_get_adaptation_history':{
         const rows=await repository.getAdaptationHistory(athlete,args.limit+1);
