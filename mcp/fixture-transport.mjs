@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema,ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { listTools,SCOPES } from './catalog.mjs';
+import { listTools,SCOPES,TOOLS } from './catalog.mjs';
 import { Denial } from './read-port.mjs';
 const allowedHeaders=new Set(['authorization','content-type','accept','mcp-protocol-version','host','origin','connection','content-length','transfer-encoding','accept-language','accept-encoding','user-agent','sec-fetch-mode','cache-control','pragma']);
 const SAFE_ERRORS=new Set(['UNKNOWN_TOOL','INVALID_ARGUMENTS','DISABLED','FORBIDDEN','INSUFFICIENT_SCOPE','SOURCE_NOT_APPROVED','SOURCE_LIMIT','SOURCE_SCHEMA_INVALID','RESPONSE_LIMIT','ARTIFACT_CLASS_DISABLED','TIMEOUT','UNAUTHORIZED']);
@@ -47,7 +47,8 @@ async function boundedBody(req){
 export function createFixtureTransport({claims,port,hostName=null,bindAddress='127.0.0.1',listenPort=0,resource=null,issuer=null}){
   let inFlight=0;
   const remote=resource!==null;
-  const challenge=remote?'Bearer resource_metadata="'+new URL('/.well-known/oauth-protected-resource/mcp',resource).href+'"':'Bearer';
+  const metadataUrl=remote?new URL('/.well-known/oauth-protected-resource/mcp',resource).href:null;
+  const challenge=remote?'Bearer resource_metadata="'+metadataUrl+'", scope="'+['sport:mcp:synthetic',...SCOPES].join(' ')+'"':'Bearer';
   const reply=(res,status,code)=>respond(res,status,code,challenge);
   const remoteHeaders=new Set([...allowedHeaders,'x-forwarded-for','x-forwarded-host','x-forwarded-port','x-forwarded-proto','x-real-ip','traceparent','tracestate']);
   const http=createServer({maxHeaderSize:8192,requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
@@ -74,7 +75,7 @@ export function createFixtureTransport({claims,port,hostName=null,bindAddress='1
       sdk=new Server({name:'sport-journal-synthetic',version:'0.1.0'},{capabilities:{tools:{}}});
       sdk.setRequestHandler(ListToolsRequestSchema,async()=>{
         await port.authorize(await claims(req),null);
-        return {tools:listTools()};
+        return {tools:remote?listTools().map(t=>({...t,_meta:{securitySchemes:[{type:'oauth2',scopes:['sport:mcp:synthetic',...(TOOLS[t.name].scope?[TOOLS[t.name].scope]:[])]}]}})):listTools()};
       });
       sdk.setRequestHandler(CallToolRequestSchema,async request=>{
         try{
