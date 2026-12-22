@@ -11,6 +11,7 @@ hold(){ echo "SPORT_AUTHENTIK_TUNNEL=HOLD $*" >&2; exit 1; }
 [[ "$(id -u)" == 0 ]] || hold "requires root"
 mountpoint -q /mnt/HC_Volume_107316890 || hold "volume"
 [[ -s "$D/home/oauth.private.json" ]] || hold "provider config missing"
+[[ -f "$D/home/qualification.private.json.passed" && "$(cat "$D/home/qualification.private.json.passed")" == PASS_STATIC_RESOURCE_SYNTHETIC_ONLY ]] || hold "complete real local OAuth proof first"
 systemctl is-active --quiet sport-journal-mcp-authentik-http.service || hold "HTTP candidate not running"
 [[ "$(stat -c %u "$BASE/bin/tunnel-client")" == 0 ]] || hold "untrusted tunnel binary"
 [[ "$(systemctl show -p LoadState --value "$UNIT")" == not-found && ! -e "$D/tunnel" ]] || hold "candidate tunnel exists; inspect"
