@@ -47,7 +47,7 @@ export function createPersonalBridge({socketPath,port,readToken,mode='personal'}
    const dir=await lstat(dirname(socketPath));
    if(!dir.isDirectory()||dir.isSymbolicLink()||(dir.mode&0o007)!==0)throw Error('private socket directory required');
    // Never unlink an existing path, active service, symlink or stale socket automatically.
-   try{await lstat(socketPath);throw Error('socket path already exists');}catch(e){if(e.code!=='ENOENT')throw e;}
+   try{const existing=await lstat(socketPath);if(!existing.isSocket()||existing.isSymbolicLink())throw Error('unsafe existing socket path');throw Object.assign(Error('socket occupied'),{code:'SOCKET_OCCUPIED'});}catch(e){if(e.code!=='ENOENT')throw e;}
    await new Promise((ok,fail)=>{server.once('error',fail);server.listen(socketPath,()=>{server.off('error',fail);ok();});});
    try{await chmod(socketPath,0o660);}catch(e){await new Promise(ok=>server.close(ok));throw e;}
   },
