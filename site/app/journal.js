@@ -1,3 +1,4 @@
+import {initWellnessAnalytics} from './wellness-analytics.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>\"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));
 let coachReadOnly = false;
@@ -306,6 +307,7 @@ async function init() {
       loadWellness('?'+p.toString());
     });
     await loadWellness();
+    initWellnessAnalytics(api);
   }
   if (coachReadOnly) {
     for (const control of form.querySelectorAll('input, select, button')) control.disabled = true;

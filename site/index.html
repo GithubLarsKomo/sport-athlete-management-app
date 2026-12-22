@@ -162,7 +162,23 @@
           <label>Bis <input name="through" type="date" required></label>
           <button type="submit" class="secondary">Zeitraum anzeigen (max. 31 Tage)</button>
         </form>
-        <div id="wellnessRows" class="journal-list"></div>
+        <section id="wellnessAnalytics" class="wellness-analytics" aria-labelledby="wellnessAnalyticsTitle">
+          <h4 id="wellnessAnalyticsTitle">Wellness Analytics</h4>
+          <form id="wellnessAnalyticsRange" class="form-grid compact">
+            <label>Zeitraum <select name="days"><option value="7">7 Tage</option><option value="28" selected>28 Tage</option><option value="90">90 Tage</option><option value="365">365 Tage</option></select></label>
+            <label>Bis <input name="through" type="date"></label>
+            <button type="submit" class="secondary">Analyse anzeigen</button>
+          </form>
+          <p id="wellnessAnalyticsStatus" class="muted" role="status"></p>
+          <label>Messreihe und Quelle <select id="wellnessAnalyticsSource" disabled></select></label>
+          <div id="wellnessAnalyticsSummary" class="wellness-summary"></div>
+          <div id="wellnessAnalyticsChart"></div>
+          <label>Tag im Diagramm <select id="wellnessAnalyticsDay" disabled></select></label>
+          <p id="wellnessAnalyticsDetail" aria-live="polite"></p>
+          <details><summary>Messwerte und Datenabdeckung</summary><div id="wellnessAnalyticsTable" class="wellness-table-scroll"></div><div id="wellnessAnalyticsCoverage" class="wellness-table-scroll"></div></details>
+          <p class="muted">Tageswerte, gleitender 7-Tage-Mittelwert (mindestens 4 eindeutige Tage) und persönliche 28-Tage-Referenz (vorherige 28 Kalendertage, mindestens 14 eindeutige Tage; Mittelwert und Standardabweichung). Keine klinischen Grenzwerte. Fehlende und mehrdeutige Tageswerte bleiben Lücken. Einheiten sind Garmin-Zuordnungen und noch nicht vollständig fachlich validiert.</p>
+        </section>
+        <details><summary>Einzelne Wellness-Messwerte (max. 31 Tage)</summary><div id="wellnessRows" class="journal-list"></div></details>
       </section>
       <div id="journalActivities" class="journal-list"><p class="muted">Journal wird geladen …</p></div>
     </section>
