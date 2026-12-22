@@ -35,12 +35,12 @@ test('all twelve projections against existing repository-shaped fixtures; no sen
   assert.equal(results.sport_get_checkin.data.soreness_1_5,null);
   assert.equal(results.sport_get_wellness.data.observations[0].value,52);
   assert.equal(results.sport_get_wellness_analytics.data.rows[0].representative,null);
-  assert.equal(results.sport_list_performance_tests.data[0].metrics[0].value,440);
+  assert.deepEqual(results.sport_list_performance_tests.data[0].metrics[0],{code:'duration_s',value:440,unit:'s',measurement_class:'measured',stage_number:null});
   assert.equal(results.sport_get_adaptation_history.data[0].applied_at,null);
   assert.equal(results.sport_get_specialist_artifacts.data[0].artifact_type,'endurance_plan');
   assert.equal((await port.call('sport_get_specialist_artifacts',{layer:'P2'},actor)).data[0].artifact_type,'environment_adjustment');
   assert.equal(results.sport_get_goals.data[0].target_value,420);
-  assert(deps.calls.every(x=>x.athlete===ATHLETE));assert.equal(deps.calls.length,12);
+  assert(deps.calls.every(x=>x.athlete===ATHLETE));assert.equal(deps.calls.length,13);
 });
 test('Berlin day boundaries across both DST transitions; missing data is not zero',async()=>{
   assert.equal(berlinMidnight('2026-03-29'),'2026-03-28T23:00:00.000Z');
