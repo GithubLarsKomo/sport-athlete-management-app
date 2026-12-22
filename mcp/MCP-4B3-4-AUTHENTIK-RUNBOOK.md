@@ -1,5 +1,8 @@
 # MCP.4b.3–4 — dedicated Authentik 2026.8.7 HTTP pilot
 
+**SUPERSEDED FOR PERSONAL OPERATION (2026-12-22).** Owner explicitly selects the existing private ArtCraft-style stdio tunnel. Do not execute the additional Authentik provider/HTTP tunnel setup for the personal release. The evidence below is retained as deferred multi-user preparation. Current release authority: [section 13 of the MCP release contract](../docs/sport-mcp-preparation.md#13-superseding-decision-personal-operation-using-the-proven-artcraft-tunnel--2026-12-22). Live data remain disabled pending the separate owner-only gate.
+
+
 Status 2026-12-22: candidate tested, operator creation / actual login / external authenticated calls NOT_RUN. The existing persistent stdio connector is not changed. Its latest incidental status call returned an internal tool failure; cause unverified. No live data, app DB connection, production ingress change, or provider upgrade.
 
 ## Source-specific compatibility decision
