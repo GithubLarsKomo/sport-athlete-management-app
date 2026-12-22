@@ -521,3 +521,6 @@ body:not(:has(.workspace-nav)) .shell{grid-column:1/-1}
 .recovery-evidence{gap:16px;margin:6px 0;padding:8px 0}
 @media(max-width:1120px){#checkinForm{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){#checkinForm{grid-template-columns:minmax(0,1fr)}.diagnostics-badge{display:none}#weekSessions.week-sessions{gap:3px}.week-day span,.week-day small{font-size:.62rem}.week-day strong{font-size:.92rem}#weekSessions .week-day{min-height:76px;padding:5px 1px}.recovery-evidence{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.recovery-evidence span{font-size:.66rem}.recovery-evidence strong{font-size:.95rem}.recovery-workspace{margin:8px 0}.recovery-mobile-picker{margin-top:8px!important}.workspace-heading p.eyebrow{display:none}.workspace-heading{margin-bottom:10px}.workspace-heading h2{margin:.1rem 0}.today-actions{margin-top:10px}.recovery-chart-label{margin:.1rem 0}}
+
+/* Keep keyboard focus clear even with visually compact radio groups. */
+.rating-options label:focus-within span{outline-offset:2px}

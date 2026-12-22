@@ -278,7 +278,7 @@ function renderWeek(sessions) {
     const titles=planned.map(session=>esc(session.objective)).join(' · ');
     const count=planned.length,complete=planned.filter(session=>session.status==='completed').length;
     return `<button type="button" class="week-day session-tile${key===today?' current-day':''}" data-day="${esc(key)}" aria-pressed="${selectedWeekDay===key}" aria-label="${esc(formatDate(date))}, ${count} geplante Einheiten" title="${titles}">
-      <span>${esc(formatDate(date,{weekday:'short'}))}</span><strong>${date.getDate()}.</strong><small>${count?count+' geplant':'Ruhetag'}${complete?' · '+complete+' fertig':''}</small>
+      <span>${esc(formatDate(date,{weekday:'short'}))}</span><strong>${date.getDate()}.</strong><small>${count?count+' geplant':'Kein Plan'}${complete?' · '+complete+' fertig':''}</small>
     </button>`;
   }).join('');
 }

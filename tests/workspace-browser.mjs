@@ -89,7 +89,7 @@ try{
   const check=page.locator('#checkinForm');
   assert.equal(await check.locator('fieldset.checkin-rating').count(),5);
   assert.equal(await check.locator('input[type=radio]:checked').count(),0);
-  for(const name of ['sleep_quality_1_5','fatigue_1_5','soreness_1_5','stress_1_5','motivation_1_5'])await check.locator('label').filter({has:check.locator('[name='+name+'][value="3"]')}).click();
+  for(const name of ['sleep_quality_1_5','fatigue_1_5','soreness_1_5','stress_1_5','motivation_1_5'])await check.locator('input[name="'+name+'"][value="3"] + span').click();
   await go('plan');await go('today');
   assert.equal(await check.locator('[name=sleep_quality_1_5]:checked').inputValue(),'3');
   await check.locator('button[type=submit]').click();
