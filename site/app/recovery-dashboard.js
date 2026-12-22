@@ -8,16 +8,17 @@ const value=(v,c)=>v==null?'–':number(scale(v,c))+' '+unit(c);
 const signed=(v,c)=>v==null?'–':(v>0?'+':'')+number(scale(v,c))+' '+unit(c);
 const states={within:'Im Referenzband',above:'Über Referenzband',below:'Unter Referenzband',missing:'Kein Tageswert',ambiguous:'Mehrere Tageswerte',no_reference:'Referenz fehlt'};
 function spark(c){
-  const svg=svgEl('svg',{viewBox:'0 0 280 84',class:'recovery-spark',role:'img','aria-label':c.label+' · 14 Tage. Fehlende und mehrdeutige Tage bleiben Lücken. Referenzband am Stichtag.'});
+  const svg=svgEl('svg',{viewBox:'0 0 280 112',class:'recovery-spark',role:'img','aria-label':c.label+' · 14 Tage. Fehlende und mehrdeutige Tage bleiben Lücken. Referenzband am Stichtag.'});
   const vals=[...c.points.map(p=>p.value),c.lower,c.upper].filter(Number.isFinite);
   if(!vals.length)return el('p','Keine eindeutigen Werte im Verlauf.','muted');
   const min=Math.min(...vals),max=Math.max(...vals),pad=Math.max((max-min)*.08,Math.abs(max)*.015,.01);
-  const low=min-pad,high=max+pad,x=i=>7+i*266/13,y=v=>66-(v-low)/(high-low)*56;
+  const low=min-pad,high=max+pad,x=i=>35+i*237/13,y=v=>90-(v-low)/(high-low)*75;
+  for(let i=0;i<3;i++){const v=low+(high-low)*i/2;svg.append(svgEl('line',{x1:35,x2:272,y1:y(v),y2:y(v),class:'recovery-week-divider'}),svgEl('text',{x:30,y:y(v)+3,'text-anchor':'end'},number(scale(v,c))));}
   if(c.reference){
-    svg.append(svgEl('rect',{x:7,y:y(c.upper),width:266,height:Math.max(1,y(c.lower)-y(c.upper)),class:'recovery-band'}));
-    svg.append(svgEl('line',{x1:7,x2:273,y1:y(c.reference.mean),y2:y(c.reference.mean),class:'recovery-baseline'}));
+    svg.append(svgEl('rect',{x:35,y:y(c.upper),width:237,height:Math.max(1,y(c.lower)-y(c.upper)),class:'recovery-band'}));
+    svg.append(svgEl('line',{x1:35,x2:272,y1:y(c.reference.mean),y2:y(c.reference.mean),class:'recovery-baseline'}));
   }
-  svg.append(svgEl('line',{x1:x(6.5),x2:x(6.5),y1:6,y2:69,class:'recovery-week-divider'}));
+  svg.append(svgEl('line',{x1:x(6.5),x2:x(6.5),y1:6,y2:90,class:'recovery-week-divider'}));
   let path='',open=false;
   c.points.forEach((p,i)=>{
     if(!Number.isFinite(p.value)){open=false;return;}
@@ -29,7 +30,7 @@ function spark(c){
     const dot=svgEl('circle',{cx:x(i),cy:y(p.value),r:2.5,class:'recovery-dot'});
     dot.append(svgEl('title',{},p.date+' · '+value(p.value,c)));svg.append(dot);
   });
-  svg.append(svgEl('text',{x:7,y:81},'Vorwoche'),svgEl('text',{x:273,y:81,'text-anchor':'end'},'Letzte 7 Tage'));
+  svg.append(svgEl('text',{x:35,y:108},'Vorwoche'),svgEl('text',{x:272,y:108,'text-anchor':'end'},'Letzte 7 Tage'));
   return svg;
 }
 function stat(label,text){const wrap=el('div');wrap.append(el('dt',label),el('dd',text));return wrap;}
@@ -41,7 +42,7 @@ function renderCard(c,select){
   const current=el('p',value(c.current,c),'recovery-value');
   article.append(current);
   if(c.state==='ambiguous')article.append(el('p',c.currentCount+' unterschiedliche Werte: '+value(c.currentMin,c)+' bis '+value(c.currentMax,c),'muted'));
-  article.append(spark(c));
+  article.append(el('p','14 Tage · Referenzband am Stichtag','muted recovery-chart-label'),spark(c));
   const stats=el('dl',undefined,'recovery-stats');
   stats.append(stat('28-Tage-Referenz',c.reference?value(c.reference.mean,c)+' ± '+value(c.reference.sd,c)+' · '+c.reference.n+'/28 Tage':'Nicht ausreichend belegt'),
     stat('Letzte 7 Tage',value(c.recent.mean,c)+' · '+c.recent.n+'/7 Tage'),
@@ -64,30 +65,36 @@ function renderCard(c,select){
 }
 export function createRecoveryDashboard(root){
   if(!root)return {clear(){},show(){}};
-  const overview=root.querySelector('[data-recovery-overview]'),grid=root.querySelector('[data-recovery-grid]');
-  let payload=null,choices={};
+  const overview=root.querySelector('[data-recovery-overview]'),grid=root.querySelector('[data-recovery-grid]'),detail=root.querySelector('[data-recovery-detail]');
+  const mobile=document.querySelector('#recoveryMobileMetric');
+  let payload=null,choices={},selected='overnight_hrv';
+  mobile?.addEventListener('change',()=>{selected=mobile.value;render();});
   function render(focusId){
     if(!payload)return;
     const model=compareRecovery(payload,choices),c=model.counts;
-    const context=el('p','Stichtag '+model.through+' · Referenz: '+model.referenceFrom+' bis '+model.referenceThrough+
-      ' · Import bis '+(payload.sync?.through_date||'–')+(payload.sync?.state==='hold'?' (angehalten)':'')+
+    const context=el('p','Stichtag '+model.through+' · Import bis '+(payload.sync?.through_date||'–')+(payload.sync?.state==='hold'?' (angehalten)':'')+
       (payload.sync?.through_date&&model.through>payload.sync.through_date?' · Stichtag nach Importcheckpoint':''));
     const evidence=el('div',undefined,'recovery-evidence');
     for(const [label,v] of [['Eindeutige Tageswerte',c.dated+'/'+model.cards.length],['Persönliche Referenzen',c.referenced+'/'+model.cards.length],['Vergleichbare Wochen',c.comparable+'/'+model.cards.length]]){
       const item=el('div');item.append(el('span',label),el('strong',v));evidence.append(item);
     }
-    const summary=el('p',c.above+' über, '+c.within+' im und '+c.below+' unter dem jeweiligen Referenzband; '+c.no_reference+' ohne Referenz, '+c.missing+' ohne Tageswert, '+c.ambiguous+' mehrdeutig. Die Richtung ist keine Bewertung der Erholung.','muted');
+    const summary=el('p',c.missing+' ohne Tageswert · '+c.ambiguous+' mehrdeutig · '+c.no_reference+' ohne Referenz. Kein Gesamtscore.','muted recovery-quality');
     overview.replaceChildren(context,evidence,summary);
     const choose=(id,key)=>{choices={...choices,[id]:key};render(id);};
-    grid.replaceChildren(...model.cards.map(card=>renderCard(card,choose)));
-    if(focusId){
-      const card=Array.from(grid.children).find(e=>e.dataset.metric===focusId);
-      const details=card?.querySelector('details');if(details)details.open=true;
-      card?.querySelector('select')?.focus();
-    }
+    const current=model.cards.find(card=>card.id===selected)||model.cards[0];
+    if(mobile){mobile.replaceChildren(...model.cards.map(c=>{const o=el('option',c.label);o.value=c.id;return o;}));mobile.value=current.id;mobile.disabled=false;}
+    const buttons=model.cards.map(c=>{
+      const b=el('button',undefined,'recovery-row');b.type='button';b.dataset.metric=c.id;b.dataset.state=c.state;b.setAttribute('aria-pressed',String(c.id===current.id));
+      const left=el('span',undefined,'recovery-row-label');left.append(el('strong',c.label),el('small',states[c.state]));
+      const right=el('span',undefined,'recovery-row-number');right.append(el('strong',value(c.current,c),'recovery-value'),el('small',c.reference?'Ref. '+value(c.reference.mean,c):'Keine Referenz'),el('small',c.delta===null?'Keine Wochenänderung':signed(c.delta,c)+' · Woche'));
+      b.append(left,right);b.addEventListener('click',()=>{selected=c.id;render();grid.querySelector('[aria-pressed=true]')?.focus();if(matchMedia('(max-width:760px)').matches)detail.scrollIntoView({block:'start'});});return b;
+    });
+    grid.replaceChildren(...buttons);
+    const card=renderCard(current,choose);card.removeAttribute('data-metric');detail.replaceChildren(card);
+    if(focusId){const disclosure=card.querySelector('details');if(disclosure)disclosure.open=true;card.querySelector('select')?.focus();}
   }
   return {
-    clear(message='Recovery wird geladen …'){payload=null;overview.textContent=message;grid.replaceChildren();},
+    clear(message='Recovery wird geladen …'){payload=null;overview.textContent=message;grid.replaceChildren();detail.replaceChildren();if(mobile){mobile.replaceChildren();mobile.disabled=true;}},
     show(data){payload=data;render();}
   };
 }

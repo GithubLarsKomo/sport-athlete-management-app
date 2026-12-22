@@ -43,7 +43,7 @@ const server=createServer(async(req,res)=>{
    const u=new URL(req.url,'http://127.0.0.1');
    if(u.pathname==='/'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(html);return;}
    if(u.pathname==='/fixture.js'){
-     res.writeHead(200,{'content-type':'text/javascript'}).end("import {initWellnessAnalytics} from '/app/wellness-analytics.js';document.querySelector('#wellnessPanel').hidden=false;initWellnessAnalytics(async path=>{const r=await fetch(path);if(!r.ok)throw Error('fixture');return r.json();});");return;
+     res.writeHead(200,{'content-type':'text/javascript'}).end("import {initWellnessAnalytics} from '/app/wellness-analytics.js';document.body.dataset.role='athlete';document.querySelector('#view-today').hidden=true;document.querySelector('#view-recovery').hidden=false;document.querySelector('#wellnessPanel').hidden=false;initWellnessAnalytics(async path=>{const r=await fetch(path);if(!r.ok)throw Error('fixture');return r.json();});");return;
    }
    if(u.pathname==='/api/v1/wellness/analytics'){
      const end=u.searchParams.get('through')||through,days=Number(u.searchParams.get('days'));requests.push({days,end});
@@ -73,7 +73,11 @@ try{
    assert.equal(await board.locator('[data-metric="battery_high"]').getAttribute('data-state'),'missing');
    assert.equal(await board.locator('[data-metric="avg_respiration"]').getAttribute('data-state'),'ambiguous');
    assert.match(await board.locator('[data-recovery-overview]').innerText(),/Stichtag 2020-03-01/);
-   assert.ok(await hrv.locator('.recovery-band').count());
+   const selected=board.locator('[data-recovery-detail]');assert.ok(await selected.locator('.recovery-band').count());
+   assert.equal(await board.locator('.recovery-spark').count(),1);
+   await board.locator('[data-metric="battery_high"]').click();
+   assert.match(await selected.innerText(),/Kein Tageswert/);
+   await hrv.click();
    await board.scrollIntoViewIfNeeded();
    const layout=await board.evaluate(e=>{
      const root=e.getBoundingClientRect();
@@ -82,11 +86,11 @@ try{
    });
    assert.ok(layout.within&&layout.rootWidth<=layout.viewport,'recovery overflow at '+viewport.width+': '+JSON.stringify(layout));
    await board.screenshot({path:join(output,'recovery-'+viewport.width+'.png')});
-   await hrv.locator('summary').click();
-   await hrv.locator('select').selectOption(sourceKey(row(through,defs[1],60)));
+   await selected.locator('summary').click();
+   await selected.locator('select').selectOption(sourceKey(row(through,defs[1],60)));
    assert.match(await hrv.locator('.recovery-value').innerText(),/60 ms/);
    assert.equal(await hrv.getAttribute('data-state'),'within');
-   assert.equal(await hrv.locator('details').evaluate(e=>e.open),true);
+   assert.equal(await selected.locator('details').evaluate(e=>e.open),true);
    const range=page.locator('#wellnessAnalyticsRange');
    for(const days of ['7','90','365','28']){
      await range.locator('[name=days]').selectOption(days);
@@ -99,8 +103,8 @@ try{
    assert.equal(await cards.count(),7);
    await range.locator('[name=through]').fill('2010-01-01');await range.locator('button').click();
    await board.getByText(/Stichtag 2010-01-01/).waitFor();
-   assert.equal(await board.locator('[data-state=missing]').count(),7);
-   assert.equal(await board.locator('select').count(),0);
+   assert.equal(await board.locator('[data-metric][data-state=missing]').count(),7);
+   assert.equal(await selected.locator('select').count(),0);
    await range.locator('[name=through]').fill('2010-01-02');await range.locator('button').click();
    await board.getByText('Recovery konnte nicht geladen werden.').waitFor();
    assert.equal(await cards.count(),0);assert.deepEqual(errors,[]);

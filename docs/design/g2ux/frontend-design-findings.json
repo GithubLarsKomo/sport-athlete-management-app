@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "baseline": "483ec225bbe5de9a4f02d5b52a34f997c3e75f9b",
+  "status": "preliminary-source-review-and-user-feedback",
+  "visualCompletion": "pending-production-redesign",
+  "findings": [
+    {
+      "id": "UX01",
+      "severity": "high",
+      "type": "navigation",
+      "evidence": "site/index.html single main without navigation; all tasks sequential",
+      "fix": "Task-oriented shell and stable routes"
+    },
+    {
+      "id": "UX02",
+      "severity": "high",
+      "type": "hierarchy",
+      "evidence": "Morning Check after journal, recovery, diagnostics and specialist context",
+      "fix": "Morning Check in Today primary workflow"
+    },
+    {
+      "id": "UX03",
+      "severity": "high",
+      "type": "content-dedup",
+      "evidence": "Nested wellness/recovery/analytics and overlapping range controls",
+      "fix": "Unified recovery view, selected source analysis, single filter state"
+    },
+    {
+      "id": "UX04",
+      "severity": "high",
+      "type": "format-fit",
+      "evidence": "Equal metric card grids plus full detail section create competing levels",
+      "fix": "Analytical list/detail on desktop, selected chart and concise list on mobile"
+    },
+    {
+      "id": "UX05",
+      "severity": "medium",
+      "type": "copy",
+      "evidence": "Kanonischen Plan importieren, kontrollierter Skillz-/LLM-Handoff, provider source fields on primary work surface",
+      "fix": "Domain tasks first; expert and provenance disclosure"
+    },
+    {
+      "id": "UX06",
+      "severity": "medium",
+      "type": "implementation-coherence",
+      "evidence": "Multiple appended styling layers and independent hardcoded colors",
+      "fix": "Consolidated semantic token and component system; actual contrast validation"
+    }
+  ],
+  "evidenceLimit": "Source audit and operator feedback; existing synthetic CI does not equal design acceptance."
+}

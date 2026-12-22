@@ -1,3 +1,4 @@
+import {saved} from './workspace.js';
 const $a = selector => document.querySelector(selector);
 let currentHandoff = null;
 
@@ -116,6 +117,7 @@ async function importProposal() {
       method:'POST',
       body:JSON.stringify(proposal)
     });
+    saved(textarea);
     handoffMessage(`Proposal ${result.decision.external_proposal_id || ''} validiert und gespeichert. Der Trainingsplan wurde noch nicht geändert.`);
     window.setTimeout(()=>window.location.reload(),250);
   } catch(error) {
