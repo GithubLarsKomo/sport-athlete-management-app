@@ -54,7 +54,8 @@ jobs:
           set -euo pipefail
           node --version
           npm ls --depth=0
-          for f in launch-stdio-pilot.sh install-tunnel-pilot.sh install-persistent-tunnel.sh; do bash -n "$f"; done
+          for f in launch-stdio-pilot.sh install-tunnel-pilot.sh install-persistent-tunnel.sh stage-oauth-pilot.sh; do bash -n "$f"; done
+          node --check oauth-pilot-runner.mjs
           npm test
           echo MCP_SYNTHETIC_QUALIFICATION=PASS
       - name: Audit candidate dependency resolution
