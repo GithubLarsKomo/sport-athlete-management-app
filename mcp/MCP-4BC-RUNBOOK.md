@@ -1,5 +1,8 @@
 # MCP.4b–c — OAuth candidate and persistent synthetic operation
 
+**SUPERSEDED FOR PERSONAL OPERATION (2026-12-22).** Owner explicitly selects the existing private ArtCraft-style stdio tunnel. Do not execute the additional Authentik provider/HTTP tunnel setup for the personal release. The evidence below is retained as deferred multi-user preparation. Current release authority: [section 13 of the MCP release contract](../docs/sport-mcp-preparation.md#13-superseding-decision-personal-operation-using-the-proven-artcraft-tunnel--2026-12-22). Live data remain disabled pending the separate owner-only gate.
+
+
 As of 2026-12-22. User-approved scope: retain synthetic-only egress until separate MCP.5 release.
 
 ## Evidence
