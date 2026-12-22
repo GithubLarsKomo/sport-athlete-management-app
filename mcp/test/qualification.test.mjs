@@ -135,7 +135,7 @@ test('HTTP auth negatives, protocol bounds and isolated per-request access',asyn
     }
     assert.equal((await send(await signed(wrong.privateKey))).status,401);
     assert.equal((await send(await signed(privateKey,{sub:'other'}))).status,403);
-    assert.equal((await send(null)).status,400);
+    assert.equal((await send(null)).status,401);
     for(const headers of [{origin:'https://evil.invalid'},{'x-authentik-uid':OWNER},{'x-sam-proxy-secret':'synthetic'},{'mcp-session-id':'other-session'}])assert.equal((await send(valid,'tools/list',{},headers)).status,400);
     const limited=await signed(privateKey,{scope:SCOPES[0]});
     const result=await (await send(limited,'tools/call',{name:'sport_get_wellness',arguments:range})).json();
