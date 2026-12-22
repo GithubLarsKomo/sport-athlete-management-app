@@ -23,6 +23,8 @@ document.querySelector('.skip-link')?.addEventListener('click',e=>{e.preventDefa
 window.addEventListener('hashchange',show);
 new MutationObserver(show).observe(document.body,{attributes:true,attributeFilter:['data-role']});
 show();
+const header=document.querySelector('.topbar');
+if(header&&typeof ResizeObserver==='function')new ResizeObserver(()=>document.body.style.setProperty('--chrome-height',header.offsetHeight+'px')).observe(header);
 const dirty=new Set();
 const excluded=new Set(['wellnessRange','wellnessAnalyticsRange']);
 function tracked(el){const form=el.closest?.('form');return form&&!excluded.has(form.id)?form:el.id==='adaptationProposalJson'?el:null;}

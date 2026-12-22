@@ -207,7 +207,7 @@ function updateJournalSelection(focus=false){
     const b=document.createElement('button');b.type='button';b.className='activity-row';b.setAttribute('aria-pressed',String(a.id===selectedActivity));b.dataset.activity=a.id;
     const title=document.createElement('strong');title.textContent=a.activity_type.replaceAll('_',' ');
     const sub=document.createElement('small');sub.textContent=dateTime(a.started_at)+' · '+duration(a.canonical_summary?.duration_s);
-    b.append(title,sub);b.addEventListener('click',()=>{selectedActivity=a.id;updateJournalSelection(true);});list.append(b);
+    b.append(title,sub);b.addEventListener('click',()=>{selectedActivity=a.id;updateJournalSelection(true);if(matchMedia('(max-width:760px)').matches)target.querySelector('.journal-item:not([hidden])')?.scrollIntoView({block:'start'});});list.append(b);
   }
   for(const item of target.querySelectorAll('[data-activity-id].journal-item'))item.hidden=item.dataset.activityId!==String(selectedActivity);
   const placeholder=target.querySelector('.journal-empty');if(placeholder)placeholder.hidden=!!selectedActivity;

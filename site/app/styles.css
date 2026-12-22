@@ -350,7 +350,7 @@ body{display:grid;grid-template-columns:224px minmax(0,1fr);grid-template-rows:a
 /* G2UX — task navigation and actual work surfaces. */
 .sr-only,.skip-link:not(:focus){position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip-link:focus{position:fixed;top:8px;left:8px;z-index:100;background:var(--sport-white);padding:10px}
-.workspace-nav{grid-column:1;grid-row:2;position:sticky;top:80px;align-self:start;min-height:calc(100dvh - 80px);max-height:calc(100dvh - 80px);overflow:auto;background:var(--sport-navy);padding:16px 12px;display:flex;flex-direction:column;gap:4px;color:var(--sport-white)}
+.workspace-nav{grid-column:1;grid-row:2;position:sticky;top:var(--chrome-height,80px);align-self:start;min-height:calc(100dvh - var(--chrome-height,80px));max-height:calc(100dvh - var(--chrome-height,80px));overflow:auto;background:var(--sport-navy);padding:16px 12px;display:flex;flex-direction:column;gap:4px;color:var(--sport-white)}
 .workspace-nav a,.mobile-nav a{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;color:var(--sport-white);text-decoration:none;font-weight:600;font-size:.88rem;border-radius:6px}
 .workspace-nav a:hover,.workspace-nav a[aria-current=page]{background:color-mix(in srgb,var(--sport-navy) 82%,var(--sport-white));font-weight:750}
 .workspace-nav a:focus-visible,.mobile-nav a:focus-visible{outline:2px solid var(--sport-white);outline-offset:2px}
@@ -489,3 +489,5 @@ a.primary,a.secondary{display:inline-flex;align-items:center;justify-content:cen
 .recovery-mobile-picker{display:none!important}
 body:not(:has(.workspace-nav)) .shell{grid-column:1/-1}
 @media(max-width:760px){.recovery-mobile-picker{display:block!important;margin-top:12px;font-weight:700;font-size:.82rem}.recovery-mobile-picker select{min-height:44px;margin-top:5px}.recovery-detail{grid-row:1}.recovery-grid{grid-row:2}.recovery-grid .recovery-row{min-height:76px}.topbar .brand-heading{min-width:0}.workspace .pill{white-space:normal}}
+
+@media(max-width:760px){body[data-role=coach] .topbar{position:sticky;top:0}.workspace-heading,.recovery-detail,.performance-result-editor{scroll-margin-top:calc(var(--chrome-height,0px) + 10px)}.journal-rail .activity-list{max-height:190px}}

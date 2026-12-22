@@ -162,15 +162,16 @@ function formValue(form, name, value) {
 }
 
 function renderProfile(profile) {
-  activeProfile = profile;
   const form = $('#profileForm');
+  if(isDirty(form))return;
+  activeProfile = profile;
   const missing = !profile;
   $('#profileStatus').textContent = missing ? 'Onboarding offen' : `${profile.sport} · ${profile.discipline}`;
   $('#profileStatus').className = `profile-status ${missing ? 'attention' : 'ready'}`;
   $('#profileVersion').textContent = missing ? 'Neu' : `Version ${profile.profile_version}`;
   $('#profileCard').classList.toggle('needs-onboarding', missing);
 
-  if (!profile || isDirty(form)) return;
+  if (!profile) return;
 
   formValue(form, 'sport', profile.sport);
   formValue(form, 'discipline', profile.discipline);

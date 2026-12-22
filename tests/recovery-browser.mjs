@@ -103,8 +103,8 @@ try{
    assert.equal(await cards.count(),7);
    await range.locator('[name=through]').fill('2010-01-01');await range.locator('button').click();
    await board.getByText(/Stichtag 2010-01-01/).waitFor();
-   assert.equal(await board.locator('[data-state=missing]').count(),7);
-   assert.equal(await board.locator('select').count(),0);
+   assert.equal(await board.locator('[data-metric][data-state=missing]').count(),7);
+   assert.equal(await selected.locator('select').count(),0);
    await range.locator('[name=through]').fill('2010-01-02');await range.locator('button').click();
    await board.getByText('Recovery konnte nicht geladen werden.').waitFor();
    assert.equal(await cards.count(),0);assert.deepEqual(errors,[]);

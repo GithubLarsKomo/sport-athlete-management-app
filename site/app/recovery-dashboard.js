@@ -88,7 +88,7 @@ export function createRecoveryDashboard(root){
       const b=el('button',undefined,'recovery-row');b.type='button';b.dataset.metric=c.id;b.dataset.state=c.state;b.setAttribute('aria-pressed',String(c.id===current.id));
       const left=el('span',undefined,'recovery-row-label');left.append(el('strong',c.label),el('small',states[c.state]));
       const right=el('span',undefined,'recovery-row-number');right.append(el('strong',value(c.current,c),'recovery-value'),el('small',c.reference?'Ref. '+value(c.reference.mean,c):'Keine Referenz'),el('small',c.delta===null?'Keine Wochenänderung':signed(c.delta,c)+' · Woche'));
-      b.append(left,right);b.addEventListener('click',()=>{selected=c.id;render();grid.querySelector('[aria-pressed=true]')?.focus();});return b;
+      b.append(left,right);b.addEventListener('click',()=>{selected=c.id;render();grid.querySelector('[aria-pressed=true]')?.focus();if(matchMedia('(max-width:760px)').matches)detail.scrollIntoView({block:'start'});});return b;
     });
     grid.replaceChildren(...buttons);
     const card=renderCard(current,choose);card.removeAttribute('data-metric');detail.replaceChildren(card);
