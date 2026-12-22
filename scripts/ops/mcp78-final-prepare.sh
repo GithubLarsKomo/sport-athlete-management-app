@@ -28,7 +28,9 @@ APP="${APPS[0]}"
 docker inspect --format '{{.Config.Image}}' "$APP" > "$W/current-app-image"
 PGIMG="$(docker inspect --format '{{.Image}}' "$PG")"
 docker image inspect "$PGIMG" >/dev/null
-systemctl is-active --quiet "$UNIT"
+test "$(systemctl show -p LoadState --value "$UNIT")" = loaded
+SERVICE_BEFORE="$(systemctl show -p ActiveState --value "$UNIT")"
+printf 'MCP78_CURRENT_APP_IMAGE=%s\nMCP78_CURRENT_MCP_SERVICE=%s\n' "$(cat "$W/current-app-image")" "$SERVICE_BEFORE"
 live_sql(){
  docker exec -u postgres "$PG" sh -ec 'exec psql -X -w -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d sport_athlete -At -F "|" -c "$1"' sh "$1"
 }
@@ -127,7 +129,7 @@ gzip -t "$D/applications.sql.gz"
 "${RESTIC[@]}" restore "$ASID" --verify --target "$W/app-restore" \
  --include '/data/coolify/proxy/dynamic' > "$W/app-restic-restore.log" 2>&1
 test -d "$W/app-restore/data/coolify/proxy/dynamic"
-grep -RFl -- 'sport.ratzeburg-ai.de' "$W/app-restore/data/coolify/proxy/dynamic" > "$W/recovered-sport-ingress-files"
+grep -rFl -- 'sport.ratzeburg-ai.de' "$W/app-restore/data/coolify/proxy/dynamic" > "$W/recovered-sport-ingress-files"
 test -s "$W/recovered-sport-ingress-files"
 echo MCP78_OFFSITE_FILE_RESTORE=PASS
 STEP=isolated-pg-recovery
@@ -188,7 +190,7 @@ fi
 echo MCP78_FACADE_STAGE=PASS
 test "$(docker inspect --format '{{.State.Health.Status}}' "$APP")" = healthy
 test "$(live_sql "SELECT count(*) FROM public.schema_migrations")" = 14
-systemctl is-active --quiet "$UNIT"
+test "$(systemctl show -p ActiveState --value "$UNIT")" = "$SERVICE_BEFORE"
 echo MCP78_LIVE_UNCHANGED=PASS
 echo "MCP78_PREPARE=PASS"
 echo "MCP78_EVIDENCE=$W"
