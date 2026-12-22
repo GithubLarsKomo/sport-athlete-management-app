@@ -87,6 +87,8 @@ try{
    assert.ok(layout.page<=layout.viewport+1,'page overflow '+id+' '+JSON.stringify(layout));
   }
   const check=page.locator('#checkinForm');
+  async function targets(selector){const sizes=await page.locator(selector).evaluateAll(nodes=>nodes.map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height];}));assert.ok(sizes.length&&sizes.every(([w,h])=>w>=43.9&&h>=43.9),'touch targets '+selector+' '+JSON.stringify(sizes));}
+  await targets('.rating-options span');
   assert.equal(await check.locator('fieldset.checkin-rating').count(),5);
   assert.equal(await check.locator('input[type=radio]:checked').count(),0);
   for(const name of ['sleep_quality_1_5','fatigue_1_5','soreness_1_5','stress_1_5','motivation_1_5'])await check.locator('input[name="'+name+'"][value="3"] + span').click();
@@ -96,12 +98,15 @@ try{
   await page.getByText(/Gespeichert\. Adaptation/).waitFor();
   assert.equal(writes.at(-1).path,'/api/v1/checkins');assert.equal(writes.at(-1).data.fatigue_1_5,3);
   assert.equal(writes.at(-1).data.objective_metrics.length,0);
+  await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-today-'+viewport.width+'.png'),fullPage:true});
   await go('plan');await page.locator('#weekSessions .week-day').first().waitFor();
   assert.equal(await page.locator('#weekSessions .week-day').count(),7);
+  await targets('#weekSessions .week-day');
   await page.locator('#weekSessions [data-day="'+session.local_date+'"]').click();
   assert.equal(await page.locator('#weekComparisonDetails .comparison-row:visible').count(),1);
   await page.locator('#weekAllDays').click();
+  await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-plan-'+viewport.width+'.png'),fullPage:true});
   await go('journal');await page.locator('.activity-row').first().waitFor();
   assert.equal(await page.locator('.activity-row').count(),2);
@@ -113,6 +118,7 @@ try{
   await page.locator('#journalFilter').fill('cycling');assert.equal(await page.locator('.activity-row').count(),1);
   await page.locator('#journalFilter').clear();await page.locator('.activity-row[data-activity=row-1]').click();
   await row.locator('[name=expectation_match]').selectOption('as_expected');
+  await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-journal-'+viewport.width+'.png'),fullPage:true});
   await row.locator('button[type=submit]').click();await row.locator('.finalized-subjective').waitFor();
   assert.equal(writes.at(-1).path,'/api/v1/journal/row-1');assert.equal(writes.at(-1).data.session_rpe,5.5);
@@ -121,15 +127,21 @@ try{
   if(viewport.width<=760)await page.locator('#recoveryMobileMetric').selectOption('sleep_duration');
   else await page.locator('[data-metric=sleep_duration]').click();
   assert.match(await page.locator('[data-recovery-detail]').innerText(),/Schlafdauer/);
+  await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-recovery-'+viewport.width+'.png'),fullPage:true});
   await go('diagnostics');await page.locator('.record-test-result').click();
   const editor=page.locator('#performanceResultEditor');await editor.waitFor();
   assert.equal(await editor.locator('.performance-stage-editor').count(),2);
   await editor.locator('[data-metric-name=power_w] input').first().fill('160');
+  await targets('#performanceStages .remove-test-stage');
+  await page.screenshot({path:join(output,'workspace-editor-viewport-'+viewport.width+'.png')});
+  await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-diagnostics-'+viewport.width+'.png'),fullPage:true});
   await go('adaptation');assert.equal(await page.locator('#applyDecision').isVisible(),false);
+  await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-adaptation-'+viewport.width+'.png'),fullPage:true});
   await go('settings');assert.equal(await page.locator('#profileForm [name=sport]').inputValue(),'Rudern');
+  await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-settings-'+viewport.width+'.png'),fullPage:true});
   await page.goBack();await page.locator('#view-adaptation').waitFor();await page.goForward();await page.locator('#view-settings').waitFor();
   assert.equal(await page.locator('[data-view]:visible').count(),1);

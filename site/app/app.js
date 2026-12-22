@@ -166,6 +166,7 @@ function renderProfile(profile) {
   if(isDirty(form))return;
   activeProfile = profile;
   const missing = !profile;
+  $('#todayOnboarding').hidden=!missing;
   $('#profileStatus').textContent = missing ? 'Onboarding offen' : `${profile.sport} · ${profile.discipline}`;
   $('#profileStatus').className = `profile-status ${missing ? 'attention' : 'ready'}`;
   $('#profileVersion').textContent = missing ? 'Neu' : `Version ${profile.profile_version}`;

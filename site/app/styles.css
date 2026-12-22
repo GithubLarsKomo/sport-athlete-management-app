@@ -145,7 +145,7 @@ body{display:grid;grid-template-columns:224px minmax(0,1fr);grid-template-rows:a
 .coach-note{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:8px 10px;border-left:3px solid var(--sam-accent);background:var(--sport-white);font-size:.78rem}
 .coach-note-form{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-top:10px}
 .coach-note-form label{display:grid;gap:5px;font-size:.76rem;font-weight:800}
-.coach-note-form input{min-height:42px;border:1px solid var(--sam-border-strong);border-radius:9px;padding:8px 10px;background:var(--sport-white)}
+.coach-note-form input{min-height:44px;border:1px solid var(--sam-border-strong);border-radius:9px;padding:8px 10px;background:var(--sport-white)}
 .deviation-fieldset{border:1px solid var(--sam-border);border-radius:10px;padding:10px 12px;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 .deviation-fieldset legend{font-size:.74rem;font-weight:850;color:var(--sam-text-muted);padding:0 5px}
 .deviation-fieldset label{display:flex!important;grid-template-columns:none!important;align-items:center;gap:6px;font-size:.76rem!important;font-weight:650!important}
@@ -270,12 +270,12 @@ body{display:grid;grid-template-columns:224px minmax(0,1fr);grid-template-rows:a
 .performance-metric-input{padding:9px;border:1px solid var(--sam-border);border-radius:10px;background:var(--sport-white)}
 .performance-metric-input label{display:grid;gap:5px;font-size:.75rem;font-weight:800}
 .metric-input-line{display:grid;grid-template-columns:minmax(80px,.8fr) minmax(140px,1.2fr);gap:6px}
-.metric-input-line input,.metric-input-line select,.performance-stage-editor input{min-height:40px;border:1px solid var(--sam-border-strong);border-radius:8px;padding:7px 8px;background:var(--sport-white);color:var(--sam-text);width:100%}
+.metric-input-line input,.metric-input-line select,.performance-stage-editor input{min-height:44px;border:1px solid var(--sam-border-strong);border-radius:8px;padding:7px 8px;background:var(--sport-white);color:var(--sam-text);width:100%}
 .performance-stages{display:grid;gap:10px}
 .performance-stage-editor{padding:12px;border:1px solid var(--sam-border);border-radius:12px;background:var(--sport-white)}
 .performance-stage-editor>label{display:grid;gap:5px;margin-top:9px;font-size:.76rem;font-weight:800}
 .test-stage-head{display:flex;justify-content:space-between;gap:10px;align-items:center}
-.test-stage-head .secondary{min-height:34px;padding:5px 9px;font-size:.72rem}
+.test-stage-head .secondary{min-height:44px;padding:5px 9px;font-size:.72rem}
 .stage-toolbar{display:flex;justify-content:flex-end}
 .performance-history-head{padding-top:18px;margin-top:18px;border-top:1px solid var(--sam-border)}
 .performance-tests{display:grid;gap:11px;margin-top:12px}
@@ -313,7 +313,7 @@ body{display:grid;grid-template-columns:224px minmax(0,1fr);grid-template-rows:a
 .adaptation-handoff-card{margin-bottom:20px;}
 .handoff-controls{display:grid;grid-template-columns:minmax(210px,.8fr) auto auto;gap:10px;align-items:end;margin-top:16px}
 .handoff-controls label{display:grid;gap:5px;font-size:.76rem;font-weight:800}
-.handoff-controls input{min-height:42px;border:1px solid var(--sam-border-strong);border-radius:9px;padding:8px;background:var(--sport-white);color:var(--sam-text)}
+.handoff-controls input{min-height:44px;border:1px solid var(--sam-border-strong);border-radius:9px;padding:8px;background:var(--sport-white);color:var(--sam-text)}
 .handoff-meta{margin:12px 0 8px;overflow-wrap:anywhere;font-size:.75rem}
 .handoff-preview{max-height:430px;overflow:auto;margin:0;padding:13px;border:1px solid var(--sam-border);border-radius:11px;background:var(--sam-surface-subtle);font:500 .72rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;tab-size:2}
 .proposal-import{display:grid;gap:8px;margin-top:16px;padding-top:15px;border-top:1px solid var(--sam-border)}
@@ -524,3 +524,11 @@ body:not(:has(.workspace-nav)) .shell{grid-column:1/-1}
 
 /* Keep keyboard focus clear even with visually compact radio groups. */
 .rating-options label:focus-within span{outline-offset:2px}
+
+/* Final narrow interaction check: local week scroll, legible plot and adequate targets. */
+#checkinForm{grid-template-columns:repeat(auto-fit,minmax(min(244px,100%),1fr))}
+.rating-options{grid-template-columns:repeat(5,minmax(44px,1fr))}
+#weekSessions.week-sessions{grid-template-columns:repeat(7,minmax(44px,1fr));overflow-x:auto;padding:3px}
+#view-diagnostics .performance-result-editor{scroll-margin-top:calc(var(--chrome-height,80px) + 10px)}
+@media(max-width:760px){#checkinForm{grid-template-columns:minmax(0,1fr)}.recovery-spark text{font-size:10px}#weekSessions.week-sessions{gap:2px}}
+@media(max-width:360px){#view-plan .week-card{padding:9px}#weekSessions.week-sessions{gap:1px}}
