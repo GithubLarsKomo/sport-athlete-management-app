@@ -145,7 +145,7 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
       case 'sport_get_specialist_artifacts':{
         const allowed=new Set(args.layer==='P1'?['endurance_plan','strength_power_plan','recovery_state']:['environment_adjustment','training_music_profile']);
         if(args.type&&!allowed.has(args.type))deny('ARTIFACT_CLASS_DISABLED');
-        const rows=safeList(await repository.getLatestSpecialistArtifacts(athlete),200).filter(r=>allowed.has(r.artifact_type)&&(!args.type||r.artifact_type===args.type));
+        const rows=safeList(await repository.getLatestSpecialistArtifacts(athlete,args),200).filter(r=>allowed.has(r.artifact_type)&&(!args.type||r.artifact_type===args.type));
         setRows(rows,20,r=>({artifact_type:r.artifact_type,artifact_version:integer(r.artifact_version),generated_at:iso(r.generated_at)}));limitations.push('metadata_only');break;
       }
       case 'sport_get_goals':setRows(await repository.getGoals(athlete),100,r=>({goal_type:r.goal_type,target_value:num(r.target_value),target_unit:r.target_unit??null,target_date:day(r.target_date),priority:integer(r.priority),status:r.status}));break;
