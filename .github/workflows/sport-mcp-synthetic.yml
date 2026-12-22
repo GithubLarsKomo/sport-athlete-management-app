@@ -5,6 +5,8 @@ on:
       - docs/sport-mcp-preparation
     paths:
       - 'mcp/**'
+      - 'src/mcp-private-read-port.mjs'
+      - 'src/persistence/mcp-read-repository.mjs'
       - '.github/workflows/sport-mcp-synthetic.yml'
   workflow_dispatch:
 permissions:
@@ -13,6 +15,22 @@ jobs:
   qualification:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: mcp_fixture
+          POSTGRES_PASSWORD: mcp_fixture_ci
+          POSTGRES_DB: mcp_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U mcp_fixture -d mcp_fixture'
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MCP_FIXTURE_DATABASE_URL: postgresql://mcp_fixture:mcp_fixture_ci@127.0.0.1:5432/mcp_fixture
     defaults:
       run:
         working-directory: mcp
@@ -36,7 +54,7 @@ jobs:
           set -euo pipefail
           node --version
           npm ls --depth=0
-          bash -n launch-stdio-pilot.sh install-tunnel-pilot.sh
+          for f in launch-stdio-pilot.sh install-tunnel-pilot.sh install-persistent-tunnel.sh; do bash -n "$f"; done
           npm test
           echo MCP_SYNTHETIC_QUALIFICATION=PASS
       - name: Audit candidate dependency resolution
