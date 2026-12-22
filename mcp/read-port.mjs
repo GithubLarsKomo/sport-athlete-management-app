@@ -1,6 +1,7 @@
 // Synthetic repository contract only. This module has no database, network, or provider imports.
 import { TOOLS,outputSchema,localDate,shiftDate,berlinMidnight } from './catalog.mjs';
 import { sources,buildSeries,sourceKey } from '../site/app/wellness-series.js';
+import { validatePerformanceTestResult } from '../src/domain/performance-tests.mjs';
 export class Denial extends Error {
   constructor(code){super(code);this.code=code;}
 }
@@ -15,6 +16,14 @@ const checkin=r=>r==null?null:Object.fromEntries(['local_date','sleep_duration_m
 const source=r=>({local_date:day(r.local_date),family:r.family,variant:r.variant,source_field:r.source_field,metric_code:r.metric_code,unit:r.unit});
 const cov=r=>({local_date:day(r.local_date),family:r.family,status:r.status});
 const safeList=(v,max=4001)=>{if(!Array.isArray(v)||v.length>max)deny('SOURCE_LIMIT');return v;};
+function performanceMetrics(r){
+  if(r.result===null)return [];
+  if(validatePerformanceTestResult(r.result,r.protocol).length)deny('SOURCE_SCHEMA_INVALID');
+  const entries=[];
+  const add=(map,stage)=>{for(const [code,x] of Object.entries(map??{})){fixtureLineage(x);entries.push({code,value:x.value,unit:x.unit,measurement_class:x.measurement_class,stage_number:stage});}};
+  add(r.result.metrics,null);for(const stage of r.result.stages??[])add(stage.metrics,stage.stage_number);
+  return safeList(entries,120);
+}
 // Every returned object comes from a separately authorized fixture source. No provider lineage is ever assumed.
 function fixtureLineage(r){
   if(r?.fixture_lineage!=='synthetic-approved')deny('SOURCE_NOT_APPROVED');
@@ -113,11 +122,18 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
         // Explicit range-aware repository contract. Existing live listPerformanceTests lacks a range filter;
         // the production adapter must implement and qualify this port before enabling the tool.
         const rows=await repository.listPerformanceTestsInRange(athlete,{from:berlinMidnight(args.from),to:berlinMidnight(shiftDate(args.through,1)),limit:args.limit+1});
-        setRows(rows,args.limit,r=>{requireInstant(r.scheduled_at,range);return {protocol_id:r.protocol_id,protocol_version:integer(r.protocol_version),modality:r.modality,status:r.status,scheduled_at:iso(r.scheduled_at),performed_at:iso(r.performed_at),metrics:safeList(r.approved_metrics,40).map(x=>{fixtureLineage(x);return {code:x.code,value:num(x.value),unit:x.unit};})};});break;
+        setRows(rows,args.limit,r=>{requireInstant(r.scheduled_at,range);return {protocol_id:r.protocol_id,protocol_version:integer(r.protocol_version),modality:r.modality,status:r.status,scheduled_at:iso(r.scheduled_at),performed_at:iso(r.performed_at),metrics:performanceMetrics(r)};});break;
       }
       case 'sport_get_adaptation_history':{
-        const rows=await repository.getAdaptationHistory(athlete,args.limit+1);
-        setRows(rows,args.limit,r=>({generated_at:iso(r.generated_at),decision_level:r.decision_level,action:r.action,safety_state:r.safety_state,applied_at:iso(r.applied_at)}));break;
+        const rows=safeList(await repository.getAdaptationHistory(athlete,args.limit+1));
+        truncated=rows.length>args.limit;data=[];
+        for(const r of rows.slice(0,args.limit)){
+          fixtureLineage(r);
+          if(typeof r.adaptation_decision_id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(r.adaptation_decision_id))deny('SOURCE_SCHEMA_INVALID');
+          const record=await repository.getAdaptationById(athlete,r.adaptation_decision_id);
+          fixtureLineage(record);
+          data.push({decision_id:r.adaptation_decision_id,generated_at:iso(r.generated_at),decision_level:r.decision_level,action:r.action,safety_state:r.safety_state,applied_at:iso(record.applied_at)});
+        }break;
       }
       case 'sport_get_specialist_artifacts':{
         const allowed=new Set(args.layer==='P1'?['endurance_plan','strength_power_plan','recovery_state']:['environment_adjustment','training_music_profile']);
