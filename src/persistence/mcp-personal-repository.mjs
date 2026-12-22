@@ -14,6 +14,7 @@ export function reviewedDigest(kind,row){
 }
 export const ACTIVITY_PROVIDERS=Object.freeze(['manual','garmin','concept2','rp3']);
 export const ARTIFACT_TYPES=Object.freeze(['endurance_plan','strength_power_plan','recovery_state','environment_adjustment','training_music_profile']);
+const COMPLETION_FIELDS='id,athlete_id,started_at,completed_at,duration_min,completion_status,payload_json';
 const PLAN_FIELDS='id,athlete_id,local_date::text,session_type,planned_duration_min,planned_rpe,status,version';
 const ASSESSMENT_FIELDS='id,athlete_id,protocol_id,protocol_version,protocol_snapshot_json,modality,status,scheduled_at,performed_at,device,result_json,performed_by_subject';
 const DECISION_FIELDS='id,athlete_id,decision_json,input_snapshot_json,applied_at';
@@ -80,7 +81,7 @@ export function createPersonalRepository(conn,{ownerSubject,athleteId,policy,clo
       // review of its stored record rather than treating activity approval as enough.
      }
      if(y.completed_session_id){
-      const [completion]=await query('SELECT id,athlete_id,started_at,completed_at,duration_min,completion_status,payload_json FROM completed_sessions WHERE athlete_id=? AND id=?',[a,y.completed_session_id]);
+      const [completion]=await query('SELECT '+COMPLETION_FIELDS+' FROM completed_sessions WHERE athlete_id=? AND id=?',[a,y.completed_session_id]);
       if(!completion)deny();
       reviewed('completion',completion);
      }else if(!y.activity_id)deny();
@@ -147,4 +148,25 @@ export function createPersonalRepository(conn,{ownerSubject,athleteId,policy,clo
   }
  };
  return Object.freeze({repository:Object.freeze(repository),sourcePolicy});
+}
+
+// Operator-only inventory; no access via the app's public HTTP or MCP interface.
+// A digest is NOT approval. Review source rights and records locally before using it.
+export async function listPersonalReviewCandidates(conn,{subject,athleteId}){
+ if(!await lookupPersonalOwner(conn,subject,athleteId))deny('FORBIDDEN');
+ const queries=[
+  ['completion','SELECT '+COMPLETION_FIELDS+' FROM completed_sessions WHERE athlete_id=? ORDER BY started_at DESC,id DESC LIMIT 201'],
+  ['assessment','SELECT '+ASSESSMENT_FIELDS+' FROM performance_tests WHERE athlete_id=? ORDER BY scheduled_at DESC,id DESC LIMIT 201'],
+  ['decision','SELECT '+DECISION_FIELDS+' FROM adaptation_decisions WHERE athlete_id=? ORDER BY created_at DESC,id DESC LIMIT 201'],
+  ['specialist','SELECT '+ARTIFACT_FIELDS+' FROM specialist_artifacts WHERE athlete_id=? AND artifact_type IN (?,?,?,?,?) ORDER BY generated_at DESC,id DESC LIMIT 201']
+ ];
+ const candidates={};
+ for(const [kind,sql] of queries){
+  const rows=await conn.query(sql,[athleteId,...(kind==='specialist'?ARTIFACT_TYPES:[])]);
+  candidates[kind]={truncated:rows.length>200,rows:rows.slice(0,200).map(r=>({record_id:r.id,digest:reviewedDigest(kind,r)}))};
+ }
+ const activity_providers=await conn.query('SELECT provider,count(*)::int AS records FROM activity_sources WHERE athlete_id=? GROUP BY provider ORDER BY provider',[athleteId]);
+ const wellness_series=await conn.query('SELECT family,variant,source_field,metric_code,unit,count(*)::int AS records FROM garmin_wellness_observations WHERE athlete_id=? GROUP BY family,variant,source_field,metric_code,unit ORDER BY family,variant,source_field,metric_code,unit LIMIT 81',[athleteId]);
+ const wellness_coverage_families=await conn.query('SELECT family,count(*)::int AS records FROM garmin_wellness_coverage WHERE athlete_id=? GROUP BY family ORDER BY family LIMIT 41',[athleteId]);
+ return {owner_subject:subject,athlete_id:athleteId,candidates,activity_providers,wellness_series,wellness_coverage_families};
 }
