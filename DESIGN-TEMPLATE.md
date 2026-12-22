@@ -65,3 +65,7 @@ For the 2026-12-22 user-confirmed task-oriented concept, [the scoped G2UX brief]
 ## G2UX.4 umbrella branding overlay
 
 The approved original Dr. Komorowski Sport figure and wordmark identify the umbrella brand in the existing header. Distinct product app icons remain in their product-specific role. See [brand alignment](docs/design/g2ux/brand-alignment.md). This explicitly supersedes only the previous header mark requirement; all layout and palette guards remain binding.
+
+### Sport Journal browser favicon exception (2026-12-22)
+
+The original Sport Komorowski figure/ring crop already used in the header is also the active browser favicon, per explicit user direction. This scoped exception supersedes the product-specific favicon requirement for Sport Journal only. Product PWA/app icons and all other template guards remain unchanged.
