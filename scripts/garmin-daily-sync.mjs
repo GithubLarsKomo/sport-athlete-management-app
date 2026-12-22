@@ -27,7 +27,7 @@ try{
       const activity=await runRecentSync({db,athleteId:owner,enabled:true,clientFactory});
       if(activity.status!=='PASS')result={status:activity.status,phase:'activity',activity};
       else{
-        const wellness=await runWellnessImport({db,athleteId:owner,mode:'daily',enabled:true,clientFactory});
+        const wellness=await runWellnessImport({db,athleteId:owner,mode:'daily',enabled:true,weightGramsConfirmed:process.env.GARMIN_WEIGHT_GRAMS_CONFIRMED==='true',clientFactory});
         result={status:wellness.status,phase:'wellness',activity,wellness};
       }
     }

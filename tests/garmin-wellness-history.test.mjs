@@ -104,3 +104,49 @@ test('daily client continues after HTTP 200 null sleep date and retains subseque
   assert.deepEqual(result.coverage.filter(c=>c.family==='sleep_detail').map(c=>c.status),['NO_DATED_DATA','DATA']);
   assert.deepEqual(result.observations.map(o=>[o.date,o.metric,o.values]),[[to,'sleep_duration',[25200]]]);
 });
+
+test('G2b.2 daily V2 paths: preserve names, units and strict date ancestry',()=>{
+  const r=normalizeWellnessDaily('daily_summary',{data:[{calendarDate:from,
+    movement:{steps:{value:1234}},heartRate:{restingValue:52},stress:{avgLevel:20,restDurationInMillis:3600000},
+    bodyBattery:{maxValue:80},intensityMinutes:{moderate:25},respiration:{avgValue:14},unknown:{steps:{value:999}}}]},from,from);
+  assert.deepEqual(Object.fromEntries(r.observations.map(o=>[o.field,o.values[0]])),{
+    'movement.steps.value':1234,'heartRate.restingValue':52,'stress.avgLevel':20,'stress.restDurationInMillis':3600,
+    'bodyBattery.maxValue':80,'intensityMinutes.moderate':25,'respiration.avgValue':14
+  });
+  assert.ok(r.observations.every(o=>validWellnessScalarGroup(o)));
+  assert.equal(normalizeWellnessDaily('daily_summary',{calendarDate:from,movement:{calendarDate:null,steps:{value:123}}},from,from).undated,1);
+  assert.throws(()=>normalizeWellnessDaily('daily_summary',{calendarDate:from,heartRate:{calendarDate:to,restingValue:55}},from,to),{code:'WELLNESS_DATE_INVALID'});
+  assert.equal(normalizeWellnessDaily('daily_summary',{calendarDate:from,other:{movement:{steps:{value:123}}}},from,from).observations.length,0);
+});
+test('G2b.2 exact nested stress score, sleep score, weight timestamp and explicit units',()=>{
+  const s=normalizeWellnessDaily('stress',[{calendarDate:from,values:{overallStressLevel:23,lowStressDuration:123}}],from,from);
+  assert.deepEqual(s.observations.map(o=>[o.field,o.values]),[['values.overallStressLevel',[23]]]);
+  const sl=normalizeWellnessDaily('sleep_detail',{dailySleepDTO:{calendarDate:from,sleepScores:{overall:{value:82},stress:{value:90}}}},from,from);
+  assert.deepEqual(sl.observations.map(o=>[o.field,o.values]),[['sleepScores.overall.value',[82]]]);
+  const data={dateWeightList:[{calendarDate:from,date:1577836800000,weight:65000,bodyFat:15}],totalAverage:{calendarDate:from,weight:70000}};
+  const w=normalizeWellnessDaily('weight',data,from,from);
+  assert.equal(w.observations.length,0);assert.deepEqual(w.pending_weight_fields,['bodyFat','weight']);
+  const confirmed=normalizeWellnessDaily('weight',data,from,from,{weightGramsConfirmed:true});
+  assert.deepEqual(confirmed.observations.map(o=>[o.field,o.values]),[['weight',[65]],['bodyFat',[15]]]);
+  assert.ok(confirmed.observations.every(o=>validWellnessScalarGroup(o,{weightGramsConfirmed:true})));
+  assert.ok(confirmed.observations.every(o=>!validWellnessScalarGroup(o)));
+  assert.equal(normalizeWellnessDaily('weight',{date:1577836800000,weight:65000},from,from,{weightGramsConfirmed:true}).undated,1);
+  assert.equal(normalizeWellnessDaily('weight',{calendarDate:from,weight:65},from,from,{weightGramsConfirmed:true}).invalid,1);
+  assert.throws(()=>normalizeWellnessDaily('weight',{calendarDate:'bad',date:1577836800000,weight:65000},from,from),{code:'WELLNESS_DATE_INVALID'});
+});
+test('selected families request only selected endpoints, all requested dates, no retry',async()=>{
+  const calls=[];
+  const client=await createGarminClient('fake-key',{fetchImpl:async(url,init)=>{
+    calls.push(url);if(init.method==='POST')return new Response(token);
+    return Response.json({data:[{calendarDate:from,movement:{steps:{value:123}}}]});
+  }});
+  const result=await client.readWellnessDaily({from,to,families:['daily_summary']});
+  assert.equal(result.status,'PASS');assert.equal(calls.length,2);assert.equal(result.coverage.length,2);
+  assert.equal(result.observations[0].field,'movement.steps.value');
+  await assert.rejects(client.readWellnessDaily({from,to,families:['arbitrary']}),{code:'WELLNESS_FAMILY'});
+  assert.equal(calls.length,2);
+});
+test('enrichment CLI disabled by default',()=>{
+  const r=spawnSync(process.execPath,['scripts/garmin-wellness-enrichment.mjs'],{env:{...process.env,GARMIN_WELLNESS_ENRICHMENT_ENABLED:'false',DATABASE_URL:'invalid'},encoding:'utf8',timeout:10000});
+  assert.equal(r.status,2);assert.match(r.stdout,/GARMIN_WELLNESS_ENRICHMENT=BLOCKED/);
+});
