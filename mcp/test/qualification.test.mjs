@@ -152,3 +152,30 @@ test('feature is disabled by default and requires explicit non-production mode',
   const {publicKey}=await generateKeyPair('EdDSA');assert.throws(()=>createSyntheticServer({publicKey}));
   const old=process.env.NODE_ENV;try{process.env.NODE_ENV='production';assert.throws(()=>createSyntheticServer({enabled:true,publicKey}));}finally{if(old===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=old;}
 });
+
+test('raw body bounds, duplicate escaped keys, and revocation during a read',async()=>{
+  const {publicKey,privateKey}=await generateKeyPair('EdDSA'),deps=createFixtureDependencies(),revoked=new Set();
+  const app=createSyntheticServer({enabled:true,publicKey,deps,revoked,authClock:()=>authNow});
+  const url=await app.start(),token=await signed(privateKey);
+  const post=body=>fetch(url,{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream','mcp-protocol-version':'2025-11-25',authorization:'Bearer '+token},body});
+  try{
+    const valid='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sport_get_today","arguments":{}}}';
+    const invalid=[
+      '[{"jsonrpc":"2.0","id":1,"method":"tools/list"}]',
+      '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sport_get_today","arguments":{"x":1,"x":2}}}',
+      '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sport_get_today","arguments":{"x":1,"\\u0078":2}}}',
+      '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sport_get_today","arguments":{"x":'+ '['.repeat(20)+'0'+']'.repeat(20)+'}}}',
+      '{"jsonrpc":'
+    ];
+    // Construct an escaped equivalent key without a JS source-level Unicode substitution.
+    invalid[2]=invalid[2].replace('\\\\u0078','\\u0078');
+    for(const body of invalid)assert.equal((await post(body)).status,400);
+    try{assert.equal((await post(' '.repeat(17000)+valid)).status,400);}catch(e){if(!(e instanceof TypeError))throw e;}
+    assert.equal(deps.calls.length,0);
+    const original=deps.repository.getTodaySession;
+    deps.repository.getTodaySession=async(...a)=>{const r=await original(...a);revoked.add('fixture-token');return r;};
+    const response=await (await post(valid)).json();
+    assert.equal(response.result.isError,true);assert.equal(response.result.content[0].text,'UNAUTHORIZED');
+    assert.equal(response.result.structuredContent,undefined);
+  }finally{await app.close();}
+});
