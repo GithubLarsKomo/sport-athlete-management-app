@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'site/index.html'
+      - 'site/brand/**'
+      - 'site/manifest.webmanifest'
       - 'site/app/**'
       - 'tests/recovery-browser.mjs'
       - 'tests/workspace-browser.mjs'
@@ -12,6 +14,8 @@ on:
     branches: [main]
     paths:
       - 'site/index.html'
+      - 'site/brand/**'
+      - 'site/manifest.webmanifest'
       - 'site/app/**'
       - 'tests/recovery-browser.mjs'
       - 'tests/workspace-browser.mjs'
