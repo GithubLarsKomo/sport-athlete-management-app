@@ -30,6 +30,8 @@ def provision():
         u = urlsplit(value)
         if u.scheme != "https" or not u.hostname or u.username or u.password or u.query or u.fragment:
             raise ValueError("Invalid HTTPS URI")
+    if len(resource)>255 or not all(0x20<=ord(ch)<=0x7e for ch in resource):
+        raise ValueError("Invalid OAuth client identifier")
     if urlsplit(origin).path or urlsplit(resource).path != "/mcp":
         raise ValueError("Expected HTTPS origin and /mcp resource")
     if callback and not re.fullmatch(r"https://chatgpt\.com/(?:connector_platform_oauth_redirect|connector/oauth/[A-Za-z0-9_-]+)", callback):
@@ -65,7 +67,10 @@ def provision():
             include_claims_in_id_token=False,
         )
         provider.redirect_uris = [RedirectURI(matching_mode=RedirectURIMatchingMode.STRICT, url=u) for u in [probe_callback]+([callback] if callback else [])]
-        provider.full_clean()
+        # Authentik's nullable optional relations (including brand-selected authentication flow)
+        # are not necessarily blank=True in its model. Keep them unset, not overridden.
+        optional = [field.name for field in provider._meta.fields if (field.null or field.auto_created) and getattr(provider, field.attname, None) is None]
+        provider.full_clean(exclude=optional)
         provider.save()
         provider.property_mappings.set(mappings)
         application = Application.objects.create(name=name,slug=slug,provider=provider,policy_engine_mode="all")
