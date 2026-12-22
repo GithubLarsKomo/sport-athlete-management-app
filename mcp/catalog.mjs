@@ -50,11 +50,19 @@ export const TOOLS = Object.freeze({
   sport_get_specialist_artifacts:tool('Approved synthetic specialist artifact metadata; sensitive psychology excluded.',SCOPES[3],obj({layer:z.enum(['P1','P2']),type:artifactType.optional()}),arr(specialist,20)),
   sport_get_goals:tool('Structured goal targets without free-text descriptions.',SCOPES[0],empty,arr(goal,100))
 });
-export function outputSchema(name) {
-  return obj({schema_version:z.literal(1),as_of:time,range:nullable(obj({from:date,through:date})),data:TOOLS[name].data,coverage:obj({status:z.enum(['data','empty','partial']),truncated:z.boolean()}),provenance:obj({mode:z.literal('synthetic'),source:z.literal('sport_journal_fixture'),source_as_of:nullable(time)}),limitations:arr(z.enum(['synthetic_only','bounded_result','free_text_excluded','metadata_only','descriptive_only','no_source_checkpoint']),10)});
+export const PORT_MODES=Object.freeze({
+  synthetic:Object.freeze({mode:'synthetic',source:'sport_journal_fixture',live:false,limitation:'synthetic_only'}),
+  qualification:Object.freeze({mode:'synthetic',source:'sport_journal_qualification',live:false,limitation:'qualification_only'}),
+  personal:Object.freeze({mode:'personal',source:'sport_journal',live:true,limitation:'owner_only'})
+});
+export function outputSchema(name,{mode='synthetic'}={}) {
+  const profile=PORT_MODES[mode];
+  if(!profile||!Object.hasOwn(TOOLS,name))throw Error('invalid tool or mode');
+  const data=name==='sport_get_status'?obj({mode:z.literal(mode),live_data:z.literal(profile.live),tool_count:z.literal(12)}):TOOLS[name].data;
+  return obj({schema_version:z.literal(1),as_of:time,range:nullable(obj({from:date,through:date})),data,coverage:obj({status:z.enum(['data','empty','partial']),truncated:z.boolean()}),provenance:obj({mode:z.literal(profile.mode),source:z.literal(profile.source),source_as_of:nullable(time)}),limitations:arr(z.enum(['synthetic_only','qualification_only','owner_only','source_policy_applied','bounded_result','free_text_excluded','metadata_only','descriptive_only','no_source_checkpoint']),10)});
 }
-export function listTools() {
-  return Object.entries(TOOLS).map(([name,t])=>({name,description:t.description,inputSchema:z.toJSONSchema(t.input,{target:'draft-2020-12'}),outputSchema:z.toJSONSchema(outputSchema(name),{target:'draft-2020-12'}),annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}}));
+export function listTools({mode='synthetic'}={}) {
+  return Object.entries(TOOLS).map(([name,t])=>({name,description:mode==='synthetic'?t.description:t.description.replace('Synthetic capability status','Owner-bound capability status').replace('Approved synthetic specialist','Approved specialist'),inputSchema:z.toJSONSchema(t.input,{target:'draft-2020-12'}),outputSchema:z.toJSONSchema(outputSchema(name,{mode}),{target:'draft-2020-12'}),annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}}));
 }
 export function localDate(value) {
   return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
