@@ -23,19 +23,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Materialize or verify candidate lock
+      - name: Install exact committed candidate and application locks
         run: |
           set -euo pipefail
-          if test -f package-lock.json; then
-            echo MCP_LOCK_MODE=COMMITTED
-          else
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-            echo MCP_LOCK_MODE=GENERATED_NOT_COMMITTED
-            node --input-type=module -e 'import fs from "node:fs"; for (const l of fs.readFileSync("package-lock.json","utf8").trimEnd().split("\n")) console.log("MCP_LOCK_LINE:"+l)'
-          fi
+          test -f package-lock.json
+          echo MCP_LOCK_MODE=COMMITTED
           sha256sum package-lock.json
           npm ci --ignore-scripts --no-audit --no-fund
-      - name: Run isolated SDK tests
+          npm --prefix .. ci --ignore-scripts --no-audit --no-fund
+      - name: Run isolated SDK tests and existing HTTP source parity
         run: |
           set -euo pipefail
           node --version
@@ -43,4 +39,4 @@ jobs:
           npm test
           echo MCP_SYNTHETIC_QUALIFICATION=PASS
       - name: Audit candidate dependency resolution
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --omit=dev --audit-level=low
