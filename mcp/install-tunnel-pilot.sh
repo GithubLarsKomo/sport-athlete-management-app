@@ -28,6 +28,8 @@ install -d -m 0755 "$BASE/bin" "$BASE/runtime"
 install -m 0755 "$TUNNEL_SOURCE" "$BASE/bin/tunnel-client"
 cmp -s "$TUNNEL_SOURCE" "$BASE/bin/tunnel-client" || hold "tunnel binary copy mismatch"
 # Public source; do not copy any existing application checkout, .env, or credentials.
+# Runtime/source are public files and must remain readable after root ownership is restored.
+umask 022
 git init -q "$BASE/checkout"
 git -C "$BASE/checkout" remote add origin "$REPO"
 git -C "$BASE/checkout" fetch --no-tags --depth=1 origin "$REVISION"
@@ -40,6 +42,7 @@ chown "$ACCOUNT:$ACCOUNT" "$BASE/runtime"
 as_pilot(){ runuser -u "$ACCOUNT" -- env -i HOME="$BASE/home" XDG_CONFIG_HOME="$BASE/home/config" XDG_CACHE_HOME="$BASE/home/cache" XDG_STATE_HOME="$BASE/home/state" PATH="$BASE/runtime/node/bin:/usr/bin:/bin" "$@"; }
 as_pilot bash -s -- "$BASE/runtime" "$NODE_VERSION" "$arch" <<'NODE_SETUP'
 set -euo pipefail
+umask 022
 cd "$1"
 version="$2"
 file="node-$version-linux-$3.tar.xz"
@@ -58,6 +61,7 @@ chown -R root:root "$BASE/runtime"
 chown -R "$ACCOUNT:$ACCOUNT" "$BASE/checkout"
 as_pilot bash -s -- "$BASE/checkout" <<'INSTALL_TEST'
 set -euo pipefail
+umask 022
 cd "$1"
 npm ci --ignore-scripts --no-audit --no-fund
 cd mcp
@@ -68,6 +72,12 @@ chown -R root:root "$BASE/checkout"
 # The pilot source, binary and Node runtime are no longer writable by the runtime user.
 chmod 0755 "$BASE" "$BASE/checkout" "$BASE/runtime"
 as_pilot test -r "$BASE/checkout/mcp/stdio-pilot.mjs"
+as_pilot "$BASE/runtime/node/bin/node" --version
+as_pilot bash -s -- "$BASE/checkout/mcp" <<'FINAL_READBACK'
+set -euo pipefail
+cd "$1"
+node --test test/stdio-pilot.test.mjs
+FINAL_READBACK
 if as_pilot test -w "$BASE/checkout/mcp/stdio-pilot.mjs"; then hold "source writable"; fi
 cat > "$BASE/bin/start-pilot" <<'START'
 #!/usr/bin/env bash
@@ -97,4 +107,4 @@ exec "$BASE/bin/tunnel-client" run --profile "$profile" --health.listen-addr 127
 START
 chmod 0755 "$BASE/bin/start-pilot"
 echo 'SPORT_MCP_PILOT_INSTALL=PASS_SYNTHETIC_ONLY'
-echo 'Run: runuser -u sport-mcp-pilot -- /mnt/HC_Volume_107316890/sport-mcp-pilot/bin/start-pilot'
+echo 'Run: runuser -u sport-mcp-pilot -- env -i PATH=/usr/bin:/bin TERM=xterm /mnt/HC_Volume_107316890/sport-mcp-pilot/bin/start-pilot'
