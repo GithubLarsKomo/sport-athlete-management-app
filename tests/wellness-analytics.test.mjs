@@ -24,3 +24,9 @@ test('analytics rejects invalid ranges before database access',async()=>{
  const repo=createWellnessRepository({transaction(){assert.fail('unexpected DB access');}});
  for(const q of [{days:'366'},{days:'7',through:'2020-02-30'},{days:''},{days:'365',through:'9999-12-31'}])assert.equal(await repo.listWellnessAnalytics('owner',q),null);
 });
+
+test('historical supplement availability stays separate from latest regular coverage',()=>{
+ const data={from:'2020-01-01',through:'2020-01-03',rows:[row('2020-01-01',50,{family:'stress'}),row('2020-01-01',51,{family:'stress'}),row('2019-12-31',52,{family:'stress'})],coverage:[{family:'stress',local_date:'2020-01-01',status:'NO_DATED_DATA'}]};
+ const c=coverageSummary(data).find(x=>x.family==='stress');
+ assert.equal(c.stored_days,1);assert.equal(c.DATA,0);assert.equal(c.NO_DATED_DATA,1);assert.equal(c.NOT_QUERIED,2);
+});

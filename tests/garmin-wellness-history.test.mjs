@@ -107,10 +107,10 @@ test('daily client continues after HTTP 200 null sleep date and retains subseque
 
 test('G2b.2 daily V2 paths: preserve names, units and strict date ancestry',()=>{
   const r=normalizeWellnessDaily('daily_summary',{data:[{calendarDate:from,
-    movement:{steps:{value:1234}},heartRate:{restingValue:52},stress:{avgLevel:20,restDurationInMillis:3600000},
+    movement:{steps:{value:1234,goal:8000,distanceInMeters:1200}},calories:{burnedActive:300,burnedResting:1500,burnedTotal:1800},pulseOx:{avgValue:96},hydration:{consumedInMl:500},heartRate:{restingValue:52},stress:{avgLevel:20,restDurationInMillis:3600000},
     bodyBattery:{maxValue:80},intensityMinutes:{moderate:25},respiration:{avgValue:14},unknown:{steps:{value:999}}}]},from,from);
   assert.deepEqual(Object.fromEntries(r.observations.map(o=>[o.field,o.values[0]])),{
-    'movement.steps.value':1234,'heartRate.restingValue':52,'stress.avgLevel':20,'stress.restDurationInMillis':3600,
+    'movement.steps.value':1234,'movement.steps.goal':8000,'movement.steps.distanceInMeters':1200,'calories.burnedActive':300,'calories.burnedResting':1500,'calories.burnedTotal':1800,'pulseOx.avgValue':96,'hydration.consumedInMl':500,'heartRate.restingValue':52,'stress.avgLevel':20,'stress.restDurationInMillis':3600,
     'bodyBattery.maxValue':80,'intensityMinutes.moderate':25,'respiration.avgValue':14
   });
   assert.ok(r.observations.every(o=>validWellnessScalarGroup(o)));
@@ -120,7 +120,7 @@ test('G2b.2 daily V2 paths: preserve names, units and strict date ancestry',()=>
 });
 test('G2b.2 exact nested stress score, sleep score, weight timestamp and explicit units',()=>{
   const s=normalizeWellnessDaily('stress',[{calendarDate:from,values:{overallStressLevel:23,lowStressDuration:123}}],from,from);
-  assert.deepEqual(s.observations.map(o=>[o.field,o.values]),[['values.overallStressLevel',[23]]]);
+  assert.deepEqual(s.observations.map(o=>[o.field,o.values]),[['values.overallStressLevel',[23]],['values.lowStressDuration',[123]]]);
   const sl=normalizeWellnessDaily('sleep_detail',{dailySleepDTO:{calendarDate:from,sleepScores:{overall:{value:82},stress:{value:90}}}},from,from);
   assert.deepEqual(sl.observations.map(o=>[o.field,o.values]),[['sleepScores.overall.value',[82]]]);
   const data={dateWeightList:[{calendarDate:from,date:1577836800000,weight:65000,bodyFat:15}],totalAverage:{calendarDate:from,weight:70000}};
