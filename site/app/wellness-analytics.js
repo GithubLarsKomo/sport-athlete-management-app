@@ -29,7 +29,7 @@ function plot(points,s,selected){
   trace(p=>p.reference?.mean,'reference');trace(p=>p.rolling?.mean,'mean');trace(p=>p.value,'daily');
   points.forEach((p,i)=>{if(p.value===null)return;const c=svgEl('circle',{cx:x(i),cy:y(p.value),r:points.length>90?1.7:3,class:'point'});c.append(svgEl('title',{},p.date+' · '+value(p.value,s)));svg.append(c);});
   const ix=points.findIndex(p=>p.date===selected);if(ix>=0)svg.append(svgEl('line',{x1:x(ix),x2:x(ix),y1:30,y2:218,class:'selected'}));
-  const wrap=el('div');wrap.append(svg,el('p','Dunkelblau: Tag · Grün: 7-Tage-Mittel · Braun gestrichelt: 28-Tage-Referenzmittel'));return wrap;
+  const wrap=el('div');wrap.append(svg,el('p','Dunkelblau: Tag · Grün: 7-Tage-Mittel · Violett gestrichelt: 28-Tage-Referenzmittel'));return wrap;
 }
 export function initWellnessAnalytics(api){
   const panel=$('#wellnessAnalytics');if(!panel)return;
@@ -87,8 +87,9 @@ export async function loadTodayRecovery(api){
   try{
     const data=await api('/api/v1/wellness/analytics?days=7');
     const model=compareRecovery(data);
-    date.textContent='Letzter importierter Stichtag: '+model.through+(data.sync?.state==='hold'?' · Import angehalten':'');
+    date.textContent=(data.sync?.through_date?'Letzter importierter Stichtag: ':'Kein Importcheckpoint · angezeigter Stichtag: ')+model.through+(data.sync?.state==='hold'?' · Import angehalten':'');
     if(sync)sync.textContent='Wellness-Import: '+(data.sync?.through_date||'Kein Importcheckpoint')+' · '+(data.sync?.state||'unbekannt')+'. Kein Nachweis eines geplanten Laufs allein durch den Datenstand.';
+    target.replaceChildren();
     for(const c of model.cards.filter(c=>['overnight_hrv','resting_hr','sleep_duration'].includes(c.id))){
       const wrap=el('div'),dt=el('dt',labels[c.id]||c.label),dd=el('dd',value(c.current,c));
       wrap.append(dt,dd);target.append(wrap);

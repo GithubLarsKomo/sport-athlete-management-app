@@ -73,11 +73,11 @@
           <label class="wide">Krankheitssymptome <input name="illness_symptoms" type="text" placeholder="leer lassen oder kommagetrennt"></label>
           <button class="primary wide" type="submit">Check-in speichern</button>
         </form>
-        <p id="checkinMessage" class="message"></p>
+        <p id="checkinMessage" class="message" aria-live="polite"></p>
       </article>
         <div class="today-aside">
           <section class="card today-recovery" data-owner-only><h2>Erholung im Überblick</h2><p id="todayRecoveryDate" class="muted" role="status">Messwerte werden geladen …</p><dl id="todayRecoveryMetrics" class="today-metrics"></dl><a class="secondary" href="#recovery">Erholung analysieren</a></section>
-          <section class="card today-week"><h2>Diese Woche</h2><p id="todayWeekSummary" class="muted">Trainingsplan wird geladen …</p><a class="secondary" href="#plan">Plan und Soll-Ist</a></section>
+          <section class="card today-week"><h2>Diese Woche</h2><p id="todayWeekSummary" class="muted" role="status">Trainingsplan wird geladen …</p><a class="secondary" href="#plan">Plan und Soll-Ist</a></section>
           <section class="card today-decision"><h2>Trainingsanpassung</h2><p id="todayDecisionSummary" class="muted">Entscheidungsstand wird geladen …</p><a href="#adaptation">Entscheidung ansehen</a></section>
         </div>
       </div>
@@ -129,7 +129,7 @@
     <section class="workspace" id="view-journal" data-view="journal" hidden aria-labelledby="heading-journal">
       <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-journal" tabindex="-1">Journal</h2><p class="muted">Absolvierte Einheiten, Quellen und subjektive Bewertung.</p></div></div>
     <section class="card journal-card">
-      <div class="section-head journal-head">
+      <details class="journal-import"><summary>Aktivitäten importieren / synchronisieren</summary><div class="section-head journal-head">
         <div>
           <p class="eyebrow">JOURNAL · DATENIMPORT</p>
           <h2>Aktivitäten importieren</h2>
@@ -148,8 +148,8 @@
           <input name="file" type="file" accept=".fit,.tcx,.json,.csv" required>
         </label>
         <button class="primary" type="submit">Importieren</button>
-      </form>
-      <p id="journalMessage" class="message"></p>
+      </form></details>
+      <p id="journalMessage" class="message" aria-live="polite"></p>
         <div class="journal-workspace">
           <div class="journal-rail"><label for="journalFilter">Aktivitäten suchen</label><input id="journalFilter" type="search" placeholder="Sportart, Datum, Quelle"><p id="journalListStatus" class="muted" role="status"></p><div id="journalActivityList" class="activity-list"></div></div>
           <div id="journalActivities" class="journal-list"><p class="muted">Journal wird geladen …</p></div>
@@ -186,7 +186,7 @@
           </fieldset>
           <button class="primary wide" type="submit">Session speichern & auswerten</button>
         </form>
-        <p id="sessionMessage" class="message"></p>
+        <p id="sessionMessage" class="message" aria-live="polite"></p>
       </article></details>
     </section>
     <section class="workspace" id="view-recovery" data-view="recovery" hidden aria-labelledby="heading-recovery">
@@ -196,8 +196,8 @@
         <section id="wellnessAnalytics" class="wellness-analytics" aria-labelledby="wellnessAnalyticsTitle">
           <h3 id="wellnessAnalyticsTitle" class="sr-only">Erholungsanalyse</h3>
           <form id="wellnessAnalyticsRange" class="form-grid compact">
-            <label>Zeitraum <select name="days"><option value="7">7 Tage</option><option value="28" selected>28 Tage</option><option value="90">90 Tage</option><option value="365">365 Tage</option></select></label>
-            <label>Bis <input name="through" type="date"></label>
+            <label>Detailzeitraum <select name="days"><option value="7">7 Tage</option><option value="28" selected>28 Tage</option><option value="90">90 Tage</option><option value="365">365 Tage</option></select></label>
+            <label>Stichtag <input name="through" type="date"></label>
             <button type="submit" class="secondary">Analyse anzeigen</button>
           </form>
           <p id="wellnessAnalyticsStatus" class="muted" role="status"></p>
@@ -206,9 +206,9 @@
               <div><p class="eyebrow">ERHOLUNG · PERSÖNLICHER VERLAUF</p><h3 id="recoveryDashboardTitle">Persönliche Erholung</h3></div>
               <span class="recovery-note">Ohne Gesamtscore</span>
             </div>
-            <p class="muted">Sieben Parameter am gewählten Stichtag. Gemeinsame Betrachtung, getrennte Messquellen und individuelle Referenzen.</p>
+            <p class="muted">Sieben Parameter am Stichtag · Verlauf 14 Tage · Wochenvergleich. Der Detailzeitraum steuert die erweiterte Analyse unten.</p>
             <div data-recovery-overview aria-live="polite">Recovery wird geladen …</div>
-            <div data-recovery-grid class="recovery-grid"></div><div data-recovery-detail class="recovery-detail"></div>
+            <div class="recovery-workspace"><div data-recovery-grid class="recovery-grid"></div><div data-recovery-detail class="recovery-detail"></div></div>
             <details class="recovery-method"><summary>Referenzen, Trends und Grenzen</summary>
               <p>Referenz: Mittelwert ± eine Populationsstandardabweichung aus den vorherigen 28 Kalendertagen (mindestens 14 eindeutige Tageswerte, ohne Stichtag). Das Band ist eine Beschreibung persönlicher Streuung, kein gesundheitlicher Grenzwert. Das Diagramm zeigt dieses Band am Stichtag und 14 einzelne Tageswerte. Die Wochenänderung vergleicht zwei nicht überlappende 7-Tage-Mittel (je mindestens 4 eindeutige Tage). Kein Auffüllen von Lücken, keine Mittelung zwischen Quellen, keine Diagnose oder automatische Trainingsfreigabe. Die Standardquelle folgt fester fachlicher Reihenfolge und bevorzugt ausreichende Referenzdaten; innerhalb der Berechnung kein Quellenwechsel. Die genaue Quelle ist pro Parameter wählbar. Body Battery bezeichnet das Tagesmaximum, nicht den Aufwachwert. Garmin-Einheiten und Scores sind quellenabhängig und fachlich noch nicht vollständig validiert.</p>
             </details>
@@ -449,3 +449,4 @@
   <script type="module" src="/app/performance-tests.js"></script>
   <script type="module" src="/app/adaptation-handoff.js"></script>
 </body>
+</html>

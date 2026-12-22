@@ -1,6 +1,6 @@
 # G2UX — Sport Komorowski / Training Control: Frontend design brief
 
-Status: PROPOSAL / shaping review required (2026-12-22). Operator attested SPORT_G2B3_VISUAL=PASS for deployed G2b.3 at 483ec225bbe5de9a4f02d5b52a34f997c3e75f9b, immediately requested urgent global UI/UX redesign. Functional acceptance retained; design-quality approval of the replacement is still open. Explicit redesign scope authorizes proposing Layer A changes, not changing the current normative DESIGN.md or deploying unreviewed code.
+Status: DIRECTION CONFIRMED / implementation candidate (2026-12-22). User explicitly requested G2UX.1–3 as a combined ONE-SHOT under the confirmed concept, without migration or Garmin backfill. Operator attested SPORT_G2B3_VISUAL=PASS for deployed G2b.3 at 483ec225bbe5de9a4f02d5b52a34f997c3e75f9b, immediately requested urgent global UI/UX redesign. Functional acceptance retained; design-quality approval of the replacement is still open. Explicit redesign scope authorizes proposing Layer A changes, not changing the current normative DESIGN.md or deploying unreviewed code.
 
 ## Authority and route
 - Product and existing design: PRODUCT.md, DESIGN.md, DESIGN-TEMPLATE.md at 483ec225bbe5de9a4f02d5b52a34f997c3e75f9b.

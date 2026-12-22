@@ -285,7 +285,9 @@ async function loadWeek() {
     const result = await api(`/api/v1/training/week-comparison?from=${encodeURIComponent(localIsoDate(weekStart))}`);
     renderWeek((result.sessions || []).map(record => record.plan));
     renderWeekComparison(result);
+    if(localIsoDate(weekStart)===localIsoDate(startOfWeek(new Date()))){const s=result.summary||{};$('#todayWeekSummary').textContent=(s.completed_planned_sessions??0)+' von '+(s.planned_sessions??0)+' geplanten Einheiten abgeschlossen · '+(s.unplanned_sessions??0)+' zusätzlich.';}
   } catch (error) {
+    if(localIsoDate(weekStart)===localIsoDate(startOfWeek(new Date())))$('#todayWeekSummary').textContent='Wochenplan nicht verfügbar.';
     $('#weekSessions').innerHTML = `<p class="message error">${esc(error.message)}</p>`;
     $('#weekComparisonSummary').innerHTML = '';
     $('#weekComparisonDetails').innerHTML = '';
@@ -552,7 +554,7 @@ $('#weekComparisonDetails').addEventListener('submit', async (event) => {
     });
     saved(form);
     setMessage('#weekNoteMessage', 'Coach-Notiz separat gespeichert.');
-    await loadWeek();
+    if(allowDiscard(document.querySelectorAll('.coach-note-form')))await loadWeek();
   } catch (error) {
     setMessage('#weekNoteMessage', error.message, false);
   } finally {
