@@ -132,3 +132,11 @@ The operator confirmed the task-oriented Sport Komorowski concept following the 
 ## G2UX.4 — umbrella identity (2026-12-22)
 
 User confirmed the original **DR. KOMOROWSKI SPORT** umbrella identity. [G2UX.4 contract](docs/design/g2ux/brand-alignment.md) supersedes only the prior header-logo choice: the original figure crop and exact textual brand name are visible in the existing header slot. The existing product-specific mark/lockup/favicon/PWA icon remain product identifiers, not substitute umbrella branding. The 13 canonical Sport UI tokens and all Layer A CSS/layout/navigation stay unchanged. Original PNG assets and provenance are governed by the Sport Performance decision; no redraw. Report palette roles remain format-specific. New product name metadata does not change install identity or start URL.
+
+### Sport Journal browser favicon correction (2026-12-22)
+
+The explicit user request supersedes the product-specific **browser favicon only** rule above: use the exact approved original-motif crop at `site/brand/dr-komorowski-header.png` (92×92 PNG) for the sole active HTML favicon. Legacy product favicon files remain unadvertised; product lockup, PWA and Apple touch icons are unchanged. No Layer A or color change.
+
+### PWA icon correction (2026-12-22)
+
+The original Sport Komorowski motif is also required for manifest any/maskable icons and Apple touch icon. The preceding favicon-only exception is superseded; previous product icon files may remain for compatibility but must not be advertised. See the brand alignment contract and its exact asset regression tests.
