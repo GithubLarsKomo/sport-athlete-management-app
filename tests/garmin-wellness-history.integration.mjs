@@ -55,6 +55,27 @@ test('real PG: contiguous history, replay, shared lock, provider HOLD, export an
     assert.equal(exp.journal.garmin_wellness_observations.length,3);
     const coach=await privacy.getAthleteDataExportSource(athleteId,{includeWellness:false});
     assert.deepEqual(coach.journal.garmin_wellness_observations,[]);
+    const supplementClient={accountFingerprint:async()=>fp,readWellnessDaily:async({from,to,families})=>{
+      assert.deepEqual(families,['daily_summary']);
+      return {status:'PASS',observations:[
+        {date:from,family:'daily_summary',variant:'default',field:'restingHeartRate',metric:'resting_hr',unit:'bpm',values:[99]},
+        {date:from,family:'daily_summary',variant:'default',field:'movement.steps.value',metric:'steps',unit:'count',values:[123]}
+      ],coverage:wellnessDays(from,to).map(date=>({date,family:'daily_summary',status:'DATA'}))};
+    }};
+    const supplement=(mode,opts={})=>runWellnessImport({db,athleteId,mode,start:first,target:first,today,enabled:true,families:['daily_summary'],clientFactory:async()=>supplementClient,...opts});
+    const preview=await supplement('inspect');
+    assert.equal(preview.status,'PASS');assert.equal(preview.would_add_fields,1);assert.equal(preview.preserved_fields,1);
+    assert.deepEqual(await wellness.listWellness(athleteId,{from:first,through:'2020-01-03'}),before);
+    const enriched=await supplement('enrich');assert.equal(enriched.status,'PASS');assert.equal(enriched.added_fields,1);assert.equal(enriched.preserved_fields,1);
+    const enrichedData=await wellness.listWellness(athleteId,{from:first,through:'2020-01-03'});
+    assert.deepEqual(enrichedData.sync,before.sync);assert.deepEqual(enrichedData.coverage,before.coverage);
+    assert.equal(enrichedData.observations.find(r=>r.local_date===first&&r.source_field==='restingHeartRate').value,50);
+    assert.equal(enrichedData.observations.find(r=>r.source_field==='movement.steps.value').value,123);
+    assert.equal((await supplement('enrich')).added_fields,0);
+    const failed=await supplement('enrich',{clientFactory:async()=>({...supplementClient,readWellnessDaily:async()=>({status:'HOLD',reason:'WELLNESS_TRANSPORT'})})});
+    assert.equal(failed.reason,'WELLNESS_TRANSPORT');
+    assert.deepEqual(await wellness.listWellness(athleteId,{from:first,through:'2020-01-03'}),enrichedData);
+    assert.equal((await supplement('inspect',{target:'2020-01-04',clientFactory:()=>assert.fail('beyond checkpoint')})).reason,'WELLNESS_ENRICHMENT_RANGE');
     const denied=await run({target:'2020-01-04',today:'2020-01-06',clientFactory:async()=>({accountFingerprint:async()=>'f'.repeat(64),readWellnessDaily:()=>assert.fail('wrong account')})});
     assert.equal(denied.reason,'WELLNESS_ACCOUNT_MISMATCH');
     assert.equal((await run({target:'2020-01-04',today:'2020-01-06',clientFactory:()=>assert.fail('HOLD must not contact provider')})).reason,'WELLNESS_HOLD');
@@ -63,7 +84,7 @@ test('real PG: contiguous history, replay, shared lock, provider HOLD, export an
     const daily=await run({mode:'daily',today:'2020-01-06'});
     assert.equal(daily.status,'PASS');assert.equal(daily.changed_fields,1);
     const after=await wellness.listWellness(athleteId,{from:first,through:'2020-01-04'});
-    assert.equal(after.observations.length,4);assert.equal(after.sync.through_date,'2020-01-04');
+    assert.equal(after.observations.length,5);assert.equal(after.sync.through_date,'2020-01-04');
   }finally{await privacy.deleteAthleteData(athleteId,'operator:test');}
   for(const table of ['garmin_wellness_observations','garmin_wellness_coverage','garmin_wellness_sync']){
     const [r]=await db.query('SELECT count(*)::int AS n FROM '+table+' WHERE athlete_id=?',[athleteId]);assert.equal(r.n,0);

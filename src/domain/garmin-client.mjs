@@ -4,7 +4,7 @@ import { normalizeGarminTcx } from './garmin-tcx.mjs';
 import { extractSingleActivity, GarminError, ZIP_MAX_BYTES } from './garmin-fit-archive.mjs';
 
 import { probeWellnessWindow, wellnessEndpointSpecs, validateWellnessRange } from './garmin-wellness-probe.mjs';
-import { normalizeWellnessDaily, wellnessDays } from './garmin-wellness-history.mjs';
+import { normalizeWellnessDaily, wellnessDays, WELLNESS_FAMILIES } from './garmin-wellness-history.mjs';
 
 const HOST = 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
@@ -56,18 +56,21 @@ export async function createGarminClient(apiKey, { fetchImpl = globalThis.fetch 
         finally{bytes.fill(0);}
       }});
     },
-    async readWellnessDaily({from,to}){
+    async readWellnessDaily({from,to,families=WELLNESS_FAMILIES,weightGramsConfirmed=false}){
       validateWellnessRange(from,to);
-      const observations=[],coverage=[];
+      if(!Array.isArray(families)||!families.length||new Set(families).size!==families.length||families.some(f=>!WELLNESS_FAMILIES.includes(f)))fail('WELLNESS_FAMILY');
+      const observations=[],coverage=[],pendingWeight=new Set();
       let invalid=0,undated=0;
       for(const [family,spec] of Object.entries(wellnessEndpointSpecs)){
+        if(!families.includes(family))continue;
         const windows=spec.range?[[from,to]]:wellnessDays(from,to).map(date=>[date,date]);
         for(const [a,b] of windows){
           let bytes;
           try{
             bytes=await read(fetchImpl,spec.path(a,b),'GET','Bearer '+token,'application/json','WELLNESS',4*1024*1024);
             let payload;try{payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{fail('WELLNESS_JSON');}
-            const normalized=normalizeWellnessDaily(family,payload,a,b);
+            const normalized=normalizeWellnessDaily(family,payload,a,b,{weightGramsConfirmed});
+            for(const field of normalized.pending_weight_fields)pendingWeight.add(field);
             observations.push(...normalized.observations);coverage.push(...normalized.coverage);
             invalid+=normalized.invalid;undated+=normalized.undated;
           }catch(e){
@@ -77,7 +80,7 @@ export async function createGarminClient(apiKey, { fetchImpl = globalThis.fetch 
           }finally{if(bytes)bytes.fill(0);}
         }
       }
-      return {status:'PASS',observations,coverage,invalid,undated};
+      return {status:'PASS',observations,coverage,invalid,undated,pending_weight_fields:[...pendingWeight].sort()};
     },
     // Explicit, bounded offset pages. No automatic retries/cursor mutation.
     async listPage({start=0,limit=20}={}) {
