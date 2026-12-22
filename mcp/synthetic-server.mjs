@@ -21,12 +21,32 @@ function respond(res,status,code){
   res.end(JSON.stringify({error:code}));
 }
 function toolError(code){return {isError:true,content:[{type:'text',text:code}]};}
+// Inspect already valid JSON before passing it to SDK validation. Limit nesting and
+// reject duplicate object keys (including escaped equivalents) rather than last-key-wins.
+function checkJsonShape(raw){
+  const tokens=raw.match(/"(?:\\[\s\S]|[^"\\])*"|[{}\[\]:,]|[^{}\[\]:,"\s]+/g)||[];
+  if(tokens.length>4096)stop('INVALID_ARGUMENTS');
+  const stack=[];
+  for(let i=0;i<tokens.length;i++){
+    const token=tokens[i];
+    if(token==='{')stack.push(new Set());
+    else if(token==='[')stack.push(null);
+    else if(token==='}'||token===']')stack.pop();
+    else if(token.startsWith('"')&&tokens[i+1]===':'){
+      const key=JSON.parse(token),frame=stack.at(-1);
+      if(!frame||frame.has(key))stop('INVALID_ARGUMENTS');
+      frame.add(key);
+    }
+    if(stack.length>16)stop('INVALID_ARGUMENTS');
+  }
+}
 async function boundedBody(req){
   if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type']||''))stop('INVALID_ARGUMENTS');
   const chunks=[];let total=0;
   for await(const chunk of req){total+=chunk.length;if(total>16384)stop('INVALID_ARGUMENTS');chunks.push(chunk);}
   try{
-    const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const raw=new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
+    const body=JSON.parse(raw);checkJsonShape(raw);
     if(!body||typeof body!=='object'||Array.isArray(body))stop('INVALID_ARGUMENTS');
     return body;
   }catch{stop('INVALID_ARGUMENTS');}
@@ -39,7 +59,7 @@ export function createSyntheticServer({enabled=false,publicKey,deps=createFixtur
     const value=req.headers.authorization;
     if(typeof value!=='string'||value.length>4096||!/^Bearer [A-Za-z0-9._-]+$/.test(value))stop('UNAUTHORIZED');
     try{
-      const {payload:p}=await jwtVerify(value.slice(7),publicKey,{algorithms:['EdDSA'],issuer:ISSUER,audience:AUDIENCE,requiredClaims:['sub','jti','iat','exp','nbf','scope'],currentDate:authClock(),maxTokenAge:'5m'});
+      const {payload:p}=await jwtVerify(value.slice(7),publicKey,{algorithms:['EdDSA'],typ:'JWT',issuer:ISSUER,audience:AUDIENCE,requiredClaims:['sub','jti','iat','exp','nbf','scope'],currentDate:authClock(),maxTokenAge:'5m'});
       if(p.aud!==AUDIENCE||typeof p.sub!=='string'||typeof p.jti!=='string'||typeof p.scope!=='string'||p.scope.length>256||p.exp-p.iat>300||revoked.has(p.jti))stop('UNAUTHORIZED');
       const scopes=p.scope.split(' ').filter(Boolean);
       if(new Set(scopes).size!==scopes.length||scopes.some(s=>!SCOPES.includes(s)))stop('UNAUTHORIZED');
