@@ -1,0 +1,10 @@
+import { createPersonalBridgeClient } from './personal-bridge.mjs';
+import { readServiceToken } from './personal-policy.mjs';
+import { servePersonalStdio } from './personal-stdio-core.mjs';
+if(process.env.SPORT_MCP_PERSONAL_FACADE!=='true')throw Error('explicit personal facade required');
+if(Object.keys(process.env).some(k=>/^(DATABASE_URL|AUTH_PROXY_SHARED_SECRET|CONTROL_PLANE_API_KEY|GARMIN_.*|CONCEPT2_ACCESS_TOKEN)$/.test(k)))throw Error('unexpected credential environment');
+const socketPath=process.env.SPORT_MCP_PERSONAL_SOCKET;
+const tokenFile=process.env.SPORT_MCP_PERSONAL_TOKEN_FILE;
+if(!socketPath?.startsWith('/')||!tokenFile?.startsWith('/'))throw Error('private socket and token file required');
+const client=createPersonalBridgeClient({socketPath,readToken:()=>readServiceToken(tokenFile)});
+await servePersonalStdio({client});
