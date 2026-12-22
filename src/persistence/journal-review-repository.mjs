@@ -11,7 +11,7 @@ export async function listPeriodReviews(conn,athleteId,args){
  const params=[athleteId,args.from,args.through,...(args.kind?[args.kind]:[])];
  const rows=await conn.query(args.include_history?
  'SELECT '+columns+' FROM journal_period_reviews WHERE '+where+' ORDER BY period_from DESC,kind,revision DESC LIMIT ?':
- 'SELECT * FROM (SELECT DISTINCT ON (kind,period_from) '+columns+' FROM journal_period_reviews WHERE '+where+' ORDER BY kind,period_from,revision DESC) latest ORDER BY period_from DESC,kind,revision DESC LIMIT ?',
+ 'SELECT * FROM (SELECT DISTINCT ON (kind,journal_period_reviews.period_from) '+columns+' FROM journal_period_reviews WHERE '+where+' ORDER BY kind,journal_period_reviews.period_from,revision DESC) latest ORDER BY period_from DESC,kind,revision DESC LIMIT ?',
  [...params,args.limit+1]);
  return {rows:rows.slice(0,args.limit).map(project),truncated:rows.length>args.limit};
 }

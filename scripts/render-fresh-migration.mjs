@@ -4,7 +4,7 @@ import { toPostgresQuery } from '../src/persistence/db.mjs';
 import { jsonbNormalizationMigration, jsonbNormalizationStatements } from '../src/persistence/jsonb-shape-contract.mjs';
 
 const files = await loadMigrations();
-if (files.length !== 14 || files.at(-3)?.name !== '012_garmin_sync_control.sql' || files.at(-2)?.name !== jsonbNormalizationMigration || files.at(-1)?.name !== '014_garmin_wellness.sql') throw new Error('FRESH_MIGRATION_REVISION_REVIEW_REQUIRED');
+if (files.length !== 15 || files.at(-4)?.name !== '012_garmin_sync_control.sql' || files.at(-3)?.name !== jsonbNormalizationMigration || files.at(-2)?.name !== '014_garmin_wellness.sql' || files.at(-1)?.name !== '015_journal_period_reviews.sql') throw new Error('FRESH_MIGRATION_REVISION_REVIEW_REQUIRED');
 const quote = s => "'" + s.replaceAll("'", "''") + "'";
 const lines = [
   'SET LOCAL ROLE sport_athlete_migrator;',
@@ -26,6 +26,6 @@ for (const {name,digest,statements} of files) {
   lines.push('INSERT INTO schema_migrations(migration_name,sha256) VALUES (' + quote(name) + ',' + quote(digest) + ');');
 }
 const values = files.map(({name,digest}) => '(' + quote(name) + ',' + quote(digest) + ')').join(',');
-lines.push("DO $guard$ BEGIN IF (SELECT count(*) FROM schema_migrations)<>14 OR EXISTS(SELECT 1 FROM (VALUES "+values+") v(name,digest) LEFT JOIN schema_migrations m ON m.migration_name=v.name WHERE m.sha256 IS DISTINCT FROM v.digest) THEN RAISE EXCEPTION 'MIGRATION_LEDGER_MISMATCH'; END IF; END $guard$;");
+lines.push("DO $guard$ BEGIN IF (SELECT count(*) FROM schema_migrations)<>15 OR EXISTS(SELECT 1 FROM (VALUES "+values+") v(name,digest) LEFT JOIN schema_migrations m ON m.migration_name=v.name WHERE m.sha256 IS DISTINCT FROM v.digest) THEN RAISE EXCEPTION 'MIGRATION_LEDGER_MISMATCH'; END IF; END $guard$;");
 lines.push('RESET ROLE;', 'SET LOCAL search_path TO public;', "SELECT 'SPORT_DB_MIGRATION_LEDGER=PASS';");
 process.stdout.write(lines.join('\n') + '\n');

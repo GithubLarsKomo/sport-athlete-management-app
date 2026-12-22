@@ -74,17 +74,20 @@ stream | atomic
 if stream | atomic; then exit 1; fi
 # Test the incremental production renderer against this disposable fixture.
 # Remove only the new, empty synthetic tables and ledger entry to emulate 013.
-sql -d sport_athlete -c "DROP TABLE public.garmin_wellness_observations, public.garmin_wellness_coverage, public.garmin_wellness_sync; DELETE FROM public.schema_migrations WHERE migration_name='014_garmin_wellness.sql';"
+sql -d sport_athlete -c "DROP TABLE public.journal_period_reviews, public.garmin_wellness_observations, public.garmin_wellness_coverage, public.garmin_wellness_sync; DELETE FROM public.schema_migrations WHERE migration_name IN ('014_garmin_wellness.sql','015_journal_period_reviews.sql');"
 [[ "$(sql -d sport_athlete -c "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" == 27 ]]
 upgrade="$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --log-driver none "$image" node scripts/render-wellness-upgrade.mjs)"
 printf '%s\n' "$upgrade" | sql -d sport_athlete | grep -qx 'SPORT_WELLNESS_MIGRATION_014=PASS'
 printf '%s\n' "$upgrade" | sql -d sport_athlete | grep -qx 'SPORT_WELLNESS_MIGRATION_014=PASS'
+review_upgrade="$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --log-driver none "$image" node scripts/render-review-upgrade.mjs)"
+printf '%s\n' "$review_upgrade" | sql -d sport_athlete | grep -qx 'SPORT_JOURNAL_REVIEW_MIGRATION_015=PASS'
+printf '%s\n' "$review_upgrade" | sql -d sport_athlete | grep -qx 'SPORT_JOURNAL_REVIEW_MIGRATION_015=PASS'
 # Independently verify the existing normal migration runner sees every hash as applied.
 sql -d postgres -c "ALTER ROLE sport_athlete_migrator LOGIN PASSWORD 'synthetic-migrator-test-only'"
 out="$(docker run --rm --network "$net" --log-driver none \
   -e NODE_ENV=development -e AUTH_MODE=dev -e DATABASE_URL=postgresql://sport_athlete_migrator:synthetic-migrator-test-only@db:5432/sport_athlete \
   "$image" node scripts/migrate.mjs)"
-grep -Fq '0 newly applied, 14 known' <<<"$out"
+grep -Fq '0 newly applied, 15 known' <<<"$out"
 sql -d postgres -c 'ALTER ROLE sport_athlete_migrator NOLOGIN'
 sql -d postgres -c "ALTER ROLE sport_athlete_app LOGIN PASSWORD 'synthetic-runtime-test-only'"
 sql -d postgres -c 'ALTER ROLE sport_athlete_migrator NOLOGIN'
