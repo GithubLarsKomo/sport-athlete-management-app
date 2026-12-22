@@ -94,6 +94,10 @@ test('full migrated PostgreSQL: actual twelve source reads through private socke
   assert.deepEqual(Object.values(inventory.candidates).flatMap(x=>x.rows.map(r=>r.digest)).sort(),currentPolicy.reviewed_digests.slice().sort());
   assert(!JSON.stringify(inventory).includes(privateNote));assert(!JSON.stringify(inventory).includes(other));
   assert.equal(inventory.wellness_series[0].metric_code,series.metric_code);
+  for(const [id,type,start,duration,hash] of [['group-parent','indoor_rowing','08:00:00',3600,'1'],['group-segment','fitnessequipment','08:10:00',600,'2']]){
+   await q("INSERT INTO activities(id,athlete_id,activity_type,started_at,duration_s,canonical_source) VALUES (?,?,?,?,?,'garmin')",[id,athlete,type,day+'T'+start+'Z',duration]);
+   await q("INSERT INTO activity_sources(id,activity_id,athlete_id,provider,raw_sha256) VALUES (?,?,?,'garmin',?)",[id+'-source',id,athlete,hash.repeat(64)]);
+  }
   const baseline=await q("SELECT (SELECT count(*) FROM athletes) AS athletes,(SELECT count(*) FROM planned_sessions) AS plans,(SELECT count(*) FROM activities) AS activities,(SELECT count(*) FROM audit_log) AS audit,(SELECT count(*) FROM goals) AS goals");
   const port=createPersonalAppPort({db:checkedDb,ownerSubject:owner,readPolicy:()=>currentPolicy,state:()=>state,clock:fixedClock,mode:'qualification'});
   bridge=createPersonalBridge({socketPath,port,readToken:()=>currentToken,mode:'qualification'});await bridge.start();
@@ -128,6 +132,15 @@ test('full migrated PostgreSQL: actual twelve source reads through private socke
   assert.equal(out.sport_get_checkin.sleep_duration_min,420);
   assert.equal(out.sport_get_wellness.observations.find(r=>r.local_date===day).value,52);
   assert.equal(out.sport_get_wellness_analytics.latest_series[0].latest.reference.mean,50);
+  const grouped=await client.callTool({name:'sport_list_activities',arguments:{...range,limit:10,view:'sessions'}});
+  assert.notEqual(grouped.isError,true);assert.equal(grouped.structuredContent.data.length,2);
+  assert.equal(grouped.structuredContent.data.find(x=>x.activity_type==='indoor_rowing').grouped_segments,1);
+  assert.equal(out.sport_list_activities.length,3);
+  const selected=await client.callTool({name:'sport_get_wellness_analytics',arguments:{days:7,through:day,view:'summary',metric_codes:['resting_hr']}});
+  assert.notEqual(selected.isError,true);assert.equal(selected.structuredContent.data.rows.length,0);
+  assert.equal(selected.structuredContent.data.weekly_series[0].weeks[0].n,7);
+  assert.equal(selected.structuredContent.data.weekly_series[0].weeks[0].mean,352/7);
+  assert.equal(selected.structuredContent.data.latest_series[0].latest.reference.mean,50);
   assert.equal(out.sport_list_performance_tests[0].metrics[0].value,440);
   assert.equal(out.sport_get_adaptation_history[0].applied_at,new Date(at).toISOString());
   assert.equal(out.sport_get_specialist_artifacts[0].artifact_type,'endurance_plan');
@@ -141,6 +154,7 @@ test('full migrated PostgreSQL: actual twelve source reads through private socke
   const original=structuredClone(currentPolicy);
   currentPolicy={...original,activity_providers:['garmin']};await rejectCode(()=>local.call('sport_list_activities',args.sport_list_activities),'SOURCE_NOT_APPROVED');
   currentPolicy={...original,wellness_series:[]};await rejectCode(()=>local.call('sport_get_wellness_analytics',args.sport_get_wellness_analytics),'SOURCE_NOT_APPROVED');
+  await rejectCode(()=>local.call('sport_get_wellness_analytics',{...args.sport_get_wellness_analytics,metric_codes:['resting_hr'],view:'summary'}),'SOURCE_NOT_APPROVED');
   currentPolicy={...original,reviewed_digests:[]};await rejectCode(()=>local.call('sport_list_performance_tests',args.sport_list_performance_tests),'SOURCE_NOT_APPROVED');
   await rejectCode(()=>local.call('sport_get_adaptation_history',args.sport_get_adaptation_history),'SOURCE_NOT_APPROVED');
   currentPolicy={...original,approved_tools:['sport_get_today']};await rejectCode(()=>local.call('sport_get_goals',{}),'INSUFFICIENT_SCOPE');

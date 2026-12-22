@@ -13,6 +13,18 @@ on:
       - 'Dockerfile'
       - 'src/persistence/mcp-read-repository.mjs'
       - '.github/workflows/sport-mcp-synthetic.yml'
+  pull_request:
+    paths:
+      - 'mcp/**'
+      - 'src/mcp-private-read-port.mjs'
+      - 'src/mcp-personal-*.mjs'
+      - 'src/persistence/mcp-personal-repository.mjs'
+      - 'src/persistence/mcp-read-repository.mjs'
+      - 'site/app/wellness-series.js'
+      - 'server.mjs'
+      - 'scripts/mcp-personal-review.mjs'
+      - 'Dockerfile'
+      - '.github/workflows/sport-mcp-synthetic.yml'
   workflow_dispatch:
 permissions:
   contents: read
