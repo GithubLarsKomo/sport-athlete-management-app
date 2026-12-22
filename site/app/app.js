@@ -281,6 +281,7 @@ function renderWeek(sessions) {
 }
 
 async function loadWeek() {
+  if(Array.from(document.querySelectorAll('.coach-note-form')).some(isDirty))return;
   try {
     const result = await api(`/api/v1/training/week-comparison?from=${encodeURIComponent(localIsoDate(weekStart))}`);
     renderWeek((result.sessions || []).map(record => record.plan));
@@ -532,7 +533,7 @@ $('#sessionForm').addEventListener('submit', async (event) => {
       })
     });
     saved($('#sessionForm'));
-    setMessage('#sessionMessage','Session gespeichert. Keine automatische Adaptation ausgelöst. Bei Bedarf unter Adaptation fortfahren.');
+    setMessage('#sessionMessage','Session gespeichert; keine automatische Adaptation ausgelöst. Bei Bedarf unter Adaptation fortfahren.');
     await load();
   } catch (error) {
     setMessage('#sessionMessage',error.message,false);

@@ -1,4 +1,4 @@
-import {saved,allowDiscard} from './workspace.js';
+import {saved,allowDiscard,markDirty} from './workspace.js';
 const $p = selector => document.querySelector(selector);
 const escp = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
@@ -393,7 +393,7 @@ $p('#performanceTestPlanForm')?.addEventListener('submit', planPerformanceTest);
 $p('#performanceProtocol')?.addEventListener('change', updateExpectedMetricOptions);
 $p('#performanceResultForm')?.addEventListener('submit', submitPerformanceResult);
 $p('#customTestProtocolForm')?.addEventListener('submit', saveCustomProtocol);
-$p('#addPerformanceStage')?.addEventListener('click', addStageEditor);
+$p('#addPerformanceStage')?.addEventListener('click', ()=>{addStageEditor();markDirty($p('#performanceResultForm'));});
 $p('#performanceTests')?.addEventListener('click', event => {
   const button = event.target.closest('.record-test-result');
   if (button) openResultEditor(button.dataset.testId);
@@ -402,6 +402,7 @@ $p('#performanceStages')?.addEventListener('click', event => {
   const button = event.target.closest('.remove-test-stage');
   if (!button) return;
   button.closest('.performance-stage-editor')?.remove();
+  markDirty($p('#performanceResultForm'));
   [...$p('#performanceStages').querySelectorAll('.performance-stage-editor')].forEach((stage,index) => {
     stage.dataset.stageNumber = String(index + 1);
     const title = stage.querySelector('.test-stage-head b');

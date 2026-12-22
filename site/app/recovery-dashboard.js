@@ -66,7 +66,9 @@ function renderCard(c,select){
 export function createRecoveryDashboard(root){
   if(!root)return {clear(){},show(){}};
   const overview=root.querySelector('[data-recovery-overview]'),grid=root.querySelector('[data-recovery-grid]'),detail=root.querySelector('[data-recovery-detail]');
+  const mobile=document.querySelector('#recoveryMobileMetric');
   let payload=null,choices={},selected='overnight_hrv';
+  mobile?.addEventListener('change',()=>{selected=mobile.value;render();});
   function render(focusId){
     if(!payload)return;
     const model=compareRecovery(payload,choices),c=model.counts;
@@ -81,6 +83,7 @@ export function createRecoveryDashboard(root){
     overview.replaceChildren(context,evidence,summary);
     const choose=(id,key)=>{choices={...choices,[id]:key};render(id);};
     const current=model.cards.find(card=>card.id===selected)||model.cards[0];
+    if(mobile){mobile.replaceChildren(...model.cards.map(c=>{const o=el('option',c.label);o.value=c.id;return o;}));mobile.value=current.id;mobile.disabled=false;}
     const buttons=model.cards.map(c=>{
       const b=el('button',undefined,'recovery-row');b.type='button';b.dataset.metric=c.id;b.dataset.state=c.state;b.setAttribute('aria-pressed',String(c.id===current.id));
       const left=el('span',undefined,'recovery-row-label');left.append(el('strong',c.label),el('small',states[c.state]));
@@ -92,7 +95,7 @@ export function createRecoveryDashboard(root){
     if(focusId){const disclosure=card.querySelector('details');if(disclosure)disclosure.open=true;card.querySelector('select')?.focus();}
   }
   return {
-    clear(message='Recovery wird geladen …'){payload=null;overview.textContent=message;grid.replaceChildren();detail.replaceChildren();},
+    clear(message='Recovery wird geladen …'){payload=null;overview.textContent=message;grid.replaceChildren();detail.replaceChildren();if(mobile){mobile.replaceChildren();mobile.disabled=true;}},
     show(data){payload=data;render();}
   };
 }

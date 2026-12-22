@@ -4,19 +4,17 @@ on:
   pull_request:
     paths:
       - 'site/index.html'
-      - 'site/app/recovery-*.js'
-      - 'site/app/wellness-*.js'
-      - 'site/app/styles.css'
+      - 'site/app/**'
       - 'tests/recovery-browser.mjs'
+      - 'tests/workspace-browser.mjs'
       - '.github/workflows/recovery-ui.yml'
   push:
     branches: [main]
     paths:
       - 'site/index.html'
-      - 'site/app/recovery-*.js'
-      - 'site/app/wellness-*.js'
-      - 'site/app/styles.css'
+      - 'site/app/**'
       - 'tests/recovery-browser.mjs'
+      - 'tests/workspace-browser.mjs'
       - '.github/workflows/recovery-ui.yml'
 
 permissions:
@@ -38,6 +36,7 @@ jobs:
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/recovery-ui/node_modules/playwright/index.mjs"
           node tests/recovery-browser.mjs
+          node tests/workspace-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

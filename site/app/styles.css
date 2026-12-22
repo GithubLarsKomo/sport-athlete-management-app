@@ -485,3 +485,7 @@ a.primary,a.secondary{display:inline-flex;align-items:center;justify-content:cen
   .more-links a{flex:1}
 }
 @media(max-width:360px){.mobile-nav a{font-size:.61rem}.recovery-grid{grid-template-columns:minmax(0,1fr)}}
+
+.recovery-mobile-picker{display:none!important}
+body:not(:has(.workspace-nav)) .shell{grid-column:1/-1}
+@media(max-width:760px){.recovery-mobile-picker{display:block!important;margin-top:12px;font-weight:700;font-size:.82rem}.recovery-mobile-picker select{min-height:44px;margin-top:5px}.recovery-detail{grid-row:1}.recovery-grid{grid-row:2}.recovery-grid .recovery-row{min-height:76px}.topbar .brand-heading{min-width:0}.workspace .pill{white-space:normal}}

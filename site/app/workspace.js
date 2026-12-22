@@ -19,6 +19,7 @@ function show(){
   }
   active=next;
 }
+document.querySelector('.skip-link')?.addEventListener('click',e=>{e.preventDefault();document.querySelector('#heading-'+route())?.focus();});
 window.addEventListener('hashchange',show);
 new MutationObserver(show).observe(document.body,{attributes:true,attributeFilter:['data-role']});
 show();
@@ -31,6 +32,7 @@ document.addEventListener('sport:draft-saved',e=>dirty.delete(e.target));
 document.addEventListener('reset',e=>dirty.delete(e.target));
 window.addEventListener('beforeunload',e=>{if([...dirty].some(el=>el.isConnected)){e.preventDefault();e.returnValue='';}});
 export const isDirty=el=>dirty.has(el);
+export function markDirty(el){if(el)dirty.add(el);}
 export function saved(el){el?.dispatchEvent(new Event('sport:draft-saved',{bubbles:true}));}
 export function allowDiscard(elements){
   const pending=Array.from(elements).filter(el=>dirty.has(el));
