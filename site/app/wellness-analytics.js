@@ -1,0 +1,77 @@
+import {sources,buildSeries,coverageSummary} from './wellness-series.js';
+const labels={resting_hr:'Ruhe-HF',min_hr:'Min. HF',max_hr:'Max. HF',overnight_hrv:'Nächtliche HRV',weekly_hrv:'HRV 7 Tage',hrv_5min_high:'HRV 5-min-Max.',sleep_duration:'Schlafdauer',deep_sleep:'Tiefschlaf',light_sleep:'Leichtschlaf',rem_sleep:'REM-Schlaf',awake:'Wach',sleep_score:'Schlafscore',avg_stress:'Ø Stress',max_stress:'Max. Stress',battery_high:'Body Battery Max.',battery_low:'Body Battery Min.',battery_last:'Body Battery zuletzt',battery_charged:'Body Battery geladen',battery_drained:'Body Battery entladen',vo2max:'VO₂max',vo2max_precise:'VO₂max (präzise)',weight:'Gewicht',bmi:'BMI',body_fat:'Körperfett',avg_spo2:'Ø SpO₂',min_spo2:'Min. SpO₂',steps:'Schritte'};
+const statuses={DATA:'Quelle mit Daten',NO_CONTENT:'204 – kein Inhalt',NOT_FOUND:'404 – nicht gefunden',NO_DATED_DATA:'Keine datierten Werte',NOT_QUERIED:'Nicht abgefragt'};
+const $=s=>document.querySelector(s);
+const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
+const svgEl=(tag,attrs={},text)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;};
+const fmt=v=>v==null?'–':v.toLocaleString('de-DE',{maximumFractionDigits:2});
+const unit=s=>s.unit==='s'?'h':s.unit;
+const convert=(v,s)=>v==null?null:s.unit==='s'?v/3600:v;
+const value=(v,s)=>v==null?'–':fmt(convert(v,s))+' '+unit(s);
+function table(headers,rows){
+  const t=el('table'),head=el('thead'),tr=el('tr');
+  for(const h of headers){const th=el('th',h);th.scope='col';tr.append(th);}
+  head.append(tr);t.append(head);
+  const b=el('tbody');for(const r of rows){const row=el('tr');for(const v of r)row.append(el('td',v));b.append(row);}t.append(b);return t;
+}
+function plot(points,s,selected){
+  const svg=svgEl('svg',{viewBox:'0 0 640 260',class:'wellness-chart',role:'img','aria-label':'Zeitreihe '+(labels[s.metric_code]||s.metric_code)+'; Tageswerte, 7-Tage-Mittel und 28-Tage-Referenz. Werte zusätzlich in Tabelle.'});
+  const vals=points.flatMap(p=>[p.value,p.rolling?.mean,p.reference?.mean]).filter(Number.isFinite).map(v=>convert(v,s));
+  if(!vals.length)return el('p','Keine eindeutigen Tageswerte für diese Messreihe.');
+  let lo=Math.min(...vals),hi=Math.max(...vals);const pad=Math.max((hi-lo)*.08,Math.abs(hi)*.02,.1);lo-=pad;hi+=pad;
+  const x=i=>54+i*570/Math.max(1,points.length-1),y=v=>218-(convert(v,s)-lo)/(hi-lo)*184;
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,yy=218-i*46;svg.append(svgEl('line',{x1:54,x2:624,y1:yy,y2:yy,class:'axis'}),svgEl('text',{x:49,y:yy+4,'text-anchor':'end'},fmt(v)));}
+  svg.append(svgEl('text',{x:54,y:20},unit(s)));
+  for(const i of [...new Set([0,Math.floor((points.length-1)/2),points.length-1])])svg.append(svgEl('text',{x:x(i),y:238,'text-anchor':i===0?'start':i===points.length-1?'end':'middle'},points[i].date));
+  const trace=(get,cls)=>{let path='',open=false;points.forEach((p,i)=>{const v=get(p);if(!Number.isFinite(v)){open=false;return;}path+=(open?' L':' M')+x(i).toFixed(2)+' '+y(v).toFixed(2);open=true;});if(path)svg.append(svgEl('path',{d:path,class:cls}));};
+  trace(p=>p.reference?.mean,'reference');trace(p=>p.rolling?.mean,'mean');trace(p=>p.value,'daily');
+  points.forEach((p,i)=>{if(p.value===null)return;const c=svgEl('circle',{cx:x(i),cy:y(p.value),r:points.length>90?1.7:3,class:'point'});c.append(svgEl('title',{},p.date+' · '+value(p.value,s)));svg.append(c);});
+  const ix=points.findIndex(p=>p.date===selected);if(ix>=0)svg.append(svgEl('line',{x1:x(ix),x2:x(ix),y1:30,y2:218,class:'selected'}));
+  const wrap=el('div');wrap.append(svg,el('p','Dunkelblau: Tag · Grün: 7-Tage-Mittel · Braun gestrichelt: 28-Tage-Referenzmittel'));return wrap;
+}
+export function initWellnessAnalytics(api){
+  const panel=$('#wellnessAnalytics');if(!panel)return;
+  const form=$('#wellnessAnalyticsRange'),select=$('#wellnessAnalyticsSource'),day=$('#wellnessAnalyticsDay'),status=$('#wellnessAnalyticsStatus'),summary=$('#wellnessAnalyticsSummary'),chart=$('#wellnessAnalyticsChart'),detail=$('#wellnessAnalyticsDetail'),rows=$('#wellnessAnalyticsTable'),coverage=$('#wellnessAnalyticsCoverage');
+  let data=null,stream=[],points=[],source=null,generation=0;
+  const clear=()=>{data=null;stream=[];points=[];source=null;select.replaceChildren();day.replaceChildren();select.disabled=day.disabled=true;summary.replaceChildren();chart.replaceChildren();detail.textContent='';rows.replaceChildren();coverage.replaceChildren();};
+  function showDay(){
+    if(!source)return;
+    const p=points.find(p=>p.date===day.value);
+    if(!p)return;
+    detail.textContent=p.date+' · '+(p.n>1?p.n+' unterschiedliche Werte: '+value(p.lo,source)+' bis '+value(p.hi,source):value(p.value,source))+' · '+(statuses[p.coverage]||p.coverage)+' · 7-Tage-Mittel: '+value(p.rolling?.mean,source)+' · Referenz: '+value(p.reference?.mean,source)+(p.reference?' ± '+value(p.reference.sd,source)+' (n='+p.reference.n+')':'');
+    chart.replaceChildren(plot(points,source,day.value));
+  }
+  function showSource(){
+    source=stream.find(s=>s.key===select.value)||null;
+    points=[];summary.replaceChildren();chart.replaceChildren();rows.replaceChildren();day.replaceChildren();detail.textContent='';day.disabled=true;
+    if(!source){chart.append(el('p','Keine Messreihen in diesem Zeitraum.'));return;}
+    points=buildSeries(data,source.key);
+    const valid=points.filter(p=>p.value!==null),last=valid.at(-1),end=points.at(-1);
+    for(const [label,v] of [['Letzter eindeutiger Wert',last?value(last.value,source)+' · '+last.date:'–'],['Eindeutige Tage',valid.length+' / '+points.length],['Mehrdeutige Tage',String(points.filter(p=>p.n>1).length)],['7-Tage-Mittel am Ende',value(end?.rolling?.mean,source)],['Referenz am Ende',value(end?.reference?.mean,source)+(end?.reference?' ± '+value(end.reference.sd,source):'')]]){
+      const card=el('div');card.append(el('span',label),el('strong',v));summary.append(card);
+    }
+    for(const p of points){const opt=el('option',p.date);opt.value=p.date;day.append(opt);}
+    day.disabled=false;day.value=end.date;
+    rows.replaceChildren(table(['Datum','Tageswert','Anzahl','Min','Max','7-Tage-Mittel','28-Tage-Mittel','Quellenstatus'],points.slice().reverse().map(p=>[p.date,value(p.value,source),String(p.n),value(p.lo,source),value(p.hi,source),value(p.rolling?.mean,source),value(p.reference?.mean,source),statuses[p.coverage]||p.coverage])));
+    showDay();
+  }
+  async function load(){
+    const n=++generation,previous=select.value;
+    const q=new URLSearchParams({days:form.elements.days.value});
+    if(form.elements.through.value)q.set('through',form.elements.through.value);
+    clear();status.textContent='Analyse wird geladen …';
+    try{
+      const payload=await api('/api/v1/wellness/analytics?'+q);
+      if(n!==generation)return;
+      data=payload;form.elements.through.value=data.through;
+      stream=sources(data.rows,data.from,data.through);
+      status.textContent=data.from+' bis '+data.through+' · '+stream.length+' Messreihen · Import bis '+(data.sync?.through_date||'–')+(data.sync?.state==='hold'?' (angehalten)':'')+'. Quellenstatus bezeichnet die letzte Familienabfrage, nicht zwingend einen einzelnen Messwert.';
+      for(const s of stream){const o=el('option',(labels[s.metric_code]||s.metric_code)+' · '+s.family+' / '+s.source_field+' / '+s.variant+' ('+s.days+' Tage)');o.value=s.key;select.append(o);}
+      select.disabled=!stream.length;if(stream.some(s=>s.key===previous))select.value=previous;
+      else{const pref=stream.find(s=>s.metric_code==='overnight_hrv')||stream.find(s=>s.metric_code==='resting_hr');if(pref)select.value=pref.key;}
+      coverage.replaceChildren(table(['Quelle','Daten','204','404','Ohne datierte Werte','Nicht abgefragt'],coverageSummary(data).map(c=>[c.family,String(c.DATA),String(c.NO_CONTENT),String(c.NOT_FOUND),String(c.NO_DATED_DATA),String(c.NOT_QUERIED)])));
+      showSource();
+    }catch{if(n===generation){clear();status.textContent='Wellness Analytics konnte nicht geladen werden.';}}
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();load();});select.addEventListener('change',showSource);day.addEventListener('change',showDay);load();
+}

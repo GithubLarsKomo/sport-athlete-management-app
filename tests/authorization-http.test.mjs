@@ -334,3 +334,22 @@ test('wellness is owner scoped and excluded from coach export',async()=>{
   });
   assert.equal(reads,2);
 });
+
+test('wellness analytics is owner-only, validates query shape and no-store',async()=>{
+  let reads=0;
+  const repo={async resolvePrincipal(identity){return {...identity,role:'coach',athleteId:null};},async coachCanAccess(){return true;},async listWellnessAnalytics(){reads++;return {};},async audit(){}};
+  await withServer(repo,async port=>{
+    const r=await fetch('http://127.0.0.1:'+port+'/api/v1/wellness/analytics',{headers:{'x-sam-target-athlete':'athlete-a'}});
+    assert.equal(r.status,403);assert.equal(reads,0);
+  });
+  const athlete={async resolvePrincipal(identity){return {...identity,role:'athlete',athleteId:'athlete-a'};},async listWellnessAnalytics(id,range){assert.equal(id,'athlete-a');reads++;return range.days==='365'?{rows:[],coverage:[]}:null;}};
+  await withServer(athlete,async port=>{
+    const url='http://127.0.0.1:'+port+'/api/v1/wellness/analytics';
+    const ok=await fetch(url+'?days=365');assert.equal(ok.status,200);assert.equal(ok.headers.get('cache-control'),'private, no-store');
+    assert.equal((await fetch(url+'?days=999')).status,400);
+    assert.equal((await fetch(url+'?days=7&days=365')).status,400);
+    assert.equal((await fetch(url+'?athlete=athlete-b')).status,400);
+    assert.equal((await fetch(url+'?days=365',{headers:{'x-sam-target-athlete':'athlete-b'}})).status,403);
+  });
+  assert.equal(reads,2);
+});

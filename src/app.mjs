@@ -222,6 +222,13 @@ export function createApplication({ config, repository }) {
           return sendJson(res, 403, { error: 'athlete_scope_forbidden' });
         }
       }
+      if (req.method === 'GET' && url.pathname === '/api/v1/wellness/analytics') {
+        if (principal.role !== 'athlete') return sendJson(res,403,{error:'wellness_owner_required'});
+        if ([...url.searchParams.keys()].some(k=>!['days','through'].includes(k))||['days','through'].some(k=>url.searchParams.getAll(k).length>1)) return sendJson(res,400,{error:'invalid_wellness_analytics_range'});
+        const data=await repository.listWellnessAnalytics(athleteId,{days:url.searchParams.get('days'),through:url.searchParams.get('through')});
+        if(!data)return sendJson(res,400,{error:'invalid_wellness_analytics_range'});
+        return sendJson(res,200,data,{'Cache-Control':'private, no-store'});
+      }
       if (req.method === 'GET' && url.pathname === '/api/v1/wellness') {
         if (principal.role !== 'athlete') return sendJson(res, 403, {error:'wellness_owner_required'});
         const data = await repository.listWellness(athleteId, {from:url.searchParams.get('from'),through:url.searchParams.get('through')});

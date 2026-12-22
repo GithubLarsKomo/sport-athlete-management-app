@@ -330,3 +330,24 @@ button{min-height:44px}
   .handoff-controls button,.proposal-import .primary{width:100%}
   .handoff-preview{max-height:340px;font-size:.68rem}
 }
+
+/* G2b: owner-only descriptive wellness analytics */
+.wellness-analytics{margin:1rem 0;padding:1rem;border:1px solid #cbd5e1;border-radius:12px;min-width:0}
+.wellness-analytics h4{margin:0 0 .75rem;font-size:1.05rem}
+.wellness-analytics label{display:block;min-width:0}
+.wellness-analytics select{width:100%;max-width:100%;text-overflow:ellipsis}
+.wellness-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:.5rem;margin:.75rem 0}
+.wellness-summary div{border:1px solid #cbd5e1;border-radius:8px;padding:.6rem;overflow-wrap:anywhere}
+.wellness-summary strong{display:block;font-size:1.15rem;color:#173652}
+.wellness-chart{width:100%;height:auto;display:block;margin:.5rem 0;overflow:visible}
+.wellness-chart .axis{stroke:#94a3b8;stroke-width:1}
+.wellness-chart text{font-size:11px;fill:#334155}
+.wellness-chart .daily{stroke:#173652;fill:none;stroke-width:1.6}
+.wellness-chart .mean{stroke:#007b72;fill:none;stroke-width:2.1}
+.wellness-chart .reference{stroke:#8b5a23;fill:none;stroke-width:1.5;stroke-dasharray:5 3}
+.wellness-chart .point{fill:#173652}
+.wellness-chart .selected{stroke:#94a3b8;stroke-width:1;stroke-dasharray:2 3}
+.wellness-table-scroll{overflow:auto;max-height:24rem;margin:.6rem 0}
+.wellness-table-scroll table{border-collapse:collapse;width:100%;font-size:.85rem}
+.wellness-table-scroll th,.wellness-table-scroll td{padding:.35rem .5rem;border-bottom:1px solid #dbe3eb;text-align:left;white-space:nowrap}
+.wellness-analytics details{margin:.75rem 0}

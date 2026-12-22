@@ -44,6 +44,13 @@ test('real PG: contiguous history, replay, shared lock, provider HOLD, export an
     const before=await wellness.listWellness(athleteId,{from:first,through:'2020-01-03'});
     assert.equal(before.observations.length,3);assert.equal(before.coverage.length,30);
     assert.equal(before.sync.through_date,'2020-01-03');
+    const analytics=await wellness.listWellnessAnalytics(athleteId,{days:'365',through:'2020-01-03'});
+    assert.equal(analytics.rows.length,3);assert.equal(analytics.coverage.length,30);
+    assert.equal(analytics.rows[0].n,1);assert.equal(analytics.rows[0].lo,50);
+    assert.equal(analytics.rows[0].hi,50);
+    assert.equal(analytics.from,'2019-01-04');assert.equal(analytics.context_from,'2018-12-07');
+    assert.equal(await wellness.listWellnessAnalytics(athleteId,{days:'366'}),null);
+    assert.equal(await wellness.listWellnessAnalytics(athleteId,{days:'7',through:'2020-02-30'}),null);
     const exp=await privacy.getAthleteDataExportSource(athleteId);
     assert.equal(exp.journal.garmin_wellness_observations.length,3);
     const coach=await privacy.getAthleteDataExportSource(athleteId,{includeWellness:false});
