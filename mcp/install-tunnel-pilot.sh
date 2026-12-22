@@ -101,7 +101,7 @@ if [[ ! -f "$HOME/.sport-pilot-initialized" ]]; then
  printf '%s\n' "$TUNNEL_ID" > "$HOME/.sport-pilot-initialized"
 fi
 [[ "$(cat "$HOME/.sport-pilot-initialized")" == "$TUNNEL_ID" ]] || { echo 'Pilot profile belongs to a different tunnel'; exit 1; }
-"$BASE/bin/tunnel-client" doctor --profile "$profile" --explain
+"$BASE/bin/tunnel-client" doctor --profile "$profile" --health.listen-addr 127.0.0.1:0 --explain
 echo 'SPORT_MCP_PILOT_DOCTOR=PASS'
 exec "$BASE/bin/tunnel-client" run --profile "$profile" --health.listen-addr 127.0.0.1:0 --health.url-file "$HOME/state/tunnel-health.url"
 START
