@@ -61,3 +61,7 @@ A failed item is a regression unless an explicit UI redesign was separately appr
 ## G2UX explicit layout redesign
 
 For the 2026-12-22 user-confirmed task-oriented concept, [the scoped G2UX brief](docs/design/g2ux/frontend-design-brief.md) replaces the old layout freeze for this implementation only. The Sport palette/asset family and binding product purpose remain unchanged. Future branding-only work must preserve the newly accepted layout; until its exact rendered revision is accepted this is an implementation candidate, not an accepted reference template.
+
+## G2UX.4 umbrella branding overlay
+
+The approved original Dr. Komorowski Sport figure and wordmark identify the umbrella brand in the existing header. Distinct product app icons remain in their product-specific role. See [brand alignment](docs/design/g2ux/brand-alignment.md). This explicitly supersedes only the previous header mark requirement; all layout and palette guards remain binding.
