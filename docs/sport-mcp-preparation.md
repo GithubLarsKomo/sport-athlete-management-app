@@ -1,6 +1,6 @@
 # Sport Journal MCP — preparation and release contract
 
-Status: PROPOSED / PREPARATION ONLY  
+Status: MCP.1–2 PASS_SYNTHETIC_ONLY / PRODUCTION NOT ENABLED  
 As of: 2026-12-22  
 Inspected application revision: `637ca426c96ff45050ed51327f97de526d74d3ab`  
 Owner: Sport Athlete Management App (operational data/API); Skillz (sport-science reasoning and canonical plan contracts).
@@ -87,4 +87,32 @@ For read-only tools, business-table mutations are forbidden. Minimal redacted se
 
 ## 7. Preparation disposition
 
-MCP.0: repository audit and draft architecture/tool inventory prepared; client, provider and host feasibility remain pending. MCP.1–6: NOT_RUN. No live operations, secrets, patient/athlete data, credentials, DNS, connector installation, schema changes or deployment are authorized by this document. This draft is not proof of functional or security acceptance. Review scope and then implement the synthetic read-only candidate.
+MCP.0: repository audit and architecture prepared; actual client/provider/host feasibility remains pending. MCP.1–2: PASS_SYNTHETIC_ONLY, as qualified below. MCP.3–6: NOT_RUN. No live data, credentials, DNS, connector installation, schema changes or deployment are authorized by this document.
+
+## 8. MCP.1–2 implementation and evidence — 2026-12-22
+
+User authorized the isolated read-only implementation and synthetic qualification. [Draft PR #62](https://github.com/GithubLarsKomo/sport-athlete-management-app/pull/62) remains separate from the parallel Garmin/wellness work. Exact tested source commit: [3d6b3ca79d53744adf9ecadc6eb404fe7e11e960](https://github.com/GithubLarsKomo/sport-athlete-management-app/commit/3d6b3ca79d53744adf9ecadc6eb404fe7e11e960). Dedicated [GitHub Actions run 51030352252, job 157552500141](https://github.com/GithubLarsKomo/sport-athlete-management-app/actions/runs/51030352252/job/157552500141) completed successfully; 12/12 test groups passed, including actual official SDK client/server Streamable HTTP discovery and calls to all 12 tools, strict input/output schemas, matching structured and text representations, existing Sport HTTP routes exercised against the same invented fixture repository, real Berlin calendar boundaries/DST, shared wellness analytics, classified performance test/staged lactate metrics and adaptation applied-state lookup. This is not a real PostgreSQL or provider integration test.
+
+Implementation:
+- [mcp/catalog.mjs](../mcp/catalog.mjs): 12 exact stable tool names, strict input/output schemas and read-only annotations.
+- [mcp/read-port.mjs](../mcp/read-port.mjs): fixed repository read operations and synthetic lineage policy; minimized projections; shared `site/app/wellness-series.js` and `src/domain/performance-tests.mjs` logic. No new reasoning engine. Wellness retains exact series identity, coverage, prior 28-day context, 7-day rolling and preceding 28-day reference statistics; ambiguous grouped samples remain gaps. Performance metrics retain measured/derived/estimated classification and stage number. Applied adaptation state is read from existing lookup shape. Explicit bound failures/truncation, no arbitrary SQL/URL/path or writes.
+- [mcp/synthetic-server.mjs](../mcp/synthetic-server.mjs): disabled by default, non-production-only, loopback-only, explicit local synthetic public key, official TypeScript MCP SDK stateless Streamable HTTP, fresh transport per request. JOSE EdDSA verification of fixed synthetic issuer/audience/type/expiry/not-before/scopes, non-provisioning owner lookup, revocation recheck and no session-ID reuse. Reject spoofed headers, origins, extra keys, duplicate JSON object keys including escaped equivalents, invalid UTF-8/oversized or excessively nested request bodies. No external provider connections.
+- [mcp/test/qualification.test.mjs](../mcp/test/qualification.test.mjs) and [mcp/test/source-parity.test.mjs](../mcp/test/source-parity.test.mjs): 12 test groups; no actual athlete data; all cross-identity/coach/inactive, preview/maintenance, restricted/missing synthetic provenance, schema, bounds, mid-read revocation and payload minimization cases asserted. Tests use synthetic repository and principal, not the live Authentik session.
+- Separate locked npm package. Initial SDK 1.30.0 and Zod 4.1.13 passed functional tests but npm audit found high-severity issues (run 51029003468); replaced with SDK 1.32.3 and Zod 4.6.7, JOSE 6.1.3. Committed lock SHA256 `16e060c57589a4b8b6554e0b3ab982223da045960dfa2dc0175848f7902b9f45`; final run installed exact committed lock using npm ci and npm audit --omit=dev --audit-level=low reported 0 vulnerabilities at that time. This is not a future security guarantee.
+
+Reproduction from the candidate commit with Node 22 and authorized npm registry access:
+
+```bash
+npm ci --ignore-scripts --no-audit --no-fund
+cd mcp
+npm ci --ignore-scripts --no-audit --no-fund
+npm test
+npm audit --omit=dev --audit-level=low
+```
+
+Local HTTP startup is explicitly synthetic only: set `SPORT_MCP_SYNTHETIC=true` and `SPORT_MCP_SYNTHETIC_PUBLIC_KEY_FILE` to an authorized local Ed25519 SPKI public key; run `npm start` in mcp/. It binds a random loopback port and does not issue tokens or contact any provider. Test suite generates ephemeral keys and short-lived synthetic tokens in memory. Never reuse synthetic token issuer or trust for productive authentication.
+
+Bounded scope: all 12 tools work with fixtures, but the live data path is deliberately absent. A real principal lookup must not call the existing auto-provisioning resolvePrincipal path; source egress allowlists must be approved and implemented at the application boundary, and private service authorization or in-process binding must be qualified. The existing performance-test repository has a limit but no date-range query; the synthetic `listPerformanceTestsInRange` port requires a real bounded implementation and PostgreSQL tests before live release. Specialist v1 exposes only allowed metadata (P1 endurance_plan, strength_power_plan, recovery_state; P2 environment_adjustment, training_music_profile); sensitive psychology and mental-health classes and all artifact bodies remain excluded. Plan/goal free text and sensitive journal notes are withheld. Wellness analytics rejects excessive results rather than computing from a silently truncated context. The 256 KiB output bound is not a promise that every 365-day real-data query will fit. Synthetic issuer verification is not OAuth discovery/consent/Authentik qualification. No production service, endpoint, connection, schema or data changes.
+
+Next: MCP.3–4: implement the narrowly scoped private live-source adapter in the application, keep live egress disabled, qualify actual OAuth/Authentik and real MCP client using synthetic data on an isolated candidate. MCP.5 is a separately approved owner-only real-data release after source-specific permission and normal runtime/recovery acceptance. No MCP write or provider sync tools.
+
