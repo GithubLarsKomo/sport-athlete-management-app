@@ -19,8 +19,8 @@ const PLAN_FIELDS='id,athlete_id,local_date::text,session_type,planned_duration_
 const ASSESSMENT_FIELDS='id,athlete_id,protocol_id,protocol_version,protocol_snapshot_json,modality,status,scheduled_at,performed_at,device,result_json,performed_by_subject';
 const DECISION_FIELDS='id,athlete_id,decision_json,input_snapshot_json,applied_at';
 const ARTIFACT_FIELDS='id,athlete_id,artifact_type,artifact_version,generated_at,payload_json,provenance_json,reasoning_run_id';
-export async function lookupPersonalOwner(conn,subject,expectedAthlete){
- const [p]=await conn.query('SELECT p.auth_subject,p.role,p.athlete_id,p.active,a.active AS athlete_active,a.auth_subject AS athlete_subject FROM app_principals p JOIN athletes a ON a.id=p.athlete_id WHERE p.auth_subject=? LIMIT 1',[subject]);
+export async function lookupPersonalOwner(conn,subject,expectedAthlete,{lock=false}={}){
+ const [p]=await conn.query('SELECT p.auth_subject,p.role,p.athlete_id,p.active,a.active AS athlete_active,a.auth_subject AS athlete_subject FROM app_principals p JOIN athletes a ON a.id=p.athlete_id WHERE p.auth_subject=? LIMIT 1'+(lock?' FOR SHARE OF p,a':''),[subject]);
  if(!p||p.auth_subject!==subject||p.athlete_subject!==subject||p.role!=='athlete'||p.active!==true||p.athlete_active!==true||p.athlete_id!==expectedAthlete)return null;
  return {subject,role:'athlete',athleteId:expectedAthlete,active:true,owner:true};
 }

@@ -1,6 +1,6 @@
 // Shared typed projections. The personal application boundary must supply an independent approved-source policy.
 // This module has no database, network, or provider imports.
-import { TOOLS,PORT_MODES,outputSchema,localDate,shiftDate,berlinMidnight } from './catalog.mjs';
+import { TOOLS,PORT_MODES,outputSchema,localDate,shiftDate,berlinMidnight,toolCount } from './catalog.mjs';
 import { sources,buildSeries,sourceKey } from '../site/app/wellness-series.js';
 import { groupActivitySessions, weeklyWellness } from './analytics.mjs';
 import { validatePerformanceTestResult } from '../src/domain/performance-tests.mjs';
@@ -68,7 +68,7 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
     const limitations=[profile.limitation,'free_text_excluded',...(mode==='synthetic'?[]:['source_policy_applied'])];
     const setRows=(rows,limit,map)=>{({data,truncated}=wrap(rows,limit,map));};
     switch(name){
-      case 'sport_get_status':data={mode,live_data:profile.live,tool_count:12};break;
+      case 'sport_get_status':data={mode,live_data:profile.live,tool_count:toolCount(mode)};break;
       case 'sport_get_today':{
         range=isoRange(today,today);
         const r=await repository.getTodaySession(athlete,today);if(r){requireApproved(r);requireDay(day(r.local_date),range);}data=plan(r);break;

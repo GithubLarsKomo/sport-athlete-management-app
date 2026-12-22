@@ -16,7 +16,9 @@ const policySchema=z.strictObject({
  activity_providers:unique(z.enum(['manual','garmin','concept2','rp3']),4),
  wellness_series:unique(z.strictObject({family:tag,variant:tag,source_field:tag,metric_code:tag,unit}),80),
  wellness_coverage_families:unique(tag,40),
- reviewed_digests:unique(z.string().regex(/^[a-f0-9]{64}$/),10000)
+ reviewed_digests:unique(z.string().regex(/^[a-f0-9]{64}$/),10000),
+ // Independent local release of AI-written journal records. Existing v1 policies stay read-only.
+ review_access:z.enum(['none','read','write']).default('none')
 });
 export function validatePersonalPolicy(value){
  const p=policySchema.safeParse(value);

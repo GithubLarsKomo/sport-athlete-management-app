@@ -2,9 +2,9 @@ import { createServer,request } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { chmod, lstat } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { TOOLS,outputSchema } from './catalog.mjs';
+import { toolsForMode,outputSchema } from './catalog.mjs';
 import { Denial } from './read-port.mjs';
-const safeCodes=new Set(['UNKNOWN_TOOL','INVALID_ARGUMENTS','DISABLED','FORBIDDEN','INSUFFICIENT_SCOPE','SOURCE_NOT_APPROVED','SOURCE_LIMIT','SOURCE_SCHEMA_INVALID','RESPONSE_LIMIT','ARTIFACT_CLASS_DISABLED','TIMEOUT','UNAUTHORIZED','INTERNAL_ERROR']);
+const safeCodes=new Set(['UNKNOWN_TOOL','INVALID_ARGUMENTS','DISABLED','FORBIDDEN','INSUFFICIENT_SCOPE','SOURCE_NOT_APPROVED','SOURCE_LIMIT','SOURCE_SCHEMA_INVALID','RESPONSE_LIMIT','ARTIFACT_CLASS_DISABLED','TIMEOUT','UNAUTHORIZED','INTERNAL_ERROR','REVISION_CONFLICT','IDEMPOTENCY_CONFLICT']);
 export const safePersonalError=e=>e instanceof Denial&&safeCodes.has(e.code)?e.code:'INTERNAL_ERROR';
 const deny=code=>{throw new Denial(code);};
 const tokenValid=t=>typeof t==='string'&&/^[a-f0-9]{64}$/.test(t);
@@ -14,8 +14,9 @@ async function boundedJSON(stream,max){
  for await(const x of stream){size+=x.length;if(size>max)deny('RESPONSE_LIMIT');chunks.push(x);}
  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}catch{deny('INVALID_ARGUMENTS');}
 }
-function validCall(body){
- return body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===2&&Object.hasOwn(body,'name')&&Object.hasOwn(body,'args')&&typeof body.name==='string'&&Object.hasOwn(TOOLS,body.name)&&TOOLS[body.name].input.safeParse(body.args).success;
+function validCall(body,mode){
+ const tools=toolsForMode(mode);
+ return body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===2&&Object.hasOwn(body,'name')&&Object.hasOwn(body,'args')&&typeof body.name==='string'&&Object.hasOwn(tools,body.name)&&tools[body.name].input.safeParse(body.args).success;
 }
 // Unix domain socket only; this handler is never mounted on the public app listener.
 export function createPersonalBridge({socketPath,port,readToken,mode='personal'}){
@@ -33,8 +34,8 @@ export function createPersonalBridge({socketPath,port,readToken,mode='personal'}
   const timer=setTimeout(()=>res.destroy(),15000);
   try{
    const body=await boundedJSON(req,16384);
-   if(!validCall(body))deny('INVALID_ARGUMENTS');
-   const result=outputSchema(body.name,{mode}).safeParse(await port.call(body.name,body.args));
+   if(!validCall(body,mode))deny('INVALID_ARGUMENTS');
+   const result=outputSchema(body.name,{mode}).safeParse(await port.call(body.name,body.args,{authorizeWrite:()=>equal(t,readToken())}));
    if(!result.success)deny('SOURCE_SCHEMA_INVALID');
    if(!equal(t,readToken()))deny('UNAUTHORIZED');
    if(Buffer.byteLength(JSON.stringify(result.data))>256*1024)deny('RESPONSE_LIMIT');
@@ -58,7 +59,7 @@ export function createPersonalBridgeClient({socketPath,readToken,mode='personal'
  if(!socketPath?.startsWith('/')||!['personal','qualification'].includes(mode)||typeof readToken!=='function')throw Error('private Unix socket required');
  return Object.freeze({
   async call(name,args){
-   if(!validCall({name,args}))deny('INVALID_ARGUMENTS');
+   if(!validCall({name,args},mode))deny('INVALID_ARGUMENTS');
    const token=readToken();if(!tokenValid(token))deny('DISABLED');
    const data=JSON.stringify({name,args});if(Buffer.byteLength(data)>16384)deny('INVALID_ARGUMENTS');
    const result=await new Promise((resolve,reject)=>{

@@ -6,7 +6,7 @@ export function createPersonalSupervisor({start,report=()=>{},delayMs=2000}){
   if(stopped||bridge||pending)return pending;
   pending=(async()=>{
    try{
-    const candidate=await start();
+    const candidate=await Promise.resolve().then(start);
     if(stopped){await candidate?.close();return;}
     if(candidate){bridge=candidate;publish('READY');}
    }catch(e){
