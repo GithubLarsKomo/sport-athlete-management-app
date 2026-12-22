@@ -351,3 +351,38 @@ button{min-height:44px}
 .wellness-table-scroll table{border-collapse:collapse;width:100%;font-size:.85rem}
 .wellness-table-scroll th,.wellness-table-scroll td{padding:.35rem .5rem;border-bottom:1px solid #dbe3eb;text-align:left;white-space:nowrap}
 .wellness-analytics details{margin:.75rem 0}
+
+/* G2b.3 — recovery evidence board, existing Sport product family. */
+.recovery-dashboard{padding:1rem 0 1.2rem;margin:.5rem 0 1.1rem;border-bottom:1px solid var(--sam-border);min-width:0}
+.recovery-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.recovery-heading h4{font-size:1.28rem;margin:.25rem 0 .4rem}
+.recovery-note{font-size:.75rem;color:var(--sam-text-muted);border:1px solid var(--sam-border);padding:.25rem .55rem;border-radius:6px}
+.recovery-evidence{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:.7rem 0}
+.recovery-evidence>div{background:var(--sam-surface-subtle);padding:.65rem;border-radius:8px;min-width:0}
+.recovery-evidence span,.recovery-stats dt{display:block;color:var(--sam-text-muted);font-size:.75rem}
+.recovery-evidence strong{display:block;font-size:1.35rem;font-variant-numeric:tabular-nums;color:var(--sport-navy)}
+.recovery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;margin:.8rem 0}
+.recovery-metric{border:1px solid var(--sam-border);border-radius:11px;padding:.8rem;min-width:0;background:var(--sport-white)}
+.recovery-metric-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.35rem;flex-wrap:wrap}
+.recovery-metric h5{margin:0;font-size:.95rem;line-height:1.35}
+.recovery-state{font-size:.72rem;color:var(--sam-text-muted);font-weight:650}
+.recovery-metric[data-state="above"] .recovery-state,.recovery-metric[data-state="below"] .recovery-state{color:var(--sport-navy);text-decoration:underline;text-underline-offset:2px}
+.recovery-value{margin:.5rem 0 .2rem;color:var(--sport-navy);font-weight:800;font-size:1.45rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.recovery-spark{display:block;width:100%;height:auto;margin:.5rem 0}
+.recovery-spark text{fill:var(--sam-text-muted);font-size:10px}
+.recovery-band{fill:#e2ebf0}
+.recovery-baseline{stroke:#64748b;stroke-width:1;stroke-dasharray:3 3}
+.recovery-week-divider{stroke:#94a3b8;stroke-width:1;stroke-dasharray:2 3}
+.recovery-trace{fill:none;stroke:var(--sport-navy);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.recovery-dot{fill:var(--sport-navy)}
+.recovery-stats,.recovery-days{display:grid;gap:.35rem;margin:.55rem 0}
+.recovery-stats>div,.recovery-days>div{display:grid;gap:.15rem;padding:.2rem 0;border-bottom:1px solid var(--sam-border)}
+.recovery-stats dd,.recovery-days dd{margin:0;font-size:.78rem;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.recovery-days{max-height:14rem;overflow:auto}
+.recovery-days dt{font-size:.73rem;color:var(--sam-text-muted)}
+.recovery-source summary,.recovery-method summary{font-size:.8rem;font-weight:700;cursor:pointer}
+.recovery-source select{margin:.4rem 0;min-height:40px}
+.recovery-method p{font-size:.8rem;line-height:1.5;color:var(--sam-text-muted)}
+.wellness-detail-heading{margin-top:1rem}
+@media(max-width:980px){.recovery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.recovery-grid{grid-template-columns:minmax(0,1fr)}.recovery-evidence{grid-template-columns:minmax(0,1fr)}.recovery-evidence>div{display:flex;align-items:center;justify-content:space-between;gap:.6rem}}
