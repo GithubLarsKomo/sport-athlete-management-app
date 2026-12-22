@@ -1,5 +1,6 @@
-// Synthetic repository contract only. This module has no database, network, or provider imports.
-import { TOOLS,outputSchema,localDate,shiftDate,berlinMidnight } from './catalog.mjs';
+// Shared typed projections. The personal application boundary must supply an independent approved-source policy.
+// This module has no database, network, or provider imports.
+import { TOOLS,PORT_MODES,outputSchema,localDate,shiftDate,berlinMidnight } from './catalog.mjs';
 import { sources,buildSeries,sourceKey } from '../site/app/wellness-series.js';
 import { validatePerformanceTestResult } from '../src/domain/performance-tests.mjs';
 export class Denial extends Error {
@@ -16,11 +17,11 @@ const checkin=r=>r==null?null:Object.fromEntries(['local_date','sleep_duration_m
 const source=r=>({local_date:day(r.local_date),family:r.family,variant:r.variant,source_field:r.source_field,metric_code:r.metric_code,unit:r.unit});
 const cov=r=>({local_date:day(r.local_date),family:r.family,status:r.status});
 const safeList=(v,max=4001)=>{if(!Array.isArray(v)||v.length>max)deny('SOURCE_LIMIT');return v;};
-function performanceMetrics(r){
+function performanceMetrics(r,requireApproved){
   if(r.result===null)return [];
   if(validatePerformanceTestResult(r.result,r.protocol).length)deny('SOURCE_SCHEMA_INVALID');
   const entries=[];
-  const add=(map,stage)=>{for(const [code,x] of Object.entries(map??{})){fixtureLineage(x);entries.push({code,value:x.value,unit:x.unit,measurement_class:x.measurement_class,stage_number:stage});}};
+  const add=(map,stage)=>{for(const [code,x] of Object.entries(map??{})){requireApproved(x);entries.push({code,value:x.value,unit:x.unit,measurement_class:x.measurement_class,stage_number:stage});}};
   add(r.result.metrics,null);for(const stage of r.result.stages??[])add(stage.metrics,stage.stage_number);
   return safeList(entries,120);
 }
@@ -31,19 +32,25 @@ function fixtureLineage(r){
 function sourceProviders(s){
   if(!Array.isArray(s)||!s.length||s.some(x=>x.provider!=='synthetic-approved'))deny('SOURCE_NOT_APPROVED');
 }
-function wrapRows(rows,limit,map){
+function wrapRows(rows,limit,map,requireApproved){
   safeList(rows);
-  return {data:rows.slice(0,limit).map(r=>{fixtureLineage(r);return map(r);}),truncated:rows.length>limit};
+  return {data:rows.slice(0,limit).map(r=>{requireApproved(r);return map(r);}),truncated:rows.length>limit};
 }
 function isoRange(from,through){return {from,through};}
 function requireDay(value,range){if(typeof value!=='string'||value<range.from||value>range.through)deny('SOURCE_SCHEMA_INVALID');}
 function requireInstant(value,range){if(value==null)deny('SOURCE_SCHEMA_INVALID');requireDay(localDate(value),range);}
 function hasData(data){return data!==null&&(!Array.isArray(data)||data.length>0)&&(!(data.observations||data.rows)||(data.observations??data.rows).length>0);}
-export function createReadPort({repository,lookupPrincipal,state,clock=()=>new Date()}){
+export function createReadPort({repository,lookupPrincipal,state,clock=()=>new Date(),mode='synthetic',sourcePolicy}){
+  const profile=PORT_MODES[mode];
+  if(!profile||(mode!=='synthetic'&&(!sourcePolicy||typeof sourcePolicy.assertRow!=='function'||typeof sourcePolicy.assertProviders!=='function'||typeof sourcePolicy.assertCanonical!=='function'))||(mode==='synthetic'&&sourcePolicy!==undefined))throw Error('explicit mode and source policy required');
+  const requireApproved=mode==='synthetic'?fixtureLineage:sourcePolicy.assertRow;
+  const requireProviders=mode==='synthetic'?sourceProviders:sourcePolicy.assertProviders;
+  const requireCanonical=mode==='synthetic'?(source=>{if(source!=='synthetic-approved')deny('SOURCE_NOT_APPROVED');}):sourcePolicy.assertCanonical;
+  const wrap=(rows,limit,map)=>wrapRows(rows,limit,map,requireApproved);
   if(!repository||typeof lookupPrincipal!=='function'||typeof state!=='function')throw Error('fixture dependencies required');
   async function authorize(claims,scope){
     const status=state();
-    if(status?.mode!=='synthetic'||status?.enabled!==true||status?.appStatus!=='active'||status?.preview!==false||status?.maintenance!==false)deny('DISABLED');
+    if(status?.mode!==mode||status?.enabled!==true||status?.appStatus!=='active'||status?.preview!==false||status?.maintenance!==false)deny('DISABLED');
     const principal=await lookupPrincipal(claims.sub);
     if(!principal||principal.active!==true||principal.role!=='athlete'||principal.subject!==claims.sub||principal.owner!==true||!principal.athleteId)deny('FORBIDDEN');
     if(scope&&!claims.scopes.includes(scope))deny('INSUFFICIENT_SCOPE');
@@ -57,13 +64,13 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
     const athlete=await authorize(claims,t.scope);
     const now=clock(),today=localDate(now);
     let range=null,data=null,truncated=false,sourceAsOf=null;
-    const limitations=['synthetic_only','free_text_excluded'];
-    const setRows=(rows,limit,map)=>{({data,truncated}=wrapRows(rows,limit,map));};
+    const limitations=[profile.limitation,'free_text_excluded',...(mode==='synthetic'?[]:['source_policy_applied'])];
+    const setRows=(rows,limit,map)=>{({data,truncated}=wrap(rows,limit,map));};
     switch(name){
-      case 'sport_get_status':data={mode:'synthetic',live_data:false,tool_count:12};break;
+      case 'sport_get_status':data={mode,live_data:profile.live,tool_count:12};break;
       case 'sport_get_today':{
         range=isoRange(today,today);
-        const r=await repository.getTodaySession(athlete,today);if(r){fixtureLineage(r);requireDay(day(r.local_date),range);}data=plan(r);break;
+        const r=await repository.getTodaySession(athlete,today);if(r){requireApproved(r);requireDay(day(r.local_date),range);}data=plan(r);break;
       }
       case 'sport_get_training_week':{
         range=isoRange(args.from,shiftDate(args.from,6));
@@ -72,43 +79,43 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
       case 'sport_get_week_comparison':{
         range=isoRange(args.from,shiftDate(args.from,6));
         const r=await repository.getWeekComparison(athlete,args.from);
-        fixtureLineage(r);const rows=[...safeList(r.sessions,200),...safeList(r.unplanned,200)];
+        requireApproved(r);const rows=[...safeList(r.sessions,200),...safeList(r.unplanned,200)];
         setRows(rows,100,x=>{
-          if(x.actual){fixtureLineage(x.actual);if(x.actual.activity_id)sourceProviders(x.actual.provenance?.activity_sources);}
-          if(x.plan)requireDay(day(x.plan.local_date),range);else if(x.actual)requireInstant(x.actual.started_at,range);else deny('SOURCE_SCHEMA_INVALID');
+          if(x.actual){requireApproved(x.actual);if(x.actual.activity_id)requireProviders(x.actual.provenance?.activity_sources);}
+          if(x.plan){if(mode!=='synthetic')requireApproved(x.plan);requireDay(day(x.plan.local_date),range);}else if(x.actual)requireInstant(x.actual.started_at,range);else deny('SOURCE_SCHEMA_INVALID');
           return {plan:plan(x.plan),actual:actual(x.actual)};
         });break;
       }
       case 'sport_list_activities':{
         range=isoRange(args.from,args.through);
         const rows=await repository.listJournal(athlete,{from:berlinMidnight(args.from),to:berlinMidnight(shiftDate(args.through,1)),limit:args.limit+1});
-        setRows(rows,args.limit,r=>{requireInstant(r.started_at,range);sourceProviders(r.sources);if(r.canonical_source!=='synthetic-approved')deny('SOURCE_NOT_APPROVED');return {started_at:iso(r.started_at),activity_type:r.activity_type,duration_s:num(r.duration_s),distance_m:num(r.distance_m),source:r.canonical_source};});break;
+        setRows(rows,args.limit,r=>{requireInstant(r.started_at,range);requireProviders(r.sources);requireCanonical(r.canonical_source);return {started_at:iso(r.started_at),activity_type:r.activity_type,duration_s:num(r.duration_s),distance_m:num(r.distance_m),source:r.canonical_source};});break;
       }
       case 'sport_get_checkin':{
-        range=isoRange(today,today);const r=await repository.getTodayCheckin(athlete,today);if(r){fixtureLineage(r);requireDay(day(r.local_date),range);}data=checkin(r);break;
+        range=isoRange(today,today);const r=await repository.getTodayCheckin(athlete,today);if(r){requireApproved(r);requireDay(day(r.local_date),range);}data=checkin(r);break;
       }
       case 'sport_get_wellness':{
         if(args.through>=today)deny('INVALID_ARGUMENTS');
         range=isoRange(args.from,args.through);
-        const r=await repository.listWellness(athlete,args);fixtureLineage(r);
-        const obs=wrapRows(r.observations,500,x=>{requireDay(day(x.local_date),range);return {...source(x),value:num(x.value),imported_at:iso(x.imported_at)};});
-        const c=wrapRows(r.coverage,500,x=>{requireDay(day(x.local_date),range);return cov(x);});data={observations:obs.data,coverage:c.data};truncated=obs.truncated||c.truncated;
+        const r=await repository.listWellness(athlete,args);requireApproved(r);
+        const obs=wrap(r.observations,500,x=>{requireDay(day(x.local_date),range);return {...source(x),value:num(x.value),imported_at:iso(x.imported_at)};});
+        const c=wrap(r.coverage,500,x=>{requireDay(day(x.local_date),range);return cov(x);});data={observations:obs.data,coverage:c.data};truncated=obs.truncated||c.truncated;
         sourceAsOf=iso(r.sync?.updated_at);break;
       }
       case 'sport_get_wellness_analytics':{
         if(args.through&&args.through>=today)deny('INVALID_ARGUMENTS');
-        const r=await repository.listWellnessAnalytics(athlete,{days:String(args.days),through:args.through??null});fixtureLineage(r);
+        const r=await repository.listWellnessAnalytics(athlete,{days:String(args.days),through:args.through??null});requireApproved(r);
         range=isoRange(r.from,r.through);
         if(r.through>=today||(args.through&&r.through!==args.through)||r.from!==shiftDate(r.through,1-args.days)||r.context_from!==shiftDate(r.from,-28))deny('SOURCE_SCHEMA_INVALID');
         const context=isoRange(r.context_from,r.through);
         const seen=new Set(),coverageSeen=new Set();
-        const rows=wrapRows(r.rows,4000,x=>{
+        const rows=wrap(r.rows,4000,x=>{
           requireDay(day(x.local_date),context);const lo=num(x.lo),hi=num(x.hi),n=integer(x.n);
           if(!Number.isInteger(n)||n<1||!Number.isFinite(lo)||!Number.isFinite(hi)||lo>hi||(n===1&&lo!==hi))deny('SOURCE_SCHEMA_INVALID');
           const row={...source(x),n,lo,hi,representative:n===1&&lo===hi?lo:null};
           const key=sourceKey(row)+'|'+row.local_date;if(seen.has(key))deny('SOURCE_SCHEMA_INVALID');seen.add(key);return row;
         });
-        const c=wrapRows(r.coverage,4000,x=>{requireDay(day(x.local_date),range);const row=cov(x),key=row.family+'|'+row.local_date;if(coverageSeen.has(key))deny('SOURCE_SCHEMA_INVALID');coverageSeen.add(key);return row;});
+        const c=wrap(r.coverage,4000,x=>{requireDay(day(x.local_date),range);const row=cov(x),key=row.family+'|'+row.local_date;if(coverageSeen.has(key))deny('SOURCE_SCHEMA_INVALID');coverageSeen.add(key);return row;});
         if(rows.truncated||c.truncated)deny('SOURCE_LIMIT');
         const analytics={...range,rows:rows.data,coverage:c.data};
         const streams=sources(analytics.rows,range.from,range.through);
@@ -122,16 +129,16 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
         // Explicit range-aware repository contract. Existing live listPerformanceTests lacks a range filter;
         // the production adapter must implement and qualify this port before enabling the tool.
         const rows=await repository.listPerformanceTestsInRange(athlete,{from:berlinMidnight(args.from),to:berlinMidnight(shiftDate(args.through,1)),limit:args.limit+1});
-        setRows(rows,args.limit,r=>{requireInstant(r.scheduled_at,range);return {protocol_id:r.protocol_id,protocol_version:integer(r.protocol_version),modality:r.modality,status:r.status,scheduled_at:iso(r.scheduled_at),performed_at:iso(r.performed_at),metrics:performanceMetrics(r)};});break;
+        setRows(rows,args.limit,r=>{requireInstant(r.scheduled_at,range);return {protocol_id:r.protocol_id,protocol_version:integer(r.protocol_version),modality:r.modality,status:r.status,scheduled_at:iso(r.scheduled_at),performed_at:iso(r.performed_at),metrics:performanceMetrics(r,requireApproved)};});break;
       }
       case 'sport_get_adaptation_history':{
         const rows=safeList(await repository.getAdaptationHistory(athlete,args.limit+1));
         truncated=rows.length>args.limit;data=[];
         for(const r of rows.slice(0,args.limit)){
-          fixtureLineage(r);
+          requireApproved(r);
           if(typeof r.adaptation_decision_id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/.test(r.adaptation_decision_id))deny('SOURCE_SCHEMA_INVALID');
           const record=await repository.getAdaptationById(athlete,r.adaptation_decision_id);
-          fixtureLineage(record);
+          requireApproved(record);
           data.push({decision_id:r.adaptation_decision_id,generated_at:iso(r.generated_at),decision_level:r.decision_level,action:r.action,safety_state:r.safety_state,applied_at:iso(record.applied_at)});
         }break;
       }
@@ -148,8 +155,8 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
     if(await authorize(claims,t.scope)!==athlete)deny('FORBIDDEN');
     if(truncated)limitations.push('bounded_result');
     if(!sourceAsOf&&name!=='sport_get_status')limitations.push('no_source_checkpoint');
-    const result={schema_version:1,as_of:now.toISOString(),range,data,coverage:{status:truncated?'partial':hasData(data)?'data':'empty',truncated},provenance:{mode:'synthetic',source:'sport_journal_fixture',source_as_of:sourceAsOf},limitations};
-    const parsedResult=outputSchema(name).safeParse(result);
+    const result={schema_version:1,as_of:now.toISOString(),range,data,coverage:{status:truncated?'partial':hasData(data)?'data':'empty',truncated},provenance:{mode:profile.mode,source:profile.source,source_as_of:sourceAsOf},limitations};
+    const parsedResult=outputSchema(name,{mode}).safeParse(result);
     if(!parsedResult.success)deny('SOURCE_SCHEMA_INVALID');
     if(Buffer.byteLength(JSON.stringify(parsedResult.data),'utf8')>256*1024)deny('RESPONSE_LIMIT');
     return parsedResult.data;
