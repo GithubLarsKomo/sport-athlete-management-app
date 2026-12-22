@@ -29,7 +29,7 @@ const assessment = obj({protocol_id:tag,protocol_version:count,modality:tag,stat
 const decision = obj({generated_at:time,decision_level:tag,action:tag,safety_state:tag,applied_at:nullable(time)});
 const specialist = obj({artifact_type:tag,artifact_version:count,generated_at:time});
 const goal = obj({goal_type:tag,target_value:nullable(number),target_unit:nullable(tag),target_date:nullable(date),priority:count,status:tag});
-const artifactType = z.enum(['endurance','strength_power','recovery']);
+const artifactType = z.enum(['endurance_plan','strength_power_plan','recovery_state','environment_adjustment','training_music_profile']);
 const tool = (description,scope,input,data)=>Object.freeze({description,scope,input,data});
 export const TOOLS = Object.freeze({
   sport_get_status:tool('Synthetic capability status; no athlete data.',null,empty,obj({mode:z.literal('synthetic'),live_data:z.literal(false),tool_count:z.literal(12)})),
