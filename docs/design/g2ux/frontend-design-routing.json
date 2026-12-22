@@ -1,0 +1,30 @@
+{
+  "status": "shaping-review-required",
+  "identity": "sport-komorowski",
+  "formats": [
+    "web-app",
+    "mobile-app",
+    "dashboard"
+  ],
+  "archetypes": [
+    "task-stack",
+    "workspace",
+    "list-detail",
+    "time-series",
+    "comparative-table"
+  ],
+  "sourceRevision": "483ec225bbe5de9a4f02d5b52a34f997c3e75f9b",
+  "skillzAuthority": "69cd274ef612e30b57800206f348f10264f61aa1",
+  "contextFormatCandidate": {
+    "revision": "d65a973a3e4575dcc79d6af12b60bc784133c12e",
+    "pr": 408,
+    "releaseStatus": "draft"
+  },
+  "productAuthority": "PRODUCT.md",
+  "designAuthority": "DESIGN.md / DESIGN-TEMPLATE.md",
+  "brand": "sport-performance@1.3.0",
+  "brandAndContextGate": "baseline-verified-from-source; revised UI contrast and exact render pending",
+  "visualCompletion": "prototype-reviewed; production not accepted",
+  "artcraft": "native job not performed; MCP session terminated; HTML probe",
+  "next": "Confirm design brief; implement G2UX then review rendered states and fix/re-render."
+}
