@@ -24,7 +24,11 @@ const checkin = obj({local_date:date,sleep_duration_min:nullable(count),sleep_qu
 const source = {local_date:date,family:tag,variant:tag,source_field:tag,metric_code:tag,unit:tag};
 const observation = obj({...source,value:nullable(number),imported_at:nullable(time)});
 const aggregate = obj({...source,n:count,lo:nullable(number),hi:nullable(number),representative:nullable(number)});
-const coverage = obj({local_date:date,family:tag,status:tag});
+const coverageStatus=z.enum(['DATA','NO_CONTENT','NOT_FOUND','NO_DATED_DATA','NOT_QUERIED']);
+const coverage = obj({local_date:date,family:tag,status:coverageStatus});
+const stats=obj({mean:number,sd:z.number().nonnegative(),n:count});
+const analyticsPoint=obj({date,value:nullable(number),n:count,lo:nullable(number),hi:nullable(number),coverage:coverageStatus,rolling:nullable(stats),reference:nullable(stats)});
+const latestSeries=obj({metric_code:tag,unit:tag,family:tag,variant:tag,source_field:tag,days:count,latest:analyticsPoint});
 const assessment = obj({protocol_id:tag,protocol_version:count,modality:tag,status:tag,scheduled_at:nullable(time),performed_at:nullable(time),metrics:arr(obj({code:tag,value:nullable(number),unit:tag}),40)});
 const decision = obj({generated_at:time,decision_level:tag,action:tag,safety_state:tag,applied_at:nullable(time)});
 const specialist = obj({artifact_type:tag,artifact_version:count,generated_at:time});
@@ -39,7 +43,7 @@ export const TOOLS = Object.freeze({
   sport_list_activities:tool('Canonical activities in inclusive Berlin dates, at most 50; no raw provider data.',SCOPES[0],range(366,{limit:z.number().int().min(1).max(50)}),arr(activity,50)),
   sport_get_checkin:tool('Owner-authorized subjective check-in, no free text.',SCOPES[1],empty,nullable(checkin)),
   sport_get_wellness:tool('Authorized descriptive wellness values, at most 31 dates, exact source identities.',SCOPES[1],range(31),obj({observations:arr(observation,500),coverage:arr(coverage,500)})),
-  sport_get_wellness_analytics:tool('Descriptive grouped values and coverage; no readiness score or recommendation.',SCOPES[1],obj({days:z.union([z.literal(7),z.literal(28),z.literal(90),z.literal(365)]),through:date.optional()}),obj({rows:arr(aggregate,4000),coverage:arr(coverage,4000)})),
+  sport_get_wellness_analytics:tool('Descriptive grouped values and coverage; no readiness score or recommendation.',SCOPES[1],obj({days:z.union([z.literal(7),z.literal(28),z.literal(90),z.literal(365)]),through:date.optional()}),obj({context_from:date,rows:arr(aggregate,4000),coverage:arr(coverage,4000),latest_series:arr(latestSeries,80)})),
   sport_list_performance_tests:tool('Date-bounded performance test summaries; no notes.',SCOPES[2],range(366,{limit:z.number().int().min(1).max(50)}),arr(assessment,50)),
   sport_get_adaptation_history:tool('Recorded decisions only, not a new recommendation.',SCOPES[3],obj({limit:z.number().int().min(1).max(20)}),arr(decision,20)),
   sport_get_specialist_artifacts:tool('Approved synthetic specialist artifact metadata; sensitive psychology excluded.',SCOPES[3],obj({layer:z.enum(['P1','P2']),type:artifactType.optional()}),arr(specialist,20)),
