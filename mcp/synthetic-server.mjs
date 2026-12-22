@@ -51,7 +51,7 @@ export function createSyntheticServer({enabled=false,publicKey,deps=createFixtur
     if(req.url!=='/mcp'){respond(res,404,'NOT_FOUND');return;}
     const addr=http.address();
     const host=addr&&typeof addr==='object'?'127.0.0.1:'+addr.port:'';
-    if(req.headers.host!==host||req.headers.origin!==undefined||Object.keys(req.headers).some(h=>!allowedHeaders.has(h))||req.rawHeaders.filter((h,i)=>i%2===0&&h.toLowerCase()==='authorization').length!==1){
+    if(req.headers.host!==host||req.headers.origin!==undefined||Object.keys(req.headers).some(h=>!allowedHeaders.has(h))||req.rawHeaders.filter((h,i)=>i%2===0&&h.toLowerCase()==='authorization').length>1){
       respond(res,400,'INVALID_REQUEST_HEADERS');return;
     }
     if(req.method!=='POST'){res.setHeader('allow','POST');respond(res,405,'METHOD_NOT_ALLOWED');return;}
