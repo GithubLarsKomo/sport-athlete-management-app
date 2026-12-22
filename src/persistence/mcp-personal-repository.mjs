@@ -52,7 +52,12 @@ export function createPersonalRepository(conn,{ownerSubject,athleteId,policy,clo
  const plans=async(from,to)=>rowLimit(await query('SELECT '+PLAN_FIELDS+' FROM planned_sessions WHERE athlete_id=? AND local_date BETWEEN ? AND ? ORDER BY local_date,planned_start,id LIMIT 201',[athleteId,from,to]),200);
  const assessments=async({from,to,limit})=>query('SELECT '+ASSESSMENT_FIELDS+' FROM performance_tests WHERE athlete_id=? AND scheduled_at>=?::timestamptz AND scheduled_at<?::timestamptz ORDER BY scheduled_at DESC,created_at DESC,id DESC LIMIT ?',[athleteId,from,to,limit]);
  const decisions=async limit=>query('SELECT '+DECISION_FIELDS+' FROM adaptation_decisions WHERE athlete_id=? ORDER BY created_at DESC,id DESC LIMIT ?',[athleteId,limit]);
- const artifacts=async()=>query('SELECT DISTINCT ON (artifact_type) '+ARTIFACT_FIELDS+' FROM specialist_artifacts WHERE athlete_id=? AND artifact_type IN (?,?,?,?,?) ORDER BY artifact_type,artifact_version DESC',[athleteId,...ARTIFACT_TYPES]);
+ const artifacts=async({layer,type})=>{
+  const allowed=layer==='P1'?ARTIFACT_TYPES.slice(0,3):ARTIFACT_TYPES.slice(3);
+  const types=type?allowed.filter(x=>x===type):allowed;
+  if(!types.length)deny('ARTIFACT_CLASS_DISABLED');
+  return query('SELECT DISTINCT ON (artifact_type) '+ARTIFACT_FIELDS+' FROM specialist_artifacts WHERE athlete_id=? AND artifact_type IN ('+types.map(()=>'?').join(',')+') ORDER BY artifact_type,artifact_version DESC',[athleteId,...types]);
+ };
  const repository={
   async getTodaySession(a,d){own(a);local('local_plan');const [r]=await query('SELECT '+PLAN_FIELDS+" FROM planned_sessions WHERE athlete_id=? AND local_date=? AND status IN ('planned','modified') ORDER BY planned_start,id LIMIT 1",[a,d]);return r?mark(r):null;},
   async getWeekSessions(a,d){own(a);local('local_plan');return (await plans(d,shiftDate(d,6))).map(mark);},
@@ -133,8 +138,8 @@ export function createPersonalRepository(conn,{ownerSubject,athleteId,policy,clo
   async getAdaptationById(a,id){
    own(a);const [r]=await query('SELECT '+DECISION_FIELDS+' FROM adaptation_decisions WHERE athlete_id=? AND id=?',[a,id]);if(!r)return null;reviewed('decision',r);return mark({applied_at:r.applied_at});
   },
-  async getLatestSpecialistArtifacts(a){
-   own(a);return (await artifacts()).map(r=>{reviewed('specialist',r);return mark(r);});
+  async getLatestSpecialistArtifacts(a,args){
+   own(a);return (await artifacts(args)).map(r=>{reviewed('specialist',r);return mark(r);});
   },
   async getGoals(a){
    own(a);local('local_goal');
