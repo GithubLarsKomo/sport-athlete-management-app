@@ -2,6 +2,7 @@ import {fetchConcept2Results} from '../domain/concept2-client.mjs';
 import {normalizeConcept2Result} from '../domain/activity-import.mjs';
 const fail=(code,statusCode=409)=>{throw Object.assign(new Error(code),{statusCode});};
 const cursorTime=d=>d.toISOString().slice(0,19).replace('T',' ');
+const timestampMs=v=>v instanceof Date?v.getTime():Date.parse(v);
 function parseCursor(value){
   if(typeof value!=='string'||!/^\d{4}-\d\d-\d\d(?: \d\d:\d\d:\d\d)?$/.test(value))fail('concept2_cursor_invalid',400);
   const full=value.length===10?value+' 00:00:00':value;
@@ -48,7 +49,7 @@ export async function runConcept2Sync({db,createRepository,athleteId,actor=athle
       const [oldSource]=await conn.query("SELECT raw_sha256,source_started_at,source_ended_at FROM activity_sources WHERE athlete_id=? AND provider='concept2' AND external_activity_id=?",[athleteId,incoming.externalActivityId]);
       if(!oldSource)continue;
       if(String(oldSource.raw_sha256).trim()!==incoming.rawSha256)issues.changed_source++;
-      if(Date.parse(oldSource.source_started_at)!==Date.parse(incoming.startedAt)||Date.parse(oldSource.source_ended_at)!==Date.parse(incoming.endedAt))issues.legacy_timestamp++;
+      if(timestampMs(oldSource.source_started_at)!==timestampMs(incoming.startedAt)||timestampMs(oldSource.source_ended_at)!==timestampMs(incoming.endedAt))issues.legacy_timestamp++;
     }
     const hasIssues=Object.values(issues).some(Boolean);
     if(mode==='probe'||hasIssues)return {status:hasIssues?'HOLD':'PASS',fetched:results.length,qualified:normalized.length,issues,checkpoint_present:!!stored,cursor_advanced:false};
