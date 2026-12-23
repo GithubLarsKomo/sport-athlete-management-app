@@ -26,9 +26,12 @@ function iso(value) {
 }
 
 function c2Date(result) {
-  if (result.date_utc) return iso(`${String(result.date_utc).replace(' ', 'T')}Z`);
-  if (result.date) return iso(`${String(result.date).replace(' ', 'T')}Z`);
-  return null;
+  // Logbook date is workout END, not start. Never label an unzoned date UTC.
+  const text=result.date_utc;
+  if(typeof text!=='string'||!/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d{1,3})?Z?$/.test(text))return null;
+  const normalized=text.replace(' ','T').replace(/Z?$/,'Z');
+  const end=iso(normalized);
+  return end&&end.slice(0,10)===text.slice(0,10)?end:null;
 }
 
 function endFrom(startedAt, durationS) {
@@ -63,8 +66,14 @@ function activityTypeFromSport(sport, subSport) {
 export function normalizeConcept2Result(result) {
   if (!result || typeof result !== 'object') throw Object.assign(new Error('invalid_concept2_result'), { statusCode: 400 });
   if (result.id == null) throw Object.assign(new Error('concept2_result_id_required'), { statusCode: 400 });
-  const startedAt = c2Date(result);
-  const durationS = number(result.time) == null ? null : Number(result.time) / 10;
+  const endedAt = c2Date(result);
+  const work=number(result.time),rest=number(result.rest_time);
+  if(!endedAt)throw Object.assign(new Error('concept2_utc_end_required'),{statusCode:400});
+  if(!Number.isSafeInteger(work)||work<=0||work>8640000|| (rest!==null&&(!Number.isSafeInteger(rest)||rest<0||rest>8640000)) ||
+    (rest===null&&/interval/i.test(String(result.workout_type||''))))
+    throw Object.assign(new Error('concept2_duration_unqualified'),{statusCode:400});
+  const durationS=work/10, elapsedS=(work+(rest??0))/10;
+  const startedAt=new Date(Date.parse(endedAt)-elapsedS*1000).toISOString();
   const distanceM = number(result.distance);
   const heart = result.heart_rate || {};
   const intervals = result.workout?.intervals || result.workout?.splits || [];
@@ -73,7 +82,7 @@ export function normalizeConcept2Result(result) {
     externalActivityId: String(result.id),
     activityType: ROWING_TYPES.has(String(result.type || '').toLowerCase()) ? 'indoor_rowing' : activityTypeFromSport(result.type),
     startedAt,
-    endedAt: endFrom(startedAt, durationS),
+    endedAt,
     durationS,
     distanceM,
     rawSha256: sha256(stableJson(result)),
@@ -81,7 +90,11 @@ export function normalizeConcept2Result(result) {
       duration_s: durationS,
       distance_m: distanceM,
       avg_hr_bpm: firstNumber(heart.average, result.average_heart_rate),
-      max_hr_bpm: firstNumber(heart.maximum, result.max_heart_rate),
+      max_hr_bpm: firstNumber(heart.max, heart.maximum, result.max_heart_rate),
+      elapsed_s: elapsedS,
+      rest_duration_s: rest===null?null:rest/10,
+      rest_distance_m: number(result.rest_distance),
+      timestamp_basis: 'provider_end_utc_minus_work_and_reported_rest',
       avg_power_w: firstNumber(result.average_watts, result.avg_watts, result.watts),
       stroke_rate_spm: firstNumber(result.stroke_rate),
       stroke_count: firstNumber(result.stroke_count),

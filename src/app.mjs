@@ -13,7 +13,6 @@ import { buildAthleteSnapshot } from './domain/athlete-snapshot.mjs';
 import { produceSpecialistArtifacts } from './domain/specialist-producer.mjs';
 import { normalizeAnySpecialistArtifact, specialistDescriptor, specialistTypesForLayer } from './domain/specialist-registry.mjs';
 import { normalizeConcept2Result, normalizeFileImport } from './domain/activity-import.mjs';
-import { fetchConcept2Results } from './domain/concept2-client.mjs';
 import { validateCustomProtocol, validatePerformanceTestPlan, validatePerformanceTestResult } from './domain/performance-tests.mjs';
 import { buildAdaptationHandoff, proposalToAdaptationDecision, validateAdaptationProposal } from './domain/adaptation-handoff.mjs';
 import { buildAthleteDataExport } from './domain/data-export.mjs';
@@ -62,10 +61,6 @@ function coachActionAllowed(method, pathname) {
 
 function localDate() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-}
-
-function concept2CursorTime(date) {
-  return new Date(date).toISOString().slice(0, 19).replace('T', ' ');
 }
 
 function concept2Linked(config, athleteId) {
@@ -350,31 +345,9 @@ export function createApplication({ config, repository }) {
       if (req.method === 'POST' && url.pathname === '/api/v1/import/concept2/sync') {
         if (!config.concept2?.accessToken) return sendJson(res, 503, { error: 'concept2_not_configured' });
         if (!concept2Linked(config, athleteId)) return sendJson(res, 403, { error: 'concept2_not_linked_to_athlete' });
-        const syncStarted = new Date();
-        const explicitFrom = url.searchParams.get('from');
-        const storedCursor = await repository.getImportCursor(athleteId, 'concept2');
-        const updatedAfter = explicitFrom || storedCursor || null;
-        const results = await fetchConcept2Results({
-          baseUrl: config.concept2.baseUrl,
-          accessToken: config.concept2.accessToken,
-          updatedAfter,
-          timeoutMs: config.concept2.timeoutMs
-        });
-        const dispositions = { created: 0, auto_merged: 0, exact_duplicate: 0, review: 0 };
-        const failures = [];
-        for (const result of results) {
-          try {
-            const imported = await repository.ingestActivity(athleteId, normalizeConcept2Result(result), identity.subject);
-            dispositions[imported.disposition] = (dispositions[imported.disposition] || 0) + 1;
-          } catch (error) {
-            failures.push({ id: result?.id ?? null, error: error.message });
-          }
-        }
-        if (!failures.length) {
-          const overlapCursor = concept2CursorTime(new Date(syncStarted.getTime() - 120000));
-          await repository.setImportCursor(athleteId, 'concept2', overlapCursor);
-        }
-        return sendJson(res, failures.length ? 207 : 200, { fetched: results.length, dispositions, failures, cursor_advanced: !failures.length });
+        if(config.personal?.enabled&&!config.concept2.expectedUserId)return sendJson(res,409,{error:'concept2_owner_required'});
+        const result=await repository.syncConcept2({athleteId,actor:identity.subject,config:config.concept2,explicitFrom:url.searchParams.get('from')});
+        return sendJson(res,result.status==='PASS'?200:409,result.status==='PASS'?result:{...result,error:'concept2_review_required'});
       }
 
       if (req.method === 'GET' && url.pathname === '/api/v1/journal') {

@@ -96,6 +96,7 @@ export function loadConfig() {
     concept2: {
       baseUrl: env('CONCEPT2_BASE_URL', 'https://log.concept2.com'),
       accessToken: env('CONCEPT2_ACCESS_TOKEN', ''),
+      expectedUserId: env('CONCEPT2_USER_ID', '') || null,
       athleteId: env('CONCEPT2_ATHLETE_ID', nodeEnv === 'production' ? '' : devUserId),
       timeoutMs: Number(env('CONCEPT2_TIMEOUT_MS', '10000'))
     }
