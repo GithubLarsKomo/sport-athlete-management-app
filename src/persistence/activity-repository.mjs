@@ -1,3 +1,4 @@
+import {runConcept2Sync} from './concept2-sync.mjs';
 import { randomUUID } from 'node:crypto';
 import { activityTypesCompatible, canonicalFromSources, matchActivity } from '../domain/activity-import.mjs';
 import { normalizeDeviationReasons, validateSessionSubjective } from '../domain/journal.mjs';
@@ -639,6 +640,10 @@ export function createActivityRepository(db) {
           VALUES (?, ?, 'activity.merged', 'activity', ?, ?::text::jsonb)`, [athleteId, actor, targetActivityId, JSON.stringify({ merged_activity_id: duplicateActivityId })]);
         return this.getJournalActivity(athleteId, targetActivityId, conn);
       });
+    },
+
+    async syncConcept2(options) {
+      return runConcept2Sync({...options,db,createRepository:createActivityRepository});
     },
 
     async getImportCursor(athleteId, provider, key = 'updated_after') {
