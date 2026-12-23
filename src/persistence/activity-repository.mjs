@@ -222,7 +222,8 @@ export function createActivityRepository(db) {
         }
 
         const candidates = await conn.query(`SELECT id, activity_type, started_at, ended_at, duration_s, distance_m, canonical_source,
-          EXISTS (SELECT 1 FROM activity_sources s WHERE s.activity_id=activities.id AND s.provider='garmin') AS has_garmin_source
+          EXISTS (SELECT 1 FROM activity_sources s WHERE s.activity_id=activities.id AND s.provider='garmin') AS has_garmin_source,
+          EXISTS (SELECT 1 FROM activity_sources s WHERE s.activity_id=activities.id AND s.provider='concept2') AS has_concept2_source
           FROM activities WHERE athlete_id=?
           AND started_at BETWEEN (?::timestamptz - INTERVAL '15 minutes') AND (?::timestamptz + INTERVAL '15 minutes')
           ORDER BY ABS(EXTRACT(EPOCH FROM (started_at - ?::timestamptz))) ASC LIMIT 12`,
@@ -236,6 +237,8 @@ export function createActivityRepository(db) {
         }
 
         if (incoming.garminCloudId && best?.match.classification === 'auto_merge' && (plausible > 1 || best.candidate.has_garmin_source)) best.match.classification = 'review';
+        // Distinct Logbook IDs must not collapse into one source or an ambiguous session.
+        if (incoming.provider === 'concept2' && best?.match.classification === 'auto_merge' && (plausible > 1 || candidates.length === 12 || best.candidate.has_concept2_source)) best.match.classification = 'review';
         let activityId;
         let disposition;
         if (best?.match.classification === 'auto_merge') {

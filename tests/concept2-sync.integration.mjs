@@ -33,4 +33,8 @@ test('Concept2 shared transaction: probe, bootstrap, exact replay, conflict and 
     await assert.rejects(repo.syncConcept2({...opts,mode:'daily'}),/sync_busy/);
   });
   assert.deepEqual(await snapshot(),saved);
+  const separate=await repo.syncConcept2({...opts,mode:'daily',fetchResults:async()=>[{...row,id:124}]});
+  assert.equal(separate.status,'PASS');assert.equal(separate.dispositions.review,1);
+  const [distinct]=await db.query("SELECT COUNT(DISTINCT activity_id)::int AS n FROM activity_sources WHERE athlete_id=? AND provider='concept2'",[athleteId]);
+  assert.equal(distinct.n,2);
 });

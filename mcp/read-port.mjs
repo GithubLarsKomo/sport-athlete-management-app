@@ -104,7 +104,7 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
         range=isoRange(today,today);const r=await repository.getTodayCheckin(athlete,today);if(r){requireApproved(r);requireDay(day(r.local_date),range);}data=checkin(r);break;
       }
       case 'sport_get_wellness':{
-        if(args.through>=today)deny('INVALID_ARGUMENTS');
+        if(args.through>today)deny('INVALID_ARGUMENTS');
         range=isoRange(args.from,args.through);
         const r=await repository.listWellness(athlete,args);requireApproved(r);
         const obs=wrap(r.observations,500,x=>{requireDay(day(x.local_date),range);return {...source(x),value:num(x.value),imported_at:iso(x.imported_at)};});
@@ -112,10 +112,10 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
         sourceAsOf=iso(r.sync?.updated_at);break;
       }
       case 'sport_get_wellness_analytics':{
-        if(args.through&&args.through>=today)deny('INVALID_ARGUMENTS');
+        if(args.through&&args.through>today)deny('INVALID_ARGUMENTS');
         const r=await repository.listWellnessAnalytics(athlete,{days:String(args.days),through:args.through??null,...(args.metric_codes?{metric_codes:args.metric_codes}:{})});requireApproved(r);
         range=isoRange(r.from,r.through);
-        if(r.through>=today||(args.through&&r.through!==args.through)||r.from!==shiftDate(r.through,1-args.days)||r.context_from!==shiftDate(r.from,-28))deny('SOURCE_SCHEMA_INVALID');
+        if(r.through>today||(args.through&&r.through!==args.through)||r.from!==shiftDate(r.through,1-args.days)||r.context_from!==shiftDate(r.from,-28))deny('SOURCE_SCHEMA_INVALID');
         const context=isoRange(r.context_from,r.through);
         const seen=new Set(),coverageSeen=new Set();
         // Bound by 80 authorized exact streams across target and reference windows.
@@ -168,7 +168,9 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
     if(await authorize(claims,t.scope)!==athlete)deny('FORBIDDEN');
     if(truncated)limitations.push('bounded_result');
     if(!sourceAsOf&&name!=='sport_get_status')limitations.push('no_source_checkpoint');
-    const result={schema_version:1,as_of:now.toISOString(),range,data,coverage:{status:truncated?'partial':hasData(data)?'data':'empty',truncated},provenance:{mode:profile.mode,source:profile.source,source_as_of:sourceAsOf},limitations};
+    // Current Berlin day is an as-of snapshot, never a completed day. Keep empty distinct from zero and partial distinct from truncation.
+    const currentWellnessDay=(name==='sport_get_wellness'||name==='sport_get_wellness_analytics')&&range?.through===today;
+    const result={schema_version:1,as_of:now.toISOString(),range,data,coverage:{status:truncated?'partial':hasData(data)?(currentWellnessDay?'partial':'data'):'empty',truncated},provenance:{mode:profile.mode,source:profile.source,source_as_of:sourceAsOf},limitations};
     const schema=outputSchema(name,{mode});
     const wellness=name==='sport_get_wellness_analytics';
     const auto=wellness&&(args.view??'auto')==='auto';
