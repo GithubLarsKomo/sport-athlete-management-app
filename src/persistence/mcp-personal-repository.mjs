@@ -103,7 +103,7 @@ export function createPersonalRepository(conn,{ownerSubject,athleteId,policy,clo
    if(audit?.actor_subject!==ownerSubject)deny();return mark(json(r.payload_json));
   },
   async listWellness(a,{from,through}){
-   own(a);provider('garmin');if(through>=localDate(clock()))deny('INVALID_ARGUMENTS');
+   own(a);provider('garmin');if(through>localDate(clock()))deny('INVALID_ARGUMENTS');
    const [sync]=await query('SELECT updated_at FROM garmin_wellness_sync WHERE athlete_id=?',[a]);
    const observations=await query('SELECT local_date::text,family,variant,source_field,metric_code,unit,value,imported_at FROM garmin_wellness_observations WHERE athlete_id=? AND local_date BETWEEN ? AND ? ORDER BY local_date DESC,family,variant,source_field,value LIMIT 501',[a,from,through]);
    const coverage=await query('SELECT local_date::text,family,status FROM garmin_wellness_coverage WHERE athlete_id=? AND local_date BETWEEN ? AND ? ORDER BY local_date DESC,family LIMIT 501',[a,from,through]);
@@ -112,8 +112,10 @@ export function createPersonalRepository(conn,{ownerSubject,athleteId,policy,clo
   async listWellnessAnalytics(a,{days,through,metric_codes}){
    own(a);provider('garmin');
    const [sync]=await query('SELECT through_date::text,updated_at FROM garmin_wellness_sync WHERE athlete_id=?',[a]);
-   const today=localDate(clock());through=through??sync?.through_date??shiftDate(today,-1);
-   if(through>=today)deny('INVALID_ARGUMENTS');
+   const today=localDate(clock());
+   // Preserve the completed-day default; explicitly requested today is a partial snapshot.
+   through=through??(sync?.through_date===today?shiftDate(today,-1):sync?.through_date)??shiftDate(today,-1);
+   if(through>today)deny('INVALID_ARGUMENTS');
    const from=shiftDate(through,1-Number(days)),context_from=shiftDate(from,-28);
    // Match canonical grouped source identities; share the existing buildSeries projection.
    const rowLimit=80*(Number(days)+28)+1;
