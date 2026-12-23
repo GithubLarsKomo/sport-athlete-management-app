@@ -51,6 +51,30 @@ test('Berlin day boundaries across both DST transitions; missing data is not zer
   assert.equal(out.coverage.status,'empty');assert.deepEqual(out.data,[]);
   assert.deepEqual(deps.calls.at(-1).args,{from:'2026-10-24T22:00:00.000Z',to:'2026-10-25T23:00:00.000Z',limit:2});
 });
+test('wellness current Berlin day is a bounded partial snapshot, empty is not zero, future denied',async()=>{
+  // After Berlin midnight but before UTC midnight: current date must be 22 Dec.
+  const deps=createFixtureDependencies({now:'2026-12-21T23:30:00Z'}),port=createReadPort(deps);
+  const today='2026-12-22',future='2026-12-23';
+  const empty=await port.call('sport_get_wellness',{from:today,through:today},actor);
+  assert.deepEqual(empty.range,{from:today,through:today});
+  assert.deepEqual(empty.coverage,{status:'empty',truncated:false});
+  assert.deepEqual(empty.data.observations,[]);
+  const mixed=await port.call('sport_get_wellness',{from:'2026-12-21',through:today},actor);
+  assert.deepEqual(mixed.coverage,{status:'partial',truncated:false});
+  assert.equal(mixed.data.observations[0].local_date,'2026-12-21');
+  for(const view of ['full','summary','auto']){
+    const a=await port.call('sport_get_wellness_analytics',{days:7,through:today,view},actor);
+    assert.deepEqual(a.coverage,{status:'partial',truncated:false});
+    assert.equal(a.range.through,today);
+    assert.equal(a.data.latest_series[0].latest.value,null);
+    assert(outputSchema('sport_get_wellness_analytics').safeParse(a).success);
+  }
+  const closed=await port.call('sport_get_wellness_analytics',{days:7},actor);
+  assert.equal(closed.range.through,'2026-12-21');
+  assert.equal(closed.coverage.status,'data');
+  await denied(port.call('sport_get_wellness',{from:today,through:future},actor),'INVALID_ARGUMENTS');
+  await denied(port.call('sport_get_wellness_analytics',{days:7,through:future},actor),'INVALID_ARGUMENTS');
+});
 test('fail closed on invalid input, target override, unknown tool, wrong scope, coach, inactive and preview/maintenance',async()=>{
   const {deps,port}=fixture();
   const cases=[
@@ -58,7 +82,7 @@ test('fail closed on invalid input, target override, unknown tool, wrong scope, 
     ['sport_list_activities',{...range,limit:'10'}],['sport_list_activities',{...range,limit:51}],
     ['sport_list_activities',{from:'2026-12-21',through:'2026-12-20',limit:1}],
     ['sport_get_wellness',{from:'2026-01-01',through:'2026-12-21'}],
-    ['sport_get_wellness',{from:'2026-12-21',through:'2026-12-22'}],
+    ['sport_get_wellness',{from:'2026-12-21',through:'2026-12-23'}],
     ['sport_get_wellness_analytics',{days:8}],['sport_get_wellness_analytics',{days:7,through:'2026-12-23'}],
     ['sport_get_specialist_artifacts',{layer:'P2',type:'mental_health_routing'}],
     ['sport_list_performance_tests',{...range,limit:0}],['sport_get_adaptation_history',{limit:21}]
