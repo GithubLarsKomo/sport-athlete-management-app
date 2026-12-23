@@ -87,3 +87,19 @@ test('weekly summaries do not combine source identities, context or ambiguous sa
   assert.deepEqual(out.find(x=>x.source_field==='s').weeks,[{from:'2026-12-15',through,n:1,mean:1,min:1,max:1}]);
   assert.equal(out.find(x=>x.source_field==='other').weeks[0].mean,3);
 });
+
+test('74-stream 90/365-day windows preserve all source identities under 256 KiB with declared compaction',async()=>{
+ const deps=createFixtureDependencies(),port=createReadPort(deps);largeFixture(deps);
+ for(const days of [90,365]){
+  const r=await port.call('sport_get_wellness_analytics',{days,through,view:'summary'},actor);
+  assert(outputSchema('sport_get_wellness_analytics').safeParse(r).success);
+  assert.equal(r.data.latest_series.length,74);
+  const streams=r.data.weekly_series??r.data.period_series;
+  assert.equal(streams.length,74);assert.equal(r.data.rows.length,0);
+  assert(Buffer.byteLength(JSON.stringify(r))<=256*1024);
+  const first=streams.find(x=>x.metric_code==='metric_0'),buckets=first.weeks??first.periods;
+  assert.equal(buckets.reduce((n,x)=>n+x.n,0),days-1);
+  assert.equal(buckets.at(-1).through,through);
+  if(r.data.coverage_summary)assert.equal(r.data.coverage_summary[0].DATA,days);
+ }
+});

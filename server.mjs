@@ -9,24 +9,23 @@ import { createPerformanceTestRepository } from './src/persistence/performance-t
 import { createDataExportRepository } from './src/persistence/data-export-repository.mjs';
 
 import { createWellnessRepository } from './src/persistence/wellness-repository.mjs';
+import { createPersonalSupervisor } from './src/mcp-personal-supervisor.mjs';
+import { createJournalReviewRepository } from './src/persistence/journal-review-repository.mjs';
 
 const config = loadConfig();
 const db = createDatabase(config);
-const repository = Object.assign(createRepository(db), createP1Repository(db), createActivityRepository(db), createPerformanceTestRepository(db), createDataExportRepository(db), createWellnessRepository(db));
+const repository = Object.assign(createRepository(db), createP1Repository(db), createActivityRepository(db), createPerformanceTestRepository(db), createDataExportRepository(db), createWellnessRepository(db),createJournalReviewRepository(db));
 const handler = createApplication({ config, repository });
 
 // Optional dedicated personal MCP listener; the public HTTP handler is unchanged.
-let personalBridge = null;
-if (process.env.SAM_MCP_PERSONAL_ENABLED === 'true') {
-  try {
-    const { startPersonalRuntime } = await import('./src/mcp-personal-runtime.mjs');
-    personalBridge = await startPersonalRuntime({ config, db });
-    console.log('SPORT_MCP_PERSONAL_LISTENER=READY');
-  } catch {
-    // Fail closed only for MCP; never expose a fallback route or break the existing web app.
-    console.error('SPORT_MCP_PERSONAL_LISTENER=HOLD');
-  }
-}
+const personalSupervisor=createPersonalSupervisor({
+ start:async()=>{
+  const {startPersonalRuntime}=await import('./src/mcp-personal-runtime.mjs');
+  return startPersonalRuntime({config,db});
+ },
+ report:state=>console.log('SPORT_MCP_PERSONAL_LISTENER='+state)
+});
+if(process.env.SAM_MCP_PERSONAL_ENABLED==='true')await personalSupervisor.start();
 const server = createServer(handler);
 server.listen(config.port, '0.0.0.0', () => {
   console.log(`Sport Athlete Management listening on 0.0.0.0:${config.port}`);
@@ -35,7 +34,7 @@ server.listen(config.port, '0.0.0.0', () => {
 async function shutdown(signal) {
   console.log(`Received ${signal}; shutting down.`);
   server.close(async () => {
-    if (personalBridge) await personalBridge.close().catch(() => {});
+    await personalSupervisor.close().catch(() => {});
     await db.close().catch(() => {});
     process.exit(0);
   });

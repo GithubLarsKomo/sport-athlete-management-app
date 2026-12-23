@@ -128,6 +128,18 @@
     </section>
     <section class="workspace" id="view-journal" data-view="journal" hidden aria-labelledby="heading-journal">
       <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-journal" tabindex="-1">Journal</h2><p class="muted">Absolvierte Einheiten, Quellen und subjektive Bewertung.</p></div></div>
+    <section class="card" id="journalReviewPanel" data-owner-only hidden>
+      <div class="section-head"><div><p class="eyebrow">TRAININGSREFLEXION</p><h3>Tages- und Wochenreviews</h3><p class="muted">KI-gestützte Auswertung und Empfehlung. Keine automatische Planänderung.</p></div></div>
+      <form id="journalReviewFilter">
+        <label>Von <input name="from" type="date" required></label>
+        <label>Bis <input name="through" type="date" required></label>
+        <label>Zeitraum <select name="kind"><option value="">Alle</option><option value="daily">Tag</option><option value="weekly">Woche</option></select></label>
+        <label><input name="history" type="checkbox"> Frühere Revisionen</label>
+        <button type="submit" class="secondary">Anzeigen</button>
+      </form>
+      <p class="muted" id="journalReviewStatus" role="status"></p>
+      <div id="journalReviews" class="journal-list"></div>
+    </section>
     <section class="card journal-card">
       <details class="journal-import"><summary>Aktivitäten importieren / synchronisieren</summary><div class="section-head journal-head">
         <div>
@@ -461,6 +473,7 @@
   <script type="module" src="/app/app.js"></script>
   <script type="module" src="/app/p1.js"></script>
   <script type="module" src="/app/journal.js"></script>
+  <script type="module" src="/app/journal-reviews.js"></script>
   <script type="module" src="/app/performance-tests.js"></script>
   <script type="module" src="/app/adaptation-handoff.js"></script>
 </body>

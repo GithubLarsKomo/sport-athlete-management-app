@@ -8,7 +8,7 @@ export async function startPersonalRuntime({config,db,env=process.env}){
  const socketPath=env.SAM_MCP_PERSONAL_SOCKET,tokenPath=env.SAM_MCP_PERSONAL_TOKEN_FILE,policyPath=env.SAM_MCP_PERSONAL_POLICY_FILE;
  if(socketPath!=='/run/sport-journal-mcp/socket/read.sock'||tokenPath!=='/run/sport-journal-mcp-config/read.token'||policyPath!=='/run/sport-journal-mcp-config/release.json')throw Error('MCP dedicated mount paths required');
  const readPolicy=()=>readPersonalPolicy(policyPath),readToken=()=>readServiceToken(tokenPath);
- const state=()=>({enabled:env.SAM_MCP_LIVE_EGRESS==='true',appStatus:config.appStatus,preview:config.personal.preview,maintenance:env.SAM_MCP_MAINTENANCE==='true'});
+ const state=()=>({enabled:env.SAM_MCP_LIVE_EGRESS==='true',appStatus:config.appStatus,preview:config.personal.preview,maintenance:env.SAM_MCP_MAINTENANCE==='true',reviewWriteEnabled:env.SAM_MCP_REVIEW_WRITE_ENABLED==='true'});
  // A listener can be staged while egress remains explicitly disabled.
  readToken();
  const port=createPersonalAppPort({db,ownerSubject:config.auth.ownerSubject,readPolicy,state});

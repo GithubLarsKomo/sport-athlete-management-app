@@ -50,6 +50,13 @@ const server=createServer(async(req,res)=>{
   if(path==='/api/v1/p1/artifacts/latest')return json({artifacts:[]});
   if(path==='/api/v1/import/status')return json({concept2_configured:true});
   if(path==='/api/v1/journal')return json({activities});
+  if(path==='/api/v1/journal/reviews'){
+   if(coach){unknown.push('coach-journal-reviews');return json({error:'forbidden'},403);}
+   const base={id:'synthetic-review',kind:'daily',period_from:'2020-02-28',period_through:'2020-02-28',recommendation_from:'2020-02-29',recommendation_through:'2020-02-29',revision:2,analysis:'Synthetische Tagesauswertung <img src=x onerror="window.reviewInjected=true">',recommendation:'Synthetische Empfehlung',evidence_summary:'Nur erfundene Testdaten',uncertainties:'Keine Live-Daten',data_coverage:'partial',source_as_of:'2020-03-01T10:00:00Z',period_complete:true,author_type:'ai_assisted',created_at:'2020-03-01T11:00:00Z'};
+   const week={...base,id:'synthetic-week',kind:'weekly',period_from:'2020-02-24',period_through:'2020-03-01',recommendation_from:'2020-03-02',recommendation_through:'2020-03-08',revision:1,analysis:'Synthetische Wochenauswertung'};
+   const rows=[base,week,...(u.searchParams.get('history')==='1'?[{...base,id:'synthetic-earlier',revision:1,analysis:'Frühere Revision'}]:[])].filter(r=>(!u.searchParams.get('kind')||r.kind===u.searchParams.get('kind'))&&r.period_from>=(u.searchParams.get('from')||'0000-01-01')&&r.period_through<=(u.searchParams.get('through')||'9999-12-31'));
+   return json({rows,truncated:false});
+  }
   if(path==='/api/v1/tests/protocols')return json({protocols:[protocol]});
   if(path==='/api/v1/tests')return json({tests:[plannedTest]});
   if(path==='/api/v1/wellness/longitudinal'){
@@ -124,6 +131,22 @@ try{
   await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-plan-'+viewport.width+'.png'),fullPage:true});
   await go('journal');await page.locator('.activity-row').first().waitFor();
+  await page.locator('#journalReviewPanel').waitFor();
+  await page.locator('#journalReviewFilter [name=from]').fill('2020-02-24');
+  await page.locator('#journalReviewFilter [name=through]').fill('2020-03-01');
+  await page.locator('#journalReviewFilter button[type=submit]').click();
+  await page.getByText('Synthetische Wochenauswertung',{exact:true}).waitFor();
+  assert.equal(await page.locator('.journal-review-card').count(),2);
+  assert.equal(await page.locator('#journalReviews img').count(),0);
+  assert.equal(await page.evaluate(()=>window.reviewInjected),undefined);
+  await page.locator('#journalReviewFilter [name=kind]').selectOption('daily');
+  await page.locator('#journalReviewFilter button[type=submit]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.journal-review-card').length===1);
+  await page.locator('#journalReviewFilter [name=history]').check();
+  await page.locator('#journalReviewFilter button[type=submit]').click();
+  await page.getByText('Frühere Revision',{exact:true}).waitFor();
+  assert.equal(await page.locator('.journal-review-card').count(),2);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.equal(await page.locator('.activity-row').count(),2);
   assert.equal(await page.locator('#journalActivities .journal-item:visible').count(),1);
   const row=page.locator('.journal-item[data-activity-id=row-1]');await row.locator('[name=session_rpe]').fill('5.5');

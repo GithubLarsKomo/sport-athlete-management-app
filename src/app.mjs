@@ -17,6 +17,7 @@ import { fetchConcept2Results } from './domain/concept2-client.mjs';
 import { validateCustomProtocol, validatePerformanceTestPlan, validatePerformanceTestResult } from './domain/performance-tests.mjs';
 import { buildAdaptationHandoff, proposalToAdaptationDecision, validateAdaptationProposal } from './domain/adaptation-handoff.mjs';
 import { buildAthleteDataExport } from './domain/data-export.mjs';
+import {validReviewRange} from './domain/journal-review-period.mjs';
 
 const SITE_ROOT = resolve(process.cwd(), 'site');
 const TYPES = new Map([['.html','text/html; charset=utf-8'],['.css','text/css; charset=utf-8'],['.js','text/javascript; charset=utf-8'],['.svg','image/svg+xml'],['.png','image/png'],['.json','application/json; charset=utf-8']]);
@@ -222,6 +223,16 @@ export function createApplication({ config, repository }) {
           return sendJson(res, 403, { error: 'athlete_scope_forbidden' });
         }
       }
+      if(req.method==='GET'&&url.pathname==='/api/v1/journal/reviews'){
+        if(principal.role!=='athlete')return sendJson(res,403,{error:'journal_review_owner_required'});
+        const keys=['from','through','kind','history','limit'];
+        if([...url.searchParams.keys()].some(k=>!keys.includes(k)||url.searchParams.getAll(k).length!==1))return sendJson(res,400,{error:'invalid_review_range'});
+        const hist=url.searchParams.get('history');
+        if(hist!==null&&!['0','1'].includes(hist))return sendJson(res,400,{error:'invalid_review_range'});
+        const args={from:url.searchParams.get('from'),through:url.searchParams.get('through'),kind:url.searchParams.get('kind')??undefined,include_history:hist==='1',limit:Number(url.searchParams.get('limit')??10)};
+        if(!validReviewRange(args))return sendJson(res,400,{error:'invalid_review_range'});
+        return sendJson(res,200,await repository.listPeriodReviews(athleteId,args),{'Cache-Control':'private, no-store'});
+      }
       if (req.method === 'GET' && url.pathname === '/api/v1/wellness/longitudinal') {
         if(principal.role!=='athlete')return sendJson(res,403,{error:'wellness_owner_required'});
         if([...url.searchParams.keys()].some(k=>!['years','through'].includes(k))||['years','through'].some(k=>url.searchParams.getAll(k).length>1))return sendJson(res,400,{error:'invalid_wellness_longitudinal_range'});
@@ -244,7 +255,7 @@ export function createApplication({ config, repository }) {
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/data/export') {
         const exportId = randomUUID();
-        const source = await repository.getAthleteDataExportSource(athleteId, { includeWellness: principal.role === 'athlete' });
+        const source = await repository.getAthleteDataExportSource(athleteId, { includeWellness: principal.role === 'athlete',includeReviews:principal.role==='athlete' });
         const dataExport = buildAthleteDataExport({ athleteId, exportId, source });
         await repository.audit(
           athleteId,

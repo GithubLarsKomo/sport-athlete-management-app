@@ -28,7 +28,7 @@ for marker in SPORT_DB_RUNTIME_ACL=PASS SPORT_DB_RUNTIME_LOGIN=DISABLED SPORT_DB
 expected="$(python3 - <<'PY'
 import hashlib,pathlib
 files=sorted(pathlib.Path('migrations/postgresql').glob('[0-9]*.sql'))
-assert len(files)==14
+assert len(files)==15
 for p in files: print(p.name+'|'+hashlib.sha256(p.read_bytes().replace(b'\r\n',b'\n')).hexdigest())
 PY
 )"

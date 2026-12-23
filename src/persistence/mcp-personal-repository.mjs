@@ -19,8 +19,8 @@ const PLAN_FIELDS='id,athlete_id,local_date::text,session_type,planned_duration_
 const ASSESSMENT_FIELDS='id,athlete_id,protocol_id,protocol_version,protocol_snapshot_json,modality,status,scheduled_at,performed_at,device,result_json,performed_by_subject';
 const DECISION_FIELDS='id,athlete_id,decision_json,input_snapshot_json,applied_at';
 const ARTIFACT_FIELDS='id,athlete_id,artifact_type,artifact_version,generated_at,payload_json,provenance_json,reasoning_run_id';
-export async function lookupPersonalOwner(conn,subject,expectedAthlete){
- const [p]=await conn.query('SELECT p.auth_subject,p.role,p.athlete_id,p.active,a.active AS athlete_active,a.auth_subject AS athlete_subject FROM app_principals p JOIN athletes a ON a.id=p.athlete_id WHERE p.auth_subject=? LIMIT 1',[subject]);
+export async function lookupPersonalOwner(conn,subject,expectedAthlete,{lock=false}={}){
+ const [p]=await conn.query('SELECT p.auth_subject,p.role,p.athlete_id,p.active,a.active AS athlete_active,a.auth_subject AS athlete_subject FROM app_principals p JOIN athletes a ON a.id=p.athlete_id WHERE p.auth_subject=? LIMIT 1'+(lock?' FOR SHARE OF p,a':''),[subject]);
  if(!p||p.auth_subject!==subject||p.athlete_subject!==subject||p.role!=='athlete'||p.active!==true||p.athlete_active!==true||p.athlete_id!==expectedAthlete)return null;
  return {subject,role:'athlete',athleteId:expectedAthlete,active:true,owner:true};
 }
@@ -116,10 +116,10 @@ export function createPersonalRepository(conn,{ownerSubject,athleteId,policy,clo
    if(through>=today)deny('INVALID_ARGUMENTS');
    const from=shiftDate(through,1-Number(days)),context_from=shiftDate(from,-28);
    // Match canonical grouped source identities; share the existing buildSeries projection.
-   const rowLimit=Number(days)<=28?4481:4001;
+   const rowLimit=80*(Number(days)+28)+1;
    const filter=metric_codes?.length?' AND metric_code IN ('+metric_codes.map(()=>'?').join(',')+')':'';
    const rows=await query('SELECT local_date::text,family,variant,source_field,metric_code,unit,count(*)::int AS n,min(value) AS lo,max(value) AS hi FROM garmin_wellness_observations WHERE athlete_id=? AND local_date BETWEEN ? AND ?'+filter+' GROUP BY local_date,family,variant,source_field,metric_code,unit ORDER BY metric_code,family,variant,source_field,unit,local_date LIMIT ?',[a,context_from,through,...(metric_codes??[]),rowLimit]);
-   const coverage=await query('SELECT local_date::text,family,status FROM garmin_wellness_coverage WHERE athlete_id=? AND local_date BETWEEN ? AND ? ORDER BY local_date,family LIMIT 4001',[a,from,through]);
+   const coverage=await query('SELECT local_date::text,family,status FROM garmin_wellness_coverage WHERE athlete_id=? AND local_date BETWEEN ? AND ? ORDER BY local_date,family LIMIT ?',[a,from,through,40*Number(days)+1]);
    return mark({from,through,context_from,sync:sync??null,rows:rows.map(wellnessApproval),coverage:coverage.map(coverageApproval)});
   },
   async listPerformanceTestsInRange(a,p){

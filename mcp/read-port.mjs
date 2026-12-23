@@ -1,8 +1,8 @@
 // Shared typed projections. The personal application boundary must supply an independent approved-source policy.
 // This module has no database, network, or provider imports.
-import { TOOLS,PORT_MODES,outputSchema,localDate,shiftDate,berlinMidnight } from './catalog.mjs';
+import { TOOLS,PORT_MODES,outputSchema,localDate,shiftDate,berlinMidnight,toolCount } from './catalog.mjs';
 import { sources,buildSeries,sourceKey } from '../site/app/wellness-series.js';
-import { groupActivitySessions, weeklyWellness } from './analytics.mjs';
+import { groupActivitySessions, weeklyWellness, periodWellness, summarizeCoverage } from './analytics.mjs';
 import { validatePerformanceTestResult } from '../src/domain/performance-tests.mjs';
 export class Denial extends Error {
   constructor(code){super(code);this.code=code;}
@@ -68,7 +68,7 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
     const limitations=[profile.limitation,'free_text_excluded',...(mode==='synthetic'?[]:['source_policy_applied'])];
     const setRows=(rows,limit,map)=>{({data,truncated}=wrap(rows,limit,map));};
     switch(name){
-      case 'sport_get_status':data={mode,live_data:profile.live,tool_count:12};break;
+      case 'sport_get_status':data={mode,live_data:profile.live,tool_count:toolCount(mode)};break;
       case 'sport_get_today':{
         range=isoRange(today,today);
         const r=await repository.getTodaySession(athlete,today);if(r){requireApproved(r);requireDay(day(r.local_date),range);}data=plan(r);break;
@@ -118,14 +118,14 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
         if(r.through>=today||(args.through&&r.through!==args.through)||r.from!==shiftDate(r.through,1-args.days)||r.context_from!==shiftDate(r.from,-28))deny('SOURCE_SCHEMA_INVALID');
         const context=isoRange(r.context_from,r.through);
         const seen=new Set(),coverageSeen=new Set();
-        // 80 exact streams × (28 target + 28 reference days) is 4480 rows.
-        const rows=wrap(r.rows,args.days<=28?4480:4000,x=>{
+        // Bound by 80 authorized exact streams across target and reference windows.
+        const rows=wrap(r.rows,80*(args.days+28),x=>{
           requireDay(day(x.local_date),context);const lo=num(x.lo),hi=num(x.hi),n=integer(x.n);
           if(!Number.isInteger(n)||n<1||!Number.isFinite(lo)||!Number.isFinite(hi)||lo>hi||(n===1&&lo!==hi))deny('SOURCE_SCHEMA_INVALID');
           const row={...source(x),n,lo,hi,representative:n===1&&lo===hi?lo:null};
           const key=sourceKey(row)+'|'+row.local_date;if(seen.has(key))deny('SOURCE_SCHEMA_INVALID');seen.add(key);return row;
         });
-        const c=wrap(r.coverage,4000,x=>{requireDay(day(x.local_date),range);const row=cov(x),key=row.family+'|'+row.local_date;if(coverageSeen.has(key))deny('SOURCE_SCHEMA_INVALID');coverageSeen.add(key);return row;});
+        const c=wrap(r.coverage,40*args.days,x=>{requireDay(day(x.local_date),range);const row=cov(x),key=row.family+'|'+row.local_date;if(coverageSeen.has(key))deny('SOURCE_SCHEMA_INVALID');coverageSeen.add(key);return row;});
         if(rows.truncated||c.truncated)deny('SOURCE_LIMIT');
         // Validate even rows that will be omitted by a compact view.
         for(const row of rows.data)if(!t.data.shape.rows.element.safeParse(row).success)deny('SOURCE_SCHEMA_INVALID');
@@ -172,17 +172,26 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
     const schema=outputSchema(name,{mode});
     const wellness=name==='sport_get_wellness_analytics';
     const auto=wellness&&(args.view??'auto')==='auto';
-    const compact=()=>{
+    const compact=(level=0)=>{
       const fallback=args.view!=='summary';
-      return {...result,data:{...data,rows:[],weekly_series:weeklyWellness(data.rows,range.from,range.through)},coverage:fallback?{status:'partial',truncated:true}:result.coverage,limitations:[...result.limitations,'summary_only',...(fallback?['bounded_result']:[])]};
+      const coverageCompact=level>=1||data.coverage.length>4000;
+      const projected={...data,rows:[],...(level>=2?{period_series:periodWellness(data.rows,range.from,range.through)}:{weekly_series:weeklyWellness(data.rows,range.from,range.through)})};
+      if(coverageCompact){projected.coverage_summary=summarizeCoverage(data.coverage,data.rows,range.from,range.through);projected.coverage=[];}
+      return {...result,data:projected,coverage:fallback?{status:'partial',truncated:true}:result.coverage,limitations:[...result.limitations,'summary_only',...(fallback?['bounded_result']:[]),...(coverageCompact?['coverage_summary_only']:[]),...(level>=2?['period_summary_only']:[])]};
     };
-    if(wellness&&args.view==='full'&&data.rows.length>4000)deny('SOURCE_LIMIT');
-    let compacted=wellness&&(args.view==='summary'||(auto&&data.rows.length>4000));
+    if(wellness&&args.view==='full'&&(data.rows.length>4000||data.coverage.length>4000))deny('SOURCE_LIMIT');
+    let compacted=wellness&&(args.view==='summary'||(auto&&(data.rows.length>4000||data.coverage.length>4000)));
     let parsedResult=schema.safeParse(compacted?compact():result);
     if(!parsedResult.success)deny('SOURCE_SCHEMA_INVALID');
     const oversized=()=>Buffer.byteLength(JSON.stringify(parsedResult.data),'utf8')>256*1024;
     if(auto&&!compacted&&oversized()){
-      parsedResult=schema.safeParse(compact());if(!parsedResult.success)deny('SOURCE_SCHEMA_INVALID');
+      parsedResult=schema.safeParse(compact());if(!parsedResult.success)deny('SOURCE_SCHEMA_INVALID');compacted=true;
+    }
+    if(compacted&&oversized()){
+      parsedResult=schema.safeParse(compact(1));if(!parsedResult.success)deny('SOURCE_SCHEMA_INVALID');
+    }
+    if(compacted&&oversized()){
+      parsedResult=schema.safeParse(compact(2));if(!parsedResult.success)deny('SOURCE_SCHEMA_INVALID');
     }
     if(oversized())deny('RESPONSE_LIMIT');
     return parsedResult.data;
