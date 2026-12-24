@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupActivitySessions, weeklyWellness } from '../analytics.mjs';
+import { groupActivitySessions, groupActivitySessionsDetailed, weeklyWellness } from '../analytics.mjs';
 import { createFixtureDependencies, OWNER } from '../fixtures.mjs';
 import { createReadPort } from '../read-port.mjs';
 import { SCOPES, shiftDate, outputSchema } from '../catalog.mjs';
@@ -22,6 +22,53 @@ test('session grouping is conservative, deterministic, non-mutating and source-b
   assert.deepEqual(groupActivitySessions([a]),[a]);
   const partial=row('fitnessequipment','10:59:00',1200);
   assert.deepEqual(groupActivitySessions([parent,partial]),[parent,partial]);
+});
+const withDistance=(type,start,duration,source,distance)=>({...row(type,start,duration,source),distance_m:distance});
+test('multi-provider parent + paired segments: count raw rows once, keep parent metrics unchanged',()=>{
+  const parent=withDistance('indoor_rowing','10:00:00',3600,'garmin',12000);
+  const a=withDistance('fitnessequipment','10:03:00',600,'garmin',2100);
+  const b=withDistance('fitnessequipment','10:20:00',900,'garmin',3000);
+  const c=withDistance('indoor_rowing','10:03:00.500',600,'concept2',2100.01);
+  const d=withDistance('indoor_rowing','10:20:00',900,'rp3',3000);
+  const independent=withDistance('indoor_rowing','12:00:00',1200,'concept2',4000);
+  const input=[d,parent,c,b,a,independent],snapshot=JSON.stringify(input);
+  const expected=[{...parent,grouped_segments:4},independent];
+  assert.deepEqual(groupActivitySessionsDetailed(input),{sessions:expected,ambiguous:false});
+  assert.deepEqual(groupActivitySessionsDetailed(input.slice().reverse()),{sessions:expected.slice().reverse(),ambiguous:false});
+  assert.equal(JSON.stringify(input),snapshot);
+});
+test('standalone exact pairs and whole-session duplicate preserve one original representative',()=>{
+  const g=withDistance('indoor_rowing','10:00:00',1800,'garmin',6000);
+  for(const provider of ['concept2','rp3']){
+    const e=withDistance('indoor_rowing','10:00:01',1801,provider,6001);
+    assert.deepEqual(groupActivitySessionsDetailed([e,g]),{sessions:[{...g,grouped_segments:1}],ambiguous:false});
+  }
+  const manual={...g,source:'manual'};
+  assert.deepEqual(groupActivitySessions([g,manual]),[g,manual]);
+});
+test('cross-provider weak, conflicting, missing or competing evidence is retained and flagged',()=>{
+  const g=withDistance('indoor_rowing','10:00:00',1800,'garmin',6000);
+  const e={...g,source:'concept2'};
+  for(const bad of [{...e,distance_m:null},{...e,distance_m:0},{...e,distance_m:6100},{...e,duration_s:1790},{...e,started_at:'2026-12-21T10:00:03Z'}]){
+    assert.deepEqual(groupActivitySessionsDetailed([g,bad]),{sessions:[g,bad],ambiguous:true});
+  }
+  for(const input of [[g,e,{...e}],[g,{...g},e],[g,e,{...e,source:'rp3'}],[e,{...e,source:'rp3'}]]){
+    assert.deepEqual(groupActivitySessionsDetailed(input),{sessions:input,ambiguous:true});
+  }
+  const cycling={...e,activity_type:'cycling'};
+  assert.deepEqual(groupActivitySessionsDetailed([g,cycling]),{sessions:[g,cycling],ambiguous:false});
+  const partial={...e,started_at:'2026-12-21T10:20:00Z'};
+  assert.deepEqual(groupActivitySessions([g,partial]),[g,partial]);
+});
+test('same Berlin start date partitions preserve grouping across wider windows and DST',()=>{
+  for(const [a,b] of [['2026-03-28T22:59:59Z','2026-03-28T23:00:00Z'],['2026-10-24T21:59:59Z','2026-10-24T22:00:00Z']]){
+    const g={...withDistance('indoor_rowing','10:00:00',1800,'garmin',6000),started_at:a};
+    const e={...g,source:'concept2',started_at:b};
+    assert.deepEqual(groupActivitySessions([g,e]),[...groupActivitySessions([g]),...groupActivitySessions([e])]);
+  }
+  const g=withDistance('indoor_rowing','10:00:00',1800,'garmin',6000),e={...g,source:'concept2'};
+  const other={...g,started_at:'2026-12-20T10:00:00Z'};
+  assert.deepEqual(groupActivitySessions([other,g,e]),[...groupActivitySessions([other]),...groupActivitySessions([g,e])]);
 });
 test('sessions view preserves raw result, validates every candidate and bounds input',async()=>{
   const deps=createFixtureDependencies(),port=createReadPort(deps);
