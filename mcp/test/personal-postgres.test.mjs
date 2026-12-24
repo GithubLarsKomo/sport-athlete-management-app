@@ -98,6 +98,21 @@ test('full migrated PostgreSQL: actual twelve source reads through private socke
    await q("INSERT INTO activities(id,athlete_id,activity_type,started_at,duration_s,canonical_source) VALUES (?,?,?,?,?,'garmin')",[id,athlete,type,day+'T'+start+'Z',duration]);
    await q("INSERT INTO activity_sources(id,activity_id,athlete_id,provider,raw_sha256) VALUES (?,?,?,'garmin',?)",[id+'-source',id,athlete,hash.repeat(64)]);
   }
+  // Invented multi-provider fixtures in a separate date partition.
+  const multiDay=shiftDate(day,-3),conflictDay=shiftDate(day,-4);
+  const multiFixtures=[
+   ['multi-parent',multiDay,'garmin','indoor_rowing','10:00:00',3600,12000,'3'],
+   ['multi-g1',multiDay,'garmin','fitnessequipment','10:05:00',600,2000,'4'],
+   ['multi-c2',multiDay,'concept2','indoor_rowing','10:05:00.500',600,2000.01,'5'],
+   ['multi-g2',multiDay,'garmin','fitnessequipment','10:20:00',900,3000,'6'],
+   ['multi-rp3',multiDay,'rp3','indoor_rowing','10:20:00',900,3000,'7'],
+   ['conflict-g',conflictDay,'garmin','indoor_rowing','11:00:00',1800,6000,'8'],
+   ['conflict-e',conflictDay,'concept2','indoor_rowing','11:00:00',1800,6400,'9']
+  ];
+  for(const [id,date,provider,type,start,duration,distance,hash] of multiFixtures){
+   await q('INSERT INTO activities(id,athlete_id,activity_type,started_at,duration_s,distance_m,canonical_source) VALUES (?,?,?,?,?,?,?)',[id,athlete,type,date+'T'+start+'Z',duration,distance,provider]);
+   await q('INSERT INTO activity_sources(id,activity_id,athlete_id,provider,raw_sha256) VALUES (?,?,?,?,?)',[id+'-source',id,athlete,provider,hash.repeat(64)]);
+  }
   const baseline=await q("SELECT (SELECT count(*) FROM athletes) AS athletes,(SELECT count(*) FROM planned_sessions) AS plans,(SELECT count(*) FROM activities) AS activities,(SELECT count(*) FROM audit_log) AS audit,(SELECT count(*) FROM goals) AS goals");
   const port=createPersonalAppPort({db:checkedDb,ownerSubject:owner,readPolicy:()=>currentPolicy,state:()=>state,clock:fixedClock,mode:'qualification'});
   bridge=createPersonalBridge({socketPath,port,readToken:()=>currentToken,mode:'qualification'});await bridge.start();
@@ -136,6 +151,30 @@ test('full migrated PostgreSQL: actual twelve source reads through private socke
   assert.notEqual(grouped.isError,true);assert.equal(grouped.structuredContent.data.length,2);
   assert.equal(grouped.structuredContent.data.find(x=>x.activity_type==='indoor_rowing').grouped_segments,1);
   assert.equal(out.sport_list_activities.length,3);
+  const multiRange={from:multiDay,through:multiDay,limit:10};
+  const priorPolicy=currentPolicy;
+  for(const view of ['raw','sessions'])await rejectCode(()=>local.call('sport_list_activities',{...multiRange,view}),'SOURCE_NOT_APPROVED');
+  currentPolicy={...priorPolicy,activity_providers:[...priorPolicy.activity_providers,'concept2']};
+  await rejectCode(()=>local.call('sport_list_activities',{...multiRange,view:'sessions'}),'SOURCE_NOT_APPROVED');
+  currentPolicy={...priorPolicy,activity_providers:[...priorPolicy.activity_providers,'concept2','rp3']};
+  const multiRaw=await local.call('sport_list_activities',{...multiRange,view:'raw'});
+  assert.equal(multiRaw.data.length,5);
+  const multiGrouped=await client.callTool({name:'sport_list_activities',arguments:{...multiRange,view:'sessions'}});
+  assert.notEqual(multiGrouped.isError,true,JSON.stringify(multiGrouped.content));
+  assert.deepEqual(JSON.parse(multiGrouped.content[0].text),multiGrouped.structuredContent);
+  assert.deepEqual(multiGrouped.structuredContent.coverage,{status:'data',truncated:false});
+  assert.deepEqual(multiGrouped.structuredContent.data,[{...multiRaw.data.find(x=>x.duration_s===3600),grouped_segments:4}]);
+  assert.deepEqual((await local.call('sport_list_activities',{...multiRange,view:'raw'})).data,multiRaw.data);
+  const wider=await local.call('sport_list_activities',{from:multiDay,through:day,limit:10,view:'sessions'});
+  assert.deepEqual(wider.data.filter(x=>x.started_at.startsWith(multiDay)),multiGrouped.structuredContent.data);
+  const conflictRange={from:conflictDay,through:conflictDay,limit:10};
+  const unresolved=await local.call('sport_list_activities',{...conflictRange,view:'sessions'});
+  assert.deepEqual(unresolved.coverage,{status:'partial',truncated:false});
+  assert.equal(unresolved.data.length,2);
+  assert.deepEqual(unresolved.data,(await local.call('sport_list_activities',{...conflictRange,view:'raw'})).data);
+  currentPolicy=priorPolicy;
+  await rejectCode(()=>local.call('sport_list_activities',{...multiRange,view:'sessions'}),'SOURCE_NOT_APPROVED');
+  console.log('PERSONAL_PG_MULTI_PROVIDER_SESSIONS=PASS');
   const selected=await client.callTool({name:'sport_get_wellness_analytics',arguments:{days:7,through:day,view:'summary',metric_codes:['resting_hr']}});
   assert.notEqual(selected.isError,true);assert.equal(selected.structuredContent.data.rows.length,0);
   assert.equal(selected.structuredContent.data.weekly_series[0].weeks[0].n,7);
