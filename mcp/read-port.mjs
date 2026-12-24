@@ -2,7 +2,7 @@
 // This module has no database, network, or provider imports.
 import { TOOLS,PORT_MODES,outputSchema,localDate,shiftDate,berlinMidnight,toolCount } from './catalog.mjs';
 import { sources,buildSeries,sourceKey } from '../site/app/wellness-series.js';
-import { groupActivitySessions, weeklyWellness, periodWellness, summarizeCoverage } from './analytics.mjs';
+import { groupActivitySessionsDetailed, weeklyWellness, periodWellness, summarizeCoverage } from './analytics.mjs';
 import { validatePerformanceTestResult } from '../src/domain/performance-tests.mjs';
 export class Denial extends Error {
   constructor(code){super(code);this.code=code;}
@@ -64,7 +64,7 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
     args=parsed.data;
     const athlete=await authorize(claims,t.scope);
     const now=clock(),today=localDate(now);
-    let range=null,data=null,truncated=false,sourceAsOf=null;
+    let range=null,data=null,truncated=false,sourceAsOf=null,ambiguousSessions=false;
     const limitations=[profile.limitation,'free_text_excluded',...(mode==='synthetic'?[]:['source_policy_applied'])];
     const setRows=(rows,limit,map)=>{({data,truncated}=wrap(rows,limit,map));};
     switch(name){
@@ -96,7 +96,9 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
         else{
           const all=wrap(rows,400,project);if(all.truncated)deny('SOURCE_LIMIT');
           for(const row of all.data)if(!t.data.element.safeParse(row).success)deny('SOURCE_SCHEMA_INVALID');
-          const sessions=groupActivitySessions(all.data);data=sessions.slice(0,args.limit);truncated=sessions.length>args.limit;
+          const groupedResult=groupActivitySessionsDetailed(all.data);
+          const {sessions}=groupedResult;ambiguousSessions=groupedResult.ambiguous;
+          data=sessions.slice(0,args.limit);truncated=sessions.length>args.limit;
           limitations.push('analytic_grouping');
         }break;
       }
@@ -170,7 +172,7 @@ export function createReadPort({repository,lookupPrincipal,state,clock=()=>new D
     if(!sourceAsOf&&name!=='sport_get_status')limitations.push('no_source_checkpoint');
     // Current Berlin day is an as-of snapshot, never a completed day. Keep empty distinct from zero and partial distinct from truncation.
     const currentWellnessDay=(name==='sport_get_wellness'||name==='sport_get_wellness_analytics')&&range?.through===today;
-    const result={schema_version:1,as_of:now.toISOString(),range,data,coverage:{status:truncated?'partial':hasData(data)?(currentWellnessDay?'partial':'data'):'empty',truncated},provenance:{mode:profile.mode,source:profile.source,source_as_of:sourceAsOf},limitations};
+    const result={schema_version:1,as_of:now.toISOString(),range,data,coverage:{status:truncated?'partial':hasData(data)?(currentWellnessDay||ambiguousSessions?'partial':'data'):'empty',truncated},provenance:{mode:profile.mode,source:profile.source,source_as_of:sourceAsOf},limitations};
     const schema=outputSchema(name,{mode});
     const wellness=name==='sport_get_wellness_analytics';
     const auto=wellness&&(args.view??'auto')==='auto';
