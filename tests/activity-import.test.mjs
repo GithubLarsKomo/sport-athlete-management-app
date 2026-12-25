@@ -102,3 +102,20 @@ test('unrelated sessions remain separate', () => {
   });
   assert.equal(match.classification, 'new');
 });
+
+test('RP3 portal stroke-only JSON cannot enter generic canonical activity import', async () => {
+  const exportObject = {
+    id: 1, total_number_strokes: 1, upload_status: 'finished', executed_at: 1700000000,
+    workout_intervals: [{ id: 2, workout_interval_number: 0, executed_at: 1700000000,
+      strokes: [{ stroke_number: 1, time: 2, distance: 4, curve_data: '1,2,1' }] }]
+  };
+  await assert.rejects(normalizeFileImport({provider:'rp3',format:'json',filename:'stroke.json',content:JSON.stringify(exportObject)}),
+    {message:'rp3_portal_stroke_summary_required',statusCode:400});
+});
+
+test('legacy RP3 summary JSON remains supported', async () => {
+  const summary = await normalizeFileImport({provider:'rp3',format:'json',filename:'summary.json',
+    content:JSON.stringify({id:1,startedAt:'2026-01-01T10:00:00Z',durationS:600,distanceM:2400})});
+  assert.equal(summary.durationS,600);
+  assert.equal(summary.distanceM,2400);
+});
