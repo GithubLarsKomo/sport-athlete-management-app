@@ -92,6 +92,8 @@ export function createDataExportRepository(db) {
       const [reviewSchema]=await db.query("SELECT to_regclass('public.journal_period_reviews') IS NOT NULL AS present");
       const periodReviews=includeReviews&&reviewSchema?.present?await db.query(
         'SELECT id,kind,period_from::text,period_through::text,recommendation_from::text,recommendation_through::text,revision,analysis,recommendation,evidence_summary,uncertainties,data_coverage,source_as_of,period_complete,author_type,authored_by_subject,created_at FROM journal_period_reviews WHERE athlete_id=? ORDER BY period_from,kind,revision',[athleteId]):[];
+      const [recoverySchema]=await db.query("SELECT to_regclass('public.autonomic_recovery_sessions') IS NOT NULL AS present");
+      const recoverySessions=recoverySchema?.present?await db.query('SELECT session_uuid,started_at,local_date::text,timezone,active_seconds,breaths_per_minute,inhale_fraction,ritual,mode,created_at FROM autonomic_recovery_sessions WHERE athlete_id=? ORDER BY started_at,session_uuid',[athleteId]):[];
       const coachNotes = await db.query(
         'SELECT id, completed_session_id, authored_by_subject, note, created_at, updated_at FROM coach_session_notes WHERE athlete_id=? ORDER BY created_at, id',
         [athleteId]
@@ -151,7 +153,8 @@ export function createDataExportRepository(db) {
           garmin_wellness_sync: wellnessSync,
           entries: mapRows(journalEntries, { deviations_json: 'deviations' }),
           coach_notes: coachNotes,
-          period_reviews:periodReviews
+          period_reviews:periodReviews,
+          autonomic_recovery_sessions:recoverySessions
         },
         checkins: mapRows(checkins, { payload_json: 'checkin' }),
         performance_testing: {
