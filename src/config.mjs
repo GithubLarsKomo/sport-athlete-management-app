@@ -85,6 +85,7 @@ export function loadConfig() {
       specialistTimeoutMs: Number(env('SKILLZ_SPECIALIST_TIMEOUT_MS', '15000')),
       specialistRevision: env('SKILLZ_SOURCE_REVISION', '')
     },
+    recoverySync: {enabled:env('AB_RECOVERY_SYNC_ENABLED','false')==='true',secret:env('AB_RECOVERY_INGEST_SECRET'),ownerSubject:env('AB_RECOVERY_OWNER_SUBJECT'),clientOrigin:env('AB_RECOVERY_CLIENT_ORIGIN')},
     specialist: {
       serviceSecret: specialistSecret,
       serviceHeader: specialistHeader
@@ -115,6 +116,7 @@ export function loadConfig() {
   config.db.url = validateDatabaseUrl(config.db.url, { production: nodeEnv === 'production' });
   config.concept2.baseUrl = validateHttpsBaseUrl(config.concept2.baseUrl, 'CONCEPT2_BASE_URL');
 
+  if(config.recoverySync.enabled){const c=config.recoverySync;if(config.personal.preview||!/^([a-f0-9]{64})$/.test(c.secret)||!/^[A-Za-z0-9_.:@-]{1,191}$/.test(c.ownerSubject)||(config.auth.ownerSubject&&c.ownerSubject!==config.auth.ownerSubject))throw Error('RECOVERY_SYNC_CONFIGURATION_INVALID');c.clientOrigin=validateProductionOrigin(c.clientOrigin);}
   if (config.personal.preview && !config.personal.enabled) throw new Error('PERSONAL_PREVIEW_REQUIRES_PERSONAL_DEPLOYMENT');
   if (config.personal.enabled) {
     if (nodeEnv !== 'production' || authMode !== 'proxy' || !/^[A-Za-z0-9_.:@-]{1,64}$/.test(config.auth.ownerSubject)) throw new Error('PERSONAL_DEPLOYMENT_OWNER_REQUIRED');

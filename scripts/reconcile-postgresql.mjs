@@ -37,6 +37,7 @@ const entities = [
   ['garmin_wellness_coverage', ['athlete_id','local_date','family']],
   ['garmin_wellness_sync', ['athlete_id']],
   ['journal_period_reviews', ['id']],
+  ['autonomic_recovery_sessions', ['athlete_id','session_uuid']],
   ['schema_migrations', ['migration_name']]
 ];
 

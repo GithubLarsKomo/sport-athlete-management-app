@@ -17,6 +17,8 @@ import { validateCustomProtocol, validatePerformanceTestPlan, validatePerformanc
 import { buildAdaptationHandoff, proposalToAdaptationDecision, validateAdaptationProposal } from './domain/adaptation-handoff.mjs';
 import { buildAthleteDataExport } from './domain/data-export.mjs';
 import {validReviewRange} from './domain/journal-review-period.mjs';
+import {recoveryRange} from './domain/recovery-sync.mjs';
+import {handleRecoverySync} from './domain/recovery-sync-handler.mjs';
 
 const SITE_ROOT = resolve(process.cwd(), 'site');
 const TYPES = new Map([['.html','text/html; charset=utf-8'],['.css','text/css; charset=utf-8'],['.js','text/javascript; charset=utf-8'],['.svg','image/svg+xml'],['.png','image/png'],['.json','application/json; charset=utf-8']]);
@@ -124,6 +126,7 @@ export function createApplication({ config, repository }) {
         return sendText(res, 404, 'Not Found');
       }
 
+      if (url.pathname === '/api/v1/recovery-sync') return handleRecoverySync(req,res,url,config,repository);
       if (!writeOriginAllowed(req, config)) return sendJson(res, 403, { error: 'cross_site_write_rejected' });
 
       const legacyP1IngestMatch = url.pathname.match(/^\/api\/v1\/internal\/p1\/artifacts\/([^/]+)$/);
@@ -217,6 +220,11 @@ export function createApplication({ config, repository }) {
         if (requestedAthleteId && requestedAthleteId !== athleteId) {
           return sendJson(res, 403, { error: 'athlete_scope_forbidden' });
         }
+      }
+      if(req.method==='GET'&&url.pathname==='/api/v1/journal/recovery'){
+        if(principal.role!=='athlete')return sendJson(res,403,{error:'recovery_owner_required'});
+        const range=recoveryRange(url.searchParams);if(!range)return sendJson(res,400,{error:'invalid_recovery_range'});
+        return sendJson(res,200,await repository.listRecoverySessions(athleteId,range));
       }
       if(req.method==='GET'&&url.pathname==='/api/v1/journal/reviews'){
         if(principal.role!=='athlete')return sendJson(res,403,{error:'journal_review_owner_required'});
