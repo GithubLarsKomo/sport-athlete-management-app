@@ -60,6 +60,9 @@ jobs:
       - name: Nonempty 012 to 013 migration acceptance
         if: matrix.schema == 'upgrade'
         run: node scripts/jsonb-upgrade-ci.mjs exercise
+      - name: Autonomic recovery on upgraded schema 016
+        if: matrix.schema == 'upgrade'
+        run: node --test tests/autonomic-recovery.integration.mjs
       - run: node scripts/check-jsonb-shapes-ci.mjs
       - run: npm run ready
       - run: npm run reconcile
