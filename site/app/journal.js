@@ -313,6 +313,17 @@ async function mergeActivity(event) {
   } catch (error) { message(error.message, false); }
 }
 
+async function loadAutonomicRecovery(){
+ const panel=$('#autonomicRecovery'),status=$('#autonomicRecoverySummary'),rows=$('#autonomicRecoveryRows');if(!panel||coachReadOnly)return;
+ panel.hidden=false;rows.replaceChildren();status.textContent='Auszeiten werden geladen …';
+ const days=Number($('#autonomicRecoveryRange').value),end=new Date(),start=new Date(end);
+ start.setDate(start.getDate()-days+1);
+ const local=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+ try{const d=await api('/api/v1/journal/recovery?'+new URLSearchParams({from:local(start),through:local(end),limit:'100'}));status.textContent=d.session_count+' Auszeiten · '+(d.active_seconds/60).toLocaleString('de-DE',{maximumFractionDigits:1})+' Minuten · keine Trainingsbelastung';
+ for(const item of d.rows){const row=document.createElement('article');row.className='journal-item';const title=document.createElement('h3'),p=document.createElement('p');title.textContent=item.ritual==='evening'?'Abendritual':'Atemübung';p.textContent=dateTime(item.started_at)+' · '+(item.active_seconds/60)+' Min. · '+item.breaths_per_minute.toLocaleString('de-DE')+' Atemzüge/min (vorgegeben)';row.append(title,p);rows.append(row)}
+ if(d.truncated)status.textContent+=' · Liste begrenzt';
+ }catch{status.textContent='Regenerationsdaten derzeit nicht verfügbar.'}
+}
 async function init() {
   const form = $('#activityImportForm');
   if (!form) return;
@@ -334,6 +345,8 @@ async function init() {
     $('#wellnessPanel').hidden=false;
     let rawLoaded=false;
     $('#wellnessRaw')?.addEventListener('toggle',()=>{if($('#wellnessRaw').open&&!rawLoaded){rawLoaded=true;loadWellness();}});
+    $('#autonomicRecoveryRange')?.addEventListener('change',()=>void loadAutonomicRecovery());
+    void loadAutonomicRecovery();
     initWellnessAnalytics(api);
     loadTodayRecovery(api);
   }
