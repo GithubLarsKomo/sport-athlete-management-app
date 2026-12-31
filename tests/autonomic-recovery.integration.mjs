@@ -7,7 +7,7 @@ import {createRecoveryRepository} from '../src/persistence/recovery-repository.m
 import {normalizeRecovery} from '../src/domain/recovery-sync.mjs';
 const db=createDatabase(loadConfig()),repo=createRecoveryRepository(db);
 test.after(async()=>db.close());
-test('owner-bound completed recovery, replay, conflict, isolation and no training mutation',async()=>{
+test('owner-bound completed recovery, replay, conflict, isolation and no training mutation',{skip:process.env.JSONB_CI_LEGACY_SCHEMA==='1'},async()=>{
  const owner='ab-it-'+randomUUID(),other='ab-it-'+randomUUID(),id=randomUUID();
  const p={schema_version:1,session_uuid:id,source:'autonomic_balance',started_at:'2026-01-01T22:30:00.000Z',timezone:'Europe/Berlin',active_seconds:180,breaths_per_minute:6,inhale_fraction:.4,ritual:'evening',mode:'breathing',outcome:'completed'};
  try{
