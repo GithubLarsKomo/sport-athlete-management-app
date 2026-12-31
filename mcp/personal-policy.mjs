@@ -18,7 +18,9 @@ const policySchema=z.strictObject({
  wellness_coverage_families:unique(tag,40),
  reviewed_digests:unique(z.string().regex(/^[a-f0-9]{64}$/),10000),
  // Independent local release of AI-written journal records. Existing v1 policies stay read-only.
- review_access:z.enum(['none','read','write']).default('none')
+ review_access:z.enum(['none','read','write']).default('none'),
+ // Separate opt-in to minimized Autonomic Balance summaries; no changes to other source classes.
+ recovery_access:z.enum(['none','read']).default('none')
 });
 export function validatePersonalPolicy(value){
  const p=policySchema.safeParse(value);
