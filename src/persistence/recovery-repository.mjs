@@ -24,3 +24,14 @@ export function createRecoveryRepository(db){return {
  },
  listRecoverySessions:(id,range)=>listRecoverySessions(db,id,range)
 };}
+
+/** Bounded descriptive projection; caller owns read-only transaction and authorization.
+ * Berlin start dates deliberately independent of the capture timezone.
+ */
+export async function summarizeRecoveryBerlin(conn,athleteId,{from,through}){
+ const days=(await conn.query(
+  "SELECT to_char(started_at AT TIME ZONE 'Europe/Berlin','YYYY-MM-DD') AS local_date,count(*)::int AS session_count,COALESCE(sum(active_seconds),0)::bigint AS active_seconds,count(*) FILTER (WHERE ritual='evening')::int AS evening_count FROM autonomic_recovery_sessions WHERE athlete_id=? AND started_at>= (?::date::timestamp AT TIME ZONE 'Europe/Berlin') AND started_at< ((?::date+1)::timestamp AT TIME ZONE 'Europe/Berlin') GROUP BY 1 ORDER BY 1",
+  [athleteId,from,through]
+ )).map(r=>({local_date:r.local_date,session_count:Number(r.session_count),active_seconds:Number(r.active_seconds),evening_count:Number(r.evening_count)}));
+ return {source:'autonomic_balance',session_count:days.reduce((a,r)=>a+r.session_count,0),active_seconds:days.reduce((a,r)=>a+r.active_seconds,0),evening_count:days.reduce((a,r)=>a+r.evening_count,0),days};
+}
