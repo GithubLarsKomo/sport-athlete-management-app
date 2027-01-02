@@ -49,7 +49,13 @@
   </nav>
   <main class="shell" id="workspace-main" tabindex="-1">
     <section class="workspace" id="view-today" data-view="today" aria-labelledby="heading-today">
-      <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-today" tabindex="-1">Heute</h2><p class="muted">Dein Training und die nächste Aktion.</p></div></div>
+      <div class="workspace-heading today-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-today" tabindex="-1">Dein Training heute</h2><p id="todayDate" class="muted">Aktueller Trainingstag</p></div></div>
+      <section id="todayReviewPanel" class="card today-insight" hidden data-owner-only aria-labelledby="todayReviewTitle">
+        <p class="eyebrow">COACH INSIGHT · KI-GESTÜTZT</p><h2 id="todayReviewTitle">Deine Tagesempfehlung</h2>
+        <p id="todayReviewStatus" role="status">Tagesreview wird geladen …</p>
+        <div id="todayReviewContent"></div>
+        <a class="insight-link" href="#journal">Alle Tages- und Wochenreviews ansehen</a>
+      </section>
     <section class="hero card">
       <div>
         <p class="eyebrow">DEINE NÄCHSTE EINHEIT</p>
@@ -60,8 +66,9 @@
       <div id="statusBadge" class="status neutral">Kein Entscheid</div>
     </section>
       <p id="todayOnboarding" hidden class="card"><strong>Profil ergänzen</strong> · <a href="#settings">Trainingskontext erfassen</a></p>
-      <div class="today-layout">      <article class="card">
-        <div class="section-head"><div><h2>Morning Check</h2></div><span class="pill">20–40 s</span></div>
+      <div class="today-layout">      
+        <section class="card today-recovery" data-owner-only><h2>Erholung im Überblick</h2><p id="todayRecoveryDate" class="muted" role="status">Messwerte werden geladen …</p><dl id="todayRecoveryMetrics" class="today-metrics"></dl><a class="secondary" href="#recovery">Erholung analysieren</a></section>
+        <details class="card today-checkin" id="todayCheckin"><summary><span><strong>Morning Check</strong><small>Schlaf, Müdigkeit, Wohlbefinden</small></span><span class="pill">20–40 s</span></summary>
         <form id="checkinForm" class="form-grid">
           <label>Schlafdauer <input name="sleep_duration_min" type="number" min="0" step="15" placeholder="Minuten"></label>
           <fieldset class="checkin-rating"><legend>Schlafqualität</legend><div class="rating-options"><label><input type="radio" name="sleep_quality_1_5" value="1" required><span>1</span></label><label><input type="radio" name="sleep_quality_1_5" value="2" required><span>2</span></label><label><input type="radio" name="sleep_quality_1_5" value="3" required><span>3</span></label><label><input type="radio" name="sleep_quality_1_5" value="4" required><span>4</span></label><label><input type="radio" name="sleep_quality_1_5" value="5" required><span>5</span></label></div><small>1 schlecht · 5 sehr gut</small></fieldset>
@@ -74,12 +81,10 @@
           <button class="primary wide" type="submit">Check-in speichern</button>
         </form>
         <p id="checkinMessage" class="message" aria-live="polite"></p>
-      </article>
-        <div class="today-aside">
-          <section class="card today-recovery" data-owner-only><h2>Erholung im Überblick</h2><p id="todayRecoveryDate" class="muted" role="status">Messwerte werden geladen …</p><dl id="todayRecoveryMetrics" class="today-metrics"></dl><a class="secondary" href="#recovery">Erholung analysieren</a></section>
-          <section class="card today-week"><h2>Diese Woche</h2><p id="todayWeekSummary" class="muted" role="status">Trainingsplan wird geladen …</p><a class="secondary" href="#plan">Plan und Soll-Ist</a></section>
-          <section class="card today-decision"><h2>Trainingsanpassung</h2><p id="todayDecisionSummary" class="muted">Entscheidungsstand wird geladen …</p><a href="#adaptation">Entscheidung ansehen</a></section>
-        </div>
+      </details>
+        <section class="card today-week"><h2>Diese Woche</h2><p id="todayWeekSummary" role="status">Trainingsplan wird geladen …</p><div id="todayWeekReview" hidden data-owner-only><p id="todayWeekReviewStatus" class="muted" role="status">Wochenreview wird geladen …</p><div id="todayWeekReviewContent"></div></div><a class="secondary" href="#plan">Plan und Soll-Ist</a></section>
+        <section class="card today-journal" data-owner-only><h2>Journal</h2><p id="todayJournalSummary" role="status">Aktivitäten werden geladen …</p><a class="secondary" href="#journal">Einheiten ansehen und abschließen</a></section>
+        <section class="card today-decision"><h2>Trainingsanpassung</h2><p id="todayDecisionSummary" class="muted">Entscheidungsstand wird geladen …</p><a class="secondary" href="#adaptation">Entscheidung ansehen</a></section>
       </div>
     </section>
     <section class="workspace" id="view-plan" data-view="plan" hidden aria-labelledby="heading-plan">
@@ -128,18 +133,7 @@
     </section>
     <section class="workspace" id="view-journal" data-view="journal" hidden aria-labelledby="heading-journal">
       <div class="workspace-heading"><div><p class="eyebrow">TRAINING CONTROL</p><h2 id="heading-journal" tabindex="-1">Journal</h2><p class="muted">Absolvierte Einheiten, Quellen und subjektive Bewertung.</p></div></div>
-    <section class="card" id="journalReviewPanel" data-owner-only hidden>
-      <div class="section-head"><div><p class="eyebrow">TRAININGSREFLEXION</p><h3>Tages- und Wochenreviews</h3><p class="muted">KI-gestützte Auswertung und Empfehlung. Keine automatische Planänderung.</p></div></div>
-      <form id="journalReviewFilter">
-        <label>Von <input name="from" type="date" required></label>
-        <label>Bis <input name="through" type="date" required></label>
-        <label>Zeitraum <select name="kind"><option value="">Alle</option><option value="daily">Tag</option><option value="weekly">Woche</option></select></label>
-        <label><input name="history" type="checkbox"> Frühere Revisionen</label>
-        <button type="submit" class="secondary">Anzeigen</button>
-      </form>
-      <p class="muted" id="journalReviewStatus" role="status"></p>
-      <div id="journalReviews" class="journal-list"></div>
-    </section>
+
     <section class="card journal-card">
       <details class="journal-import"><summary>Aktivitäten importieren / synchronisieren</summary><div class="section-head journal-head">
         <div>
@@ -162,12 +156,24 @@
         <button class="primary" type="submit">Importieren</button>
       </form></details>
       <p id="journalMessage" class="message" aria-live="polite"></p>
-      <section id="autonomicRecovery" class="panel" hidden aria-labelledby="autonomicRecoveryTitle"><div class="section-head"><div><p class="eyebrow">REGENERATION</p><h3 id="autonomicRecoveryTitle">Autonomic Balance</h3></div><label>Zeitraum <select id="autonomicRecoveryRange"><option value="7">7 Tage</option><option value="28">28 Tage</option></select></label></div><p id="autonomicRecoverySummary" class="muted" role="status"></p><div id="autonomicRecoveryRows" class="journal-list"></div></section>
+      <p class="journal-recovery-link" data-owner-only><a href="#recovery">Autonomic Balance und Erholung ansehen</a></p>
         <div class="journal-workspace">
           <div class="journal-rail"><label for="journalFilter">Aktivitäten suchen</label><input id="journalFilter" type="search" placeholder="Sportart, Datum, Quelle"><p id="journalListStatus" class="muted" role="status"></p><div id="journalActivityList" class="activity-list"></div></div>
           <div id="journalActivities" class="journal-list"><p class="muted">Journal wird geladen …</p></div>
         </div>
       </section>
+    <section class="card" id="journalReviewPanel" data-owner-only hidden>
+      <div class="section-head"><div><p class="eyebrow">TRAININGSREFLEXION</p><h3>Tages- und Wochenreviews</h3><p class="muted">KI-gestützte Auswertung und Empfehlung. Keine automatische Planänderung.</p></div></div>
+      <form id="journalReviewFilter">
+        <label>Von <input name="from" type="date" required></label>
+        <label>Bis <input name="through" type="date" required></label>
+        <label>Zeitraum <select name="kind"><option value="">Alle</option><option value="daily">Tag</option><option value="weekly">Woche</option></select></label>
+        <label><input name="history" type="checkbox"> Frühere Revisionen</label>
+        <button type="submit" class="secondary">Anzeigen</button>
+      </form>
+      <p class="muted" id="journalReviewStatus" role="status"></p>
+      <div id="journalReviews" class="journal-list"></div>
+    </section>
       <details class="expert-panel" id="plannedSessionPanel"><summary>Geplante heutige Einheit manuell abschließen</summary>      <article class="card">
         <p class="eyebrow">NACH DER EINHEIT</p>
         <h2>Session abschließen</h2>
@@ -259,6 +265,7 @@
           <button type="submit" class="secondary">Zeitraum anzeigen (max. 31 Tage)</button>
         </form>
 <div id="wellnessRows" class="journal-list"></div></details>
+      <section id="autonomicRecovery" class="card autonomic-panel" data-owner-only hidden aria-labelledby="autonomicRecoveryTitle"><div class="section-head"><div><p class="eyebrow">REGENERATION</p><h3 id="autonomicRecoveryTitle">Autonomic Balance</h3></div><label>Zeitraum <select id="autonomicRecoveryRange"><option value="7">7 Tage</option><option value="28">28 Tage</option></select></label></div><p id="autonomicRecoverySummary" class="muted" role="status"></p><div id="autonomicRecoveryRows" class="journal-list"></div></section>
       </section>
     </section>
     <section class="workspace" id="view-diagnostics" data-view="diagnostics" hidden aria-labelledby="heading-diagnostics">

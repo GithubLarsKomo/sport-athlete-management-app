@@ -293,7 +293,7 @@ async function loadWeek() {
     renderWeek((result.sessions || []).map(record => record.plan));
     renderWeekComparison(result);
     filterWeek();
-    if(localIsoDate(weekStart)===localIsoDate(startOfWeek(new Date()))){const s=result.summary||{};$('#todayWeekSummary').textContent=(s.completed_planned_sessions??0)+' von '+(s.planned_sessions??0)+' geplanten Einheiten abgeschlossen · '+(s.unplanned_sessions??0)+' zusätzlich.';}
+    if(localIsoDate(weekStart)===localIsoDate(startOfWeek(new Date()))){const s=result.summary||{};$('#todayWeekSummary').textContent=[s.completed_planned_sessions,s.planned_sessions,s.unplanned_sessions].every(Number.isFinite)?s.completed_planned_sessions+' von '+s.planned_sessions+' geplanten Einheiten abgeschlossen · '+s.unplanned_sessions+' zusätzlich.':'Wochenübersicht nicht vollständig verfügbar.';}
   } catch (error) {
     if(localIsoDate(weekStart)===localIsoDate(startOfWeek(new Date())))$('#todayWeekSummary').textContent='Wochenplan nicht verfügbar.';
     $('#weekSessions').innerHTML = `<p class="message error">${esc(error.message)}</p>`;

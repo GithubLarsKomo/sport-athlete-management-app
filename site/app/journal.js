@@ -207,7 +207,8 @@ function updateJournalSelection(focus=false){
     const b=document.createElement('button');b.type='button';b.className='activity-row';b.setAttribute('aria-pressed',String(a.id===selectedActivity));b.dataset.activity=a.id;
     const title=document.createElement('strong');title.textContent=a.activity_type.replaceAll('_',' ');
     const sub=document.createElement('small');sub.textContent=dateTime(a.started_at)+' · '+duration(a.canonical_summary?.duration_s);
-    b.append(title,sub);b.addEventListener('click',()=>{selectedActivity=a.id;updateJournalSelection(true);if(matchMedia('(max-width:760px)').matches)target.querySelector('.journal-item:not([hidden])')?.scrollIntoView({block:'start'});});list.append(b);
+    const context=document.createElement('small');context.textContent=(a.sources||[]).map(s=>s.provider).join(' + ')+' · '+(a.match_state==='review'?'Zuordnung prüfen':subjectiveState(a).finalized?'Abgeschlossen':'Journal offen');
+    b.append(title,sub,context);b.addEventListener('click',()=>{selectedActivity=a.id;updateJournalSelection(true);if(matchMedia('(max-width:760px)').matches)target.querySelector('.journal-item:not([hidden])')?.scrollIntoView({block:'start'});});list.append(b);
   }
   for(const item of target.querySelectorAll('[data-activity-id].journal-item'))item.hidden=item.dataset.activityId!==String(selectedActivity);
   const placeholder=target.querySelector('.journal-empty');if(placeholder)placeholder.hidden=!!selectedActivity;
@@ -219,6 +220,8 @@ async function loadJournal() {
   const target=$('#journalActivities');if(!target)return;
   const {activities}=await api('/api/v1/journal?limit=50');
   journalData=activities;
+  const summary=$('#todayJournalSummary');
+  if(summary&&!coachReadOnly){const review=activities.filter(a=>a.match_state==='review').length,open=activities.filter(a=>a.match_state!=='review'&&!subjectiveState(a).finalized).length;summary.textContent=activities.length?'Unter '+activities.length+' geladenen Einheiten: '+open+' offen · '+review+' Zuordnungen prüfen.':'Noch keine Aktivitäten vorhanden.';}
   target.innerHTML=activities.map(renderActivity).join('')+'<p class="muted journal-empty">Keine passende Aktivität.</p>';
   updateJournalSelection();
 }
@@ -371,7 +374,7 @@ async function init() {
         : (status.concept2_configured ? 'Neue Concept2 Logbook Ergebnisse abrufen' : 'CONCEPT2_ACCESS_TOKEN ist nicht konfiguriert');
     }
     await loadJournal();
-  } catch (error) { message(error.message, false); }
+  } catch (error) { if($('#todayJournalSummary'))$('#todayJournalSummary').textContent='Aktivitäten derzeit nicht verfügbar.';message(error.message, false); }
 }
 
 init();

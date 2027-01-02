@@ -5,6 +5,7 @@ import {readFile,mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {join,resolve} from 'node:path';
 import {shift} from '../site/app/wellness-series.js';
+import {berlinDay,reviewWindows} from '../site/app/today-review-model.js';
 const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href);
 const site=resolve('site'),through='2020-03-01';
 const session={id:'planned-1',objective:'Grundlagenausdauer · RowErg',session_type:'endurance',planned_duration_min:55,planned_rpe:4,version:2,status:'planned',local_date:new Date().toISOString().slice(0,10)};
@@ -59,7 +60,9 @@ const server=createServer(async(req,res)=>{
    if(coach){unknown.push('coach-journal-reviews');return json({error:'forbidden'},403);}
    const base={id:'synthetic-review',kind:'daily',period_from:'2020-02-28',period_through:'2020-02-28',recommendation_from:'2020-02-29',recommendation_through:'2020-02-29',revision:2,analysis:'Synthetische Tagesauswertung <img src=x onerror="window.reviewInjected=true">',recommendation:'Synthetische Empfehlung',evidence_summary:'Nur erfundene Testdaten',uncertainties:'Keine Live-Daten',data_coverage:'partial',source_as_of:'2020-03-01T10:00:00Z',period_complete:true,author_type:'ai_assisted',created_at:'2020-03-01T11:00:00Z'};
    const week={...base,id:'synthetic-week',kind:'weekly',period_from:'2020-02-24',period_through:'2020-03-01',recommendation_from:'2020-03-02',recommendation_through:'2020-03-08',revision:1,analysis:'Synthetische Wochenauswertung'};
-   const rows=[base,week,...(u.searchParams.get('history')==='1'?[{...base,id:'synthetic-earlier',revision:1,analysis:'Frühere Revision'}]:[])].filter(r=>(!u.searchParams.get('kind')||r.kind===u.searchParams.get('kind'))&&r.period_from>=(u.searchParams.get('from')||'0000-01-01')&&r.period_through<=(u.searchParams.get('through')||'9999-12-31'));
+   const day=berlinDay(new Date()),window=reviewWindows(day).daily;
+   const todayReview={...base,id:'synthetic-today',period_from:window.from,period_through:window.through,recommendation_from:day,recommendation_through:day,recommendation:'Synthetische heutige Empfehlung <img src=x onerror="window.reviewInjected=true">'};
+   const rows=[base,week,todayReview,...(u.searchParams.get('history')==='1'?[{...base,id:'synthetic-earlier',revision:1,analysis:'Frühere Revision'}]:[])].filter(r=>(!u.searchParams.get('kind')||r.kind===u.searchParams.get('kind'))&&r.period_from>=(u.searchParams.get('from')||'0000-01-01')&&r.period_through<=(u.searchParams.get('through')||'9999-12-31'));
    return json({rows,truncated:false});
   }
   if(path==='/api/v1/tests/protocols')return json({protocols:[protocol]});
@@ -91,7 +94,7 @@ await mkdir(output,{recursive:true});
 try{
  browser=await chromium.launch({headless:true});
  const origin='http://127.0.0.1:'+server.address().port;
- for(const viewport of [{width:1440,height:1000},{width:1024,height:900},{width:390,height:844},{width:360,height:800}]){
+ for(const viewport of [{width:1440,height:1000},{width:1024,height:900},{width:390,height:844},{width:430,height:932},{width:360,height:800},{width:320,height:780}]){
   const page=await browser.newPage({viewport});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',d=>d.accept());
@@ -103,6 +106,12 @@ try{
   const size=await mark.boundingBox();assert.equal(size.width,viewport.width<=760?38:46);assert.equal(size.height,size.width);
   await page.getByRole('heading',{name:session.objective,exact:true}).waitFor();
   await page.locator('#todayRecoveryMetrics dd').first().waitFor();
+  await page.locator('#todayReviewContent .insight-preview').waitFor();
+  assert.match(await page.locator('#todayReviewContent').innerText(),/Synthetische heutige Empfehlung/);
+  assert.equal(await page.locator('#todayReviewContent img').count(),0);
+  assert.equal(await page.locator('#todayRecoveryMetrics .today-trend').count(),3);
+  assert.match(await page.locator('#todayWeekReviewStatus').innerText(),/Wochenreview/);
+  await page.locator('#todayCheckin summary').click();
   const nav=page.locator(viewport.width<=760?'.mobile-nav':'.workspace-nav');
   async function go(id){
    if(['diagnostics','adaptation'].includes(id)&&viewport.width<=760){
@@ -136,9 +145,6 @@ try{
   await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-plan-'+viewport.width+'.png'),fullPage:true});
   await go('journal');await page.locator('.activity-row').first().waitFor();
-   await page.waitForFunction(()=>document.querySelector('#autonomicRecoverySummary')?.textContent.includes('1 Auszeiten · 3 Minuten'));
-   await page.locator('#autonomicRecoveryRange').selectOption('28');
-   await page.waitForFunction(()=>document.querySelector('#autonomicRecoveryRows')?.textContent.includes('Abend'));
 
   await page.locator('#journalReviewPanel').waitFor();
   await page.locator('#journalReviewFilter [name=from]').fill('2020-02-24');
@@ -170,6 +176,9 @@ try{
   await row.locator('button[type=submit]').click();await row.locator('.finalized-subjective').waitFor();
   assert.equal(writes.at(-1).path,'/api/v1/journal/row-1');assert.equal(writes.at(-1).data.session_rpe,5.5);
   await go('recovery');await page.locator('[data-metric=overnight_hrv]').waitFor();
+  await page.waitForFunction(()=>document.querySelector('#autonomicRecoverySummary')?.textContent.includes('1 Auszeiten · 3 Minuten'));
+  await page.locator('#autonomicRecoveryRange').selectOption('28');
+  await page.waitForFunction(()=>document.querySelector('#autonomicRecoveryRows')?.textContent.includes('Abend'));
   assert.equal(await page.locator('.recovery-row').count(),7);assert.equal(await page.locator('.recovery-spark').count(),1);
   if(viewport.width<=760)await page.locator('#recoveryMobileMetric').selectOption('sleep_duration');
   else await page.locator('[data-metric=sleep_duration]').click();

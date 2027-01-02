@@ -1,4 +1,5 @@
 // Stored review text is untrusted. Render only with textContent.
+import {berlinDay,reviewWindows,selectCurrentReview,previewText} from "./today-review-model.js";
 const $=s=>document.querySelector(s);
 const element=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e;};
 const berlin=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -16,11 +17,44 @@ function card(r){
  if(r.source_as_of)block(details,'Quellenstand',new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(r.source_as_of)));
  root.append(details);return root;
 }
+const coverageLabels={complete:'vollständig angegeben',partial:'teilweise',unknown:'unbekannt'};
+function insightContent(target,r){
+ const p=element('p',previewText(r.recommendation),'insight-preview');
+ const details=element('details',undefined,'insight-details');details.append(element('summary','Vollständige Empfehlung und Begründung'));
+ block(details,'Empfehlung',r.recommendation);block(details,'Auswertung',r.analysis);
+ block(details,'Evidenz',r.evidence_summary);block(details,'Unsicherheiten',r.uncertainties);
+ if(r.source_as_of)block(details,'Quellenstand',new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(r.source_as_of)));
+ target.replaceChildren(p,details);
+}
+let insightSeq=0;
+async function loadTodayInsights(){
+ const day=berlinDay(new Date()),windows=reviewWindows(day),seq=++insightSeq;
+ const date=$('#todayDate');if(date)date.textContent=new Intl.DateTimeFormat('de-DE',{dateStyle:'full',timeZone:'Europe/Berlin'}).format(new Date());
+ for(const key of ['todayReview','todayWeekReview']){const status=$('#'+key+'Status'),content=$('#'+key+'Content');if(status)status.textContent='Review wird geladen …';content?.replaceChildren();}
+ await Promise.all(Object.entries(windows).map(async ([kind,window])=>{
+  const prefix=kind==='daily'?'todayReview':'todayWeekReview',status=$('#'+prefix+'Status'),content=$('#'+prefix+'Content');if(!status||!content)return;
+  try{
+   const p=new URLSearchParams({...window,history:'0',limit:'10'});
+   const res=await fetch('/api/v1/journal/reviews?'+p,{credentials:'same-origin',cache:'no-store'});
+   if(!res.ok)throw Error('review unavailable');const data=await res.json();if(seq!==insightSeq)return;
+   if(data.truncated)throw Error('review truncated');
+   const r=selectCurrentReview(data.rows,window,day);
+   if(!r){status.textContent=kind==='daily'?'Noch keine gültige Tagesempfehlung für heute.':'Noch kein gültiger Wochenreview für diese Woche.';return;}
+   insightContent(content,r);
+   status.textContent='Auswertung '+formatDate(r.period_from)+(r.period_from===r.period_through?'':' – '+formatDate(r.period_through))+' · Empfehlung '+formatDate(r.recommendation_from)+' – '+formatDate(r.recommendation_through)+' · Datenabdeckung '+(coverageLabels[r.data_coverage]||'unbekannt')+' · Rev. '+r.revision;
+  }catch{if(seq===insightSeq){content.replaceChildren();status.textContent='Review derzeit nicht verfügbar.';}}
+ }));
+}
 async function init(){
  const panel=$('#journalReviewPanel'),form=$('#journalReviewFilter'),status=$('#journalReviewStatus'),list=$('#journalReviews');
  if(!panel||!form)return;
  const me=await fetch('/api/v1/me',{credentials:'same-origin',cache:'no-store'});if(!me.ok||(await me.json()).role!=='athlete')return;
- panel.hidden=false;form.elements.through.value=berlin(new Date());form.elements.from.value=berlin(new Date(Date.now()-28*86400000));
+ panel.hidden=false;$('#todayReviewPanel').hidden=false;$('#todayWeekReview').hidden=false;
+ const refreshToday=()=>{if(!location.hash||location.hash==='#today')void loadTodayInsights();};
+ window.addEventListener('hashchange',refreshToday);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshToday();});
+ refreshToday();
+ form.elements.through.value=berlin(new Date());form.elements.from.value=berlin(new Date(Date.now()-28*86400000));
  let seq=0;
  async function load(){
   const n=++seq,p=new URLSearchParams(new FormData(form));if(!p.get('kind'))p.delete('kind');p.set('history',form.elements.history.checked?'1':'0');p.set('limit','10');
