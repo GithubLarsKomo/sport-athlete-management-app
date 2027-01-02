@@ -98,18 +98,35 @@ export function initWellnessAnalytics(api){
   form.addEventListener('submit',e=>{e.preventDefault();load();});select.addEventListener('change',showSource);day.addEventListener('change',showDay);load();
 }
 
+function compactTodayTrend(c){
+ const points=c.points.slice(-7),values=points.map(p=>p.value).filter(Number.isFinite);
+ if(!values.length)return el('small','Kein Verlauf');
+ const svg=svgEl('svg',{viewBox:'0 0 100 36',class:'today-trend',role:'img','aria-label':c.label+' · 7 Tage, '+values.length+' eindeutige Tageswerte. Lücken bleiben offen.'});
+ const scaleValues=[...values,c.lower,c.upper].filter(Number.isFinite);
+ const min=Math.min(...scaleValues),max=Math.max(...scaleValues),pad=Math.max((max-min)*.08,Math.abs(max)*.015,.01),lo=min-pad,hi=max+pad;
+ const x=i=>4+i*92/6,y=v=>32-(v-lo)/(hi-lo)*28;
+ if(c.reference){svg.append(svgEl('rect',{x:4,y:y(c.upper),width:92,height:Math.max(1,y(c.lower)-y(c.upper)),class:'recovery-band'}));svg.append(svgEl('line',{x1:4,x2:96,y1:y(c.reference.mean),y2:y(c.reference.mean),class:'recovery-baseline'}));}
+ let d='',open=false;points.forEach((p,i)=>{if(!Number.isFinite(p.value)){open=false;return;}d+=(open?' L':' M')+x(i)+' '+y(p.value);open=true;});
+ if(d)svg.append(svgEl('path',{d,class:'recovery-trace'}));
+ points.forEach((p,i)=>{if(Number.isFinite(p.value)){const dot=svgEl('circle',{cx:x(i),cy:y(p.value),r:2,class:'recovery-dot'});dot.append(svgEl('title',{},p.date+' · '+value(p.value,c)));svg.append(dot);}});
+ return svg;
+}
 export async function loadTodayRecovery(api){
   const date=$('#todayRecoveryDate'),target=$('#todayRecoveryMetrics'),sync=$('#settingsSync');
   if(!date||!target)return;
   try{
     const data=await api('/api/v1/wellness/analytics?days=7');
     const model=compareRecovery(data);
-    date.textContent=(data.sync?.through_date?'Letzter importierter Stichtag: ':'Kein Importcheckpoint · angezeigter Stichtag: ')+model.through+(data.sync?.state==='hold'?' · Import angehalten':'');
+    date.textContent='Messstichtag '+model.through+' · Import bis '+(data.sync?.through_date||'unbekannt')+(data.sync?.state==='hold'?' · Import angehalten':'')+' · Verlauf: 7 Tage';
     if(sync)sync.textContent='Wellness-Import: '+(data.sync?.through_date||'Kein Importcheckpoint')+' · '+(data.sync?.state||'unbekannt')+'. Kein Nachweis eines geplanten Laufs allein durch den Datenstand.';
     target.replaceChildren();
     for(const c of model.cards.filter(c=>['overnight_hrv','resting_hr','sleep_duration'].includes(c.id))){
       const wrap=el('div'),dt=el('dt',labels[c.id]||c.label),dd=el('dd',value(c.current,c));
-      wrap.append(dt,dd);target.append(wrap);
+      const states={within:'Im Referenzband',above:'Über Referenzband',below:'Unter Referenzband',missing:'Kein Tageswert',ambiguous:'Mehrdeutige Tageswerte',no_reference:'Referenz fehlt'};
+      const note=el('small',states[c.state]||'Unbekannt');note.className='metric-state';
+      const ref=el('small',c.reference?'28-Tage-Ref. '+value(c.reference.mean,c):'Keine Referenz');ref.className='metric-reference';
+      const change=el('small',c.delta===null?'Wochenvergleich fehlt':'Änderung zur Vorwoche: '+(c.delta>0?'+':'')+value(c.delta,c));change.className='metric-reference';
+      wrap.append(dt,dd,note,ref,compactTodayTrend(c),change);target.append(wrap);
     }
-  }catch{date.textContent='Erholungsdaten konnten nicht geladen werden.';if(sync)sync.textContent='Datenstand nicht verfügbar.';}
+  }catch{target.replaceChildren();date.textContent='Erholungsdaten konnten nicht geladen werden.';if(sync)sync.textContent='Datenstand nicht verfügbar.';}
 }
