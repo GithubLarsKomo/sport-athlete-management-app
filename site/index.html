@@ -54,7 +54,7 @@
         <p class="eyebrow">COACH INSIGHT · KI-GESTÜTZT</p><h2 id="todayReviewTitle">Deine Tagesempfehlung</h2>
         <p id="todayReviewStatus" role="status">Tagesreview wird geladen …</p>
         <div id="todayReviewContent"></div>
-        <a class="insight-link" href="#journal">Alle Tages- und Wochenreviews ansehen</a>
+        <a class="insight-link" href="#journal" data-review-jump>Review-Archiv</a>
       </section>
     <section class="hero card">
       <div>
@@ -67,7 +67,6 @@
     </section>
       <p id="todayOnboarding" hidden class="card"><strong>Profil ergänzen</strong> · <a href="#settings">Trainingskontext erfassen</a></p>
       <div class="today-layout">      
-        <section class="card today-recovery" data-owner-only><h2>Erholung im Überblick</h2><p id="todayRecoveryDate" class="muted" role="status">Messwerte werden geladen …</p><dl id="todayRecoveryMetrics" class="today-metrics"></dl><a class="secondary" href="#recovery">Erholung analysieren</a></section>
         <details class="card today-checkin" id="todayCheckin"><summary><span><strong>Morning Check</strong><small>Schlaf, Müdigkeit, Wohlbefinden</small></span><span class="pill">20–40 s</span></summary>
         <form id="checkinForm" class="form-grid">
           <label>Schlafdauer <input name="sleep_duration_min" type="number" min="0" step="15" placeholder="Minuten"></label>
@@ -82,6 +81,7 @@
         </form>
         <p id="checkinMessage" class="message" aria-live="polite"></p>
       </details>
+        <section class="card today-recovery" data-owner-only><h2>Erholung im Überblick</h2><p id="todayRecoveryDate" class="muted" role="status">Messwerte werden geladen …</p><dl id="todayRecoveryMetrics" class="today-metrics"></dl><a class="secondary" href="#recovery">Erholung analysieren</a></section>
         <section class="card today-week"><h2>Diese Woche</h2><p id="todayWeekSummary" role="status">Trainingsplan wird geladen …</p><div id="todayWeekReview" hidden data-owner-only><p id="todayWeekReviewStatus" class="muted" role="status">Wochenreview wird geladen …</p><div id="todayWeekReviewContent"></div></div><a class="secondary" href="#plan">Plan und Soll-Ist</a></section>
         <section class="card today-journal" data-owner-only><h2>Journal</h2><p id="todayJournalSummary" role="status">Aktivitäten werden geladen …</p><a class="secondary" href="#journal">Einheiten ansehen und abschließen</a></section>
         <section class="card today-decision"><h2>Trainingsanpassung</h2><p id="todayDecisionSummary" class="muted">Entscheidungsstand wird geladen …</p><a class="secondary" href="#adaptation">Entscheidung ansehen</a></section>

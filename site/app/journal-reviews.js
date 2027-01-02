@@ -19,8 +19,8 @@ function card(r){
 }
 const coverageLabels={complete:'vollständig angegeben',partial:'teilweise',unknown:'unbekannt'};
 function insightContent(target,r){
- const p=element('p',previewText(r.recommendation),'insight-preview');
- const details=element('details',undefined,'insight-details');details.append(element('summary','Vollständige Empfehlung und Begründung'));
+ const p=element('p',previewText(r.recommendation,100),'insight-preview');
+ const details=element('details',undefined,'insight-details');details.append(element('summary','Empfehlung & Gründe'));
  block(details,'Empfehlung',r.recommendation);block(details,'Auswertung',r.analysis);
  block(details,'Evidenz',r.evidence_summary);block(details,'Unsicherheiten',r.uncertainties);
  if(r.source_as_of)block(details,'Quellenstand',new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(r.source_as_of)));
@@ -41,7 +41,7 @@ async function loadTodayInsights(){
    const r=selectCurrentReview(data.rows,window,day);
    if(!r){status.textContent=kind==='daily'?'Noch keine gültige Tagesempfehlung für heute.':'Noch kein gültiger Wochenreview für diese Woche.';return;}
    insightContent(content,r);
-   status.textContent='Auswertung '+formatDate(r.period_from)+(r.period_from===r.period_through?'':' – '+formatDate(r.period_through))+' · Empfehlung '+formatDate(r.recommendation_from)+' – '+formatDate(r.recommendation_through)+' · Datenabdeckung '+(coverageLabels[r.data_coverage]||'unbekannt')+' · Rev. '+r.revision;
+   status.textContent='Review '+formatDate(r.period_from)+(r.period_from===r.period_through?'':' – '+formatDate(r.period_through))+' · gültig '+formatDate(r.recommendation_from)+(r.recommendation_from===r.recommendation_through?'':' – '+formatDate(r.recommendation_through))+' · Daten: '+(coverageLabels[r.data_coverage]||'unbekannt')+' · Rev. '+r.revision;
   }catch{if(seq===insightSeq){content.replaceChildren();status.textContent='Review derzeit nicht verfügbar.';}}
  }));
 }
@@ -52,6 +52,11 @@ async function init(){
  panel.hidden=false;$('#todayReviewPanel').hidden=false;$('#todayWeekReview').hidden=false;
  const refreshToday=()=>{if(!location.hash||location.hash==='#today')void loadTodayInsights();};
  window.addEventListener('hashchange',refreshToday);
+ // Preserve workspace hash navigation and jump only after the journal workspace is visible.
+ document.querySelector('[data-review-jump]')?.addEventListener('click',()=>{
+  const jump=()=>{const title=panel.querySelector('h3');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}panel.scrollIntoView({block:'start'});};
+  if(location.hash==='#journal')jump();else window.addEventListener('hashchange',jump,{once:true});
+ });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshToday();});
  refreshToday();
  form.elements.through.value=berlin(new Date());form.elements.from.value=berlin(new Date(Date.now()-28*86400000));

@@ -635,3 +635,21 @@ body:not(:has(.workspace-nav)) .shell{grid-column:1/-1}
  #view-today .today-checkin .pill{white-space:nowrap;font-size:.68rem}
 }
 @media(max-width:360px){#view-today .today-metrics{grid-template-columns:1fr}#view-today .today-metrics>div{display:grid;grid-template-columns:1fr 1fr;gap:4px}#view-today .today-metrics dd{text-align:right}#view-today .today-trend{max-height:38px}}
+
+/* UX.2 visual review: compact first fold and direct access to routine input. */
+#view-today .today-insight{padding:14px 16px}
+.today-insight h2{margin:.15rem 0;font-size:1.15rem}
+.today-insight .insight-preview{margin:.4rem 0;font-size:.95rem;line-height:1.35}
+.today-insight .insight-details summary{padding:8px 0;font-size:.83rem}
+.today-insight .insight-link{font-size:.77rem}
+#journalReviewPanel{scroll-margin-top:calc(var(--chrome-height,80px) + 10px)}
+@media(max-width:760px){
+ #view-today .today-insight{padding:10px 12px}
+ #view-today .today-insight .eyebrow{font-size:.65rem}
+ #view-today .today-insight h2{font-size:1.04rem}
+ #todayReviewStatus{font-size:.71rem;margin:.25rem 0}
+ #view-today .hero h2{font-size:1.25rem}
+ #view-today .hero .muted{margin:.35rem 0;font-size:.86rem}
+ #view-today .hero .today-actions{margin-top:7px}
+ #view-today .today-checkin summary{min-height:44px}
+}

@@ -61,7 +61,7 @@ const server=createServer(async(req,res)=>{
    const base={id:'synthetic-review',kind:'daily',period_from:'2020-02-28',period_through:'2020-02-28',recommendation_from:'2020-02-29',recommendation_through:'2020-02-29',revision:2,analysis:'Synthetische Tagesauswertung <img src=x onerror="window.reviewInjected=true">',recommendation:'Synthetische Empfehlung',evidence_summary:'Nur erfundene Testdaten',uncertainties:'Keine Live-Daten',data_coverage:'partial',source_as_of:'2020-03-01T10:00:00Z',period_complete:true,author_type:'ai_assisted',created_at:'2020-03-01T11:00:00Z'};
    const week={...base,id:'synthetic-week',kind:'weekly',period_from:'2020-02-24',period_through:'2020-03-01',recommendation_from:'2020-03-02',recommendation_through:'2020-03-08',revision:1,analysis:'Synthetische Wochenauswertung'};
    const day=berlinDay(new Date()),window=reviewWindows(day).daily;
-   const todayReview={...base,id:'synthetic-today',period_from:window.from,period_through:window.through,recommendation_from:day,recommendation_through:day,recommendation:'Synthetische heutige Empfehlung <img src=x onerror="window.reviewInjected=true">'};
+   const todayReview={...base,id:'synthetic-today',period_from:window.from,period_through:window.through,recommendation_from:day,recommendation_through:day,recommendation:'Synthetische heutige Empfehlung: Grundlagen ruhig trainieren.',evidence_summary:'Nur Testdaten <img src=x onerror="window.reviewInjected=true">'};
    const rows=[base,week,todayReview,...(u.searchParams.get('history')==='1'?[{...base,id:'synthetic-earlier',revision:1,analysis:'Frühere Revision'}]:[])].filter(r=>(!u.searchParams.get('kind')||r.kind===u.searchParams.get('kind'))&&r.period_from>=(u.searchParams.get('from')||'0000-01-01')&&r.period_through<=(u.searchParams.get('through')||'9999-12-31'));
    return json({rows,truncated:false});
   }
@@ -109,8 +109,14 @@ try{
   await page.locator('#todayReviewContent .insight-preview').waitFor();
   assert.match(await page.locator('#todayReviewContent').innerText(),/Synthetische heutige Empfehlung/);
   assert.equal(await page.locator('#todayReviewContent img').count(),0);
+  assert.equal(await page.evaluate(()=>window.reviewInjected),undefined);
+  await page.screenshot({path:join(output,'workspace-today-first-fold-'+viewport.width+'.png')});
+  await page.locator('[data-review-jump]').click();await page.locator('#view-journal').waitFor();
+  assert.equal(await page.locator('#journalReviewPanel h3').evaluate(e=>e===document.activeElement),true);
+  await nav.locator('[data-route=today]').click();await page.locator('#view-today').waitFor();
   assert.equal(await page.locator('#todayRecoveryMetrics .today-trend').count(),3);
   assert.match(await page.locator('#todayWeekReviewStatus').innerText(),/Wochenreview/);
+  await page.locator('#todayReviewContent .insight-preview').waitFor();
   await page.locator('#todayCheckin summary').click();
   const nav=page.locator(viewport.width<=760?'.mobile-nav':'.workspace-nav');
   async function go(id){
@@ -134,6 +140,7 @@ try{
   await page.getByText(/Gespeichert\. Adaptation/).waitFor();
   assert.equal(writes.at(-1).path,'/api/v1/checkins');assert.equal(writes.at(-1).data.fatigue_1_5,3);
   assert.equal(writes.at(-1).data.objective_metrics.length,0);
+  await page.locator('#todayCheckin summary').click();
   await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:join(output,'workspace-today-'+viewport.width+'.png'),fullPage:true});
   await go('plan');await page.locator('#weekSessions .week-day').first().waitFor();
