@@ -96,8 +96,8 @@ export function normalizeRp3Stored(source){
  const truncated=source.samples_truncated===true||samples.length>MAX_STROKES||count>samples.length;
  const points=samples.slice(0,MAX_STROKES).map((x,index)=>({
  index,interval_id:null,kind:'trackpoint',phase:'unknown',elapsed_s:n(x?.elapsed_s),distance_m:null,pace_s_500:null,
- rate_spm:metric(x?.stroke_rate_spm,255),hr_bpm:positive(x?.heart_rate_bpm)?metric(x.heart_rate_bpm,255):null,power_w:n(x?.power_w),
- power_class:n(x?.power_w)!==null?'provider_reported':null,distance_per_stroke_m:null,reset:false
+ rate_spm:metric(x?.stroke_rate_spm,255),hr_bpm:positive(x?.heart_rate_bpm)?metric(x.heart_rate_bpm,255):null,power_w:metric(x?.power_w,100000),
+ power_class:metric(x?.power_w,100000)!==null?'provider_reported':null,distance_per_stroke_m:null,reset:false
  }));
  return {schema_version:ROWING_SCHEMA,provider:'rp3',method:'rp3_legacy_'+(['csv','json','tcx'].includes(format)?format:'unknown'),machine:null,protocol:null,drag_factor:null,kind:'trackpoint',classification:'provider_reported_unqualified',points,segments:[],segments_qualified:false,alignment_qualified:false,received:Math.max(count,samples.length),truncated,flags:['legacy_sample_kind_and_distance_semantics_unqualified','rp3_paired_mapper_live_hold',...(truncated?['truncated']:[])],revision:digest([source.raw_sha256,points,truncated])};
 }

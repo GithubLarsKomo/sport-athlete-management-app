@@ -16,3 +16,16 @@ test('rowing read uses athlete scope; foreign target and provider token denied b
  r=await fetch(root+'rowing-coverage');assert.equal(r.status,200);
  }finally{await new Promise(r=>server.close(r));}
 });
+
+test('assigned coach may read local bounded evidence but cannot request provider refresh',async()=>{
+ const writes=[],reads=[];
+ const repository={resolvePrincipal:async()=>({role:'coach',subject:'coach-a'}),coachCanAccess:async(_,athlete)=>athlete==='assigned',audit:async(...a)=>writes.push(a),getRowingEvidence:async(athlete,id)=>{reads.push([athlete,id]);return {id,activity_type:'indoor_rowing',match_state:id==='unresolved'?'review':'standalone',truncated:false,sources:[]};}};
+ const server=createServer(createApplication({config,repository}));await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{
+ const root='http://127.0.0.1:'+server.address().port+'/api/v1/journal/',headers={'x-sam-target-athlete':'assigned'};
+ let r=await fetch(root+'owned/rowing',{headers:{'x-sam-target-athlete':'other'}});assert.equal(r.status,403);assert.equal(reads.length,0);
+ r=await fetch(root+'owned/rowing/concept2-refresh',{method:'POST',headers});assert.equal(r.status,403);assert.equal(reads.length,0);
+ r=await fetch(root+'owned/rowing',{headers});assert.equal(r.status,200);assert.deepEqual(reads,[['assigned','owned']]);
+ r=await fetch(root+'unresolved/rowing',{headers});assert.equal(r.status,409);
+ }finally{await new Promise(r=>server.close(r));}
+});

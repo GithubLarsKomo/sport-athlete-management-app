@@ -23,12 +23,13 @@ test('actual pinned #76 mapper gates native RP3; independent SI oracle',async()=
  await assert.rejects(normalizeRp3PairedOffline(broken,1,adapter),/RP3_STROKE_CONSISTENCY/);
 });
 test('actual pinned #79 G0 summarizer owns overlap and review evidence receives no raw strokes',()=>{
- const rows=[{activity_id:'a',started_at:'2027-01-01T10:00:00Z',activity_type:'indoor_rowing',duration_s:60,distance_m:300,source:'concept2'}];
+ const rows=[{id:'a',started_at:'2027-01-01T10:00:00Z',activity_type:'indoor_rowing',duration_s:60,distance_m:300,canonical_source:'concept2',sources:[{provider:'concept2'}]}];
  const result={type:'rower',time:600,distance:300,rest_time:0,workout_type:'JustRow',stroke_count:30};
  const strokes=Array.from({length:30},(_,i)=>({t:(i+1)*20,d:(i+1)*100,p:1000,spm:30}));
  const report=rowingDebrief(normalizeConcept2Strokes(result,strokes));const range={from:'2027-01-01',through:'2027-01-01'};
- const policy={assertActivity:x=>{if(x.activity_id!=='a')throw Error('SOURCE_NOT_APPROVED')},assertDebrief:x=>{if(x.activity_id!=='a')throw Error('SOURCE_NOT_APPROVED')}};
- const d=buildRowingReviewEvidence({rows,reports:[{activity_id:'a',report}],range,summarizeTrainingVolume,sourcePolicy:policy});
+ const policy={assertRow:x=>{if(x!==rows[0])throw Error('SOURCE_NOT_APPROVED')},assertProviders:x=>{if(x.some(v=>v.provider!=='concept2'))throw Error('SOURCE_NOT_APPROVED')},assertCanonical:x=>{if(x!=='concept2')throw Error('SOURCE_NOT_APPROVED')}};
+ const assertDebrief=x=>{if(x.activity_id!=='a')throw Error('SOURCE_NOT_APPROVED')};
+ const d=buildRowingReviewEvidence({rows,reports:[{activity_id:'a',report}],range,summarizeTrainingVolume,sourcePolicy:policy,assertDebrief});
  assert.equal(d.volume.observed_duration_s,60);assert.equal(d.rowing[0].work_pace_s_500,100);assert.ok(!JSON.stringify(d).includes('points'));
- assert.throws(()=>buildRowingReviewEvidence({rows,reports:[{activity_id:'foreign',report}],range,summarizeTrainingVolume,sourcePolicy:policy}),/SOURCE_NOT_APPROVED/);
+ assert.throws(()=>buildRowingReviewEvidence({rows,reports:[{activity_id:'foreign',report}],range,summarizeTrainingVolume,sourcePolicy:policy,assertDebrief}),/SOURCE_NOT_APPROVED/);
 });

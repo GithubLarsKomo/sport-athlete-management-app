@@ -10,7 +10,7 @@ const db=createDatabase(loadConfig()),repo=Object.assign(createRepository(db),cr
 test.after(()=>db.close());
 test('existing PG source projection is bounded, athlete-scoped and import replay does not duplicate or change raw identity',async()=>{
  const owner='rowing-it-'+randomUUID(),other='rowing-it-'+randomUUID();
- for(const athleteId of [owner,other])await repo.ensureAthlete({subject:athleteId,athleteId,displayName:'Synthetic fixture'});
+ for(const athleteId of [owner,other])await repo.ensureAthlete({subject:athleteId,athleteId,email:null,displayName:'Synthetic fixture'});
  const incoming=normalizeRp3Csv('timestamp,seconds,distance,watts,spm,hr\n2027-01-01T10:00:00Z,0,0,100,24,130\n2027-01-01T10:00:02Z,2,10,120,25,132');
  const created=await repo.ingestActivity(owner,incoming,owner),id=created.activity.id;
  const before=await repo.getRowingEvidence(owner,id);
