@@ -16,7 +16,7 @@ test('existing PG source projection is bounded, athlete-scoped and import replay
  const before=await repo.getRowingEvidence(owner,id);
  assert.equal(before.sources.length,1);assert.equal(before.sources[0].raw_sha256,incoming.rawSha256);assert.equal(before.sources[0].samples.length,2);
  assert.equal(Object.hasOwn(before.sources[0],'raw_payload_json'),false);
- assert.equal(await repo.getRowingEvidence(other,id),null);assert.deepEqual(await repo.getRowingCoverage(other),[]);
+ assert.equal(await repo.getRowingEvidence(other,id),null);assert.equal((await repo.getRowingCoverage(other)).length,0);
  const coverage=await repo.getRowingCoverage(owner);assert.equal(coverage[0].sources,1);assert.equal(coverage[0].with_stored_samples,1);assert.equal(coverage[0].with_power,1);assert.equal(coverage[0].with_rate,1);assert.equal(coverage[0].with_hr,1);
  const replay=await repo.ingestActivity(owner,incoming,owner);assert.equal(replay.disposition,'exact_duplicate');assert.equal(replay.activity.id,id);
  assert.deepEqual(await repo.getRowingEvidence(owner,id),before);
