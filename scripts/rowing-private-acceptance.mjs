@@ -6,6 +6,7 @@ import {loadConfig} from '../src/config.mjs';
 import {createDatabase} from '../src/persistence/db.mjs';
 import {createActivityRepository} from '../src/persistence/activity-repository.mjs';
 import {enrichConcept2Source,validRowingActivityId} from '../src/domain/rowing-intelligence.mjs';
+import {assertIsolatedRowingTarget} from '../src/domain/rowing-acceptance-guard.mjs';
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const guard=()=>{throw Error('ROWING_ACCEPTANCE_GUARD')};
 let db,out={status:'HOLD',cases:[]};
@@ -19,7 +20,7 @@ try{
  const [target]=await db.query("SELECT current_database() AS db,current_user AS role,pg_is_in_recovery() AS replica");
  if(target?.db!=='sport_athlete_rowing_acceptance'||target.role!=='sport_athlete_rowing_reader'||target.replica!==false)guard();
  const [marker]=await db.query("SELECT current_setting('default_transaction_read_only') AS readonly, shobj_description(oid,'pg_database') AS marker FROM pg_database WHERE datname=current_database()");
- if(marker?.readonly!=='on'||marker.marker!=='ROWING_ISOLATED_OWNER_ACCEPTANCE_V1')guard();
+ assertIsolatedRowingTarget(target,marker);
  const repo=createActivityRepository(db);
  const counts=async()=>hash(await db.query("SELECT (SELECT COUNT(*) FROM activities WHERE athlete_id=?) AS activities,(SELECT COUNT(*) FROM activity_sources WHERE athlete_id=?) AS sources,(SELECT cursor_value FROM activity_import_cursors WHERE athlete_id=? AND provider='concept2' AND cursor_key='updated_after') AS cursor",[owner,owner,owner]));
  const before=await counts();
