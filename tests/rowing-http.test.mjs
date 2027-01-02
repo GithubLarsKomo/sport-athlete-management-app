@@ -29,3 +29,17 @@ test('assigned coach may read local bounded evidence but cannot request provider
  r=await fetch(root+'unresolved/rowing',{headers});assert.equal(r.status,409);
  }finally{await new Promise(r=>server.close(r));}
 });
+
+test('linked enabled owner HTTP refresh succeeds through real client with injected provider transport',async()=>{
+ const result={id:11,user_id:7,type:'rower',date_utc:'2027-01-01 10:00:00',time:100,distance:50,rest_time:0,workout_type:'JustRow',stroke_count:5};
+ const rows=Array.from({length:5},(_,i)=>({t:(i+1)*20,d:(i+1)*100,p:1000,spm:30,hr:140+i}));
+ const calls=[],source={id:'src-c2',provider:'concept2',provider_user_id:'7',external_activity_id:'11',source_started_at:'2027-01-01T09:59:50Z',source_ended_at:'2027-01-01T10:00:00Z',summary:{duration_s:10,distance_m:50},raw_sha256:'a'.repeat(64)};
+ const cfg={...config,concept2:{...config.concept2,athleteId:'athlete-a',fetchImpl:async(url)=>{calls.push(url);return new Response(JSON.stringify({data:url.endsWith('/me')?{id:7}:url.endsWith('/strokes')?rows:result}));}}};
+ const repository={ensureAthlete:async()=>{},getRowingEvidence:async(athlete,id)=>{assert.equal(athlete,'athlete-a');return {id,activity_type:'indoor_rowing',match_state:'standalone',truncated:false,sources:[source,{id:'rp3',provider:'rp3'}]};}};
+ const server=createServer(createApplication({config:cfg,repository}));await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{
+ const root='http://127.0.0.1:'+server.address().port+'/api/v1/journal/owned/rowing/concept2-refresh?detail=1';
+ let res=await fetch(root,{method:'POST'});assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'private, no-store');const report=(await res.json()).reports[0];assert.equal(report.source_id,'src-c2');assert.equal(report.summary.work_pace_s_500,100);assert.equal(report.trend.length,5);assert.equal(calls.length,3);
+ source.provider_user_id='8';res=await fetch(root,{method:'POST'});assert.equal(res.status,409);assert.equal(calls.length,3);
+ }finally{await new Promise(r=>server.close(r));}
+});

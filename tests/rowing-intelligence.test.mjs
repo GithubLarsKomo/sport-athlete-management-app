@@ -46,7 +46,7 @@ test('authenticated same-origin profile and result binding; 404 absence distinct
  f=fixture();await assert.rejects(fetchConcept2Strokes({...cfg,validateResult:()=>false,fetchImpl:f.fetchImpl}),/source_changed/);assert.equal(f.calls.length,2);
 });
 test('read-only source replay and exact stored summary binding',async()=>{
- const source={id:'source-1',external_activity_id:'11',source_started_at:'2027-01-01T09:59:50Z',source_ended_at:'2027-01-01T10:00:00Z',summary:{duration_s:10,distance_m:50},raw_sha256:'a'.repeat(64)};
+ const source={id:'source-1',provider:'concept2',provider_user_id:'7',external_activity_id:'11',source_started_at:'2027-01-01T09:59:50Z',source_ended_at:'2027-01-01T10:00:00Z',summary:{duration_s:10,distance_m:50},raw_sha256:'a'.repeat(64)};
  const snapshot=JSON.stringify(source);const config={...cfg,fetchImpl:fixture().fetchImpl};
  const a=await enrichConcept2Source({source,config,athleteId:'owner'}),b=await enrichConcept2Source({source,config,athleteId:'owner'});
  assert.equal(a.source_revision,b.source_revision);assert.equal(JSON.stringify(source),snapshot);assert.equal(a.storage,'read_only_no_persistence');
@@ -68,4 +68,17 @@ test('compatible references require same owner/device/method/protocol and reject
  const d=compareRowingReference(target,[valid,...bad]);assert.equal(d.cohort_size,1);assert.equal(d.reference.work_pace_s_500.mean,100);
  assert.equal(compareRowingReference({...target,device_key:null},[valid]).status,'unavailable');
  assert.equal(compareRowingReference(target,[valid,valid]).reason,'duplicate_reference_activity');
+});
+
+test('review: continuous fragments, unknown rest, qualified splits, missing strokes and revision identity',()=>{
+ const split={...result,rest_time:null,workout:{splits:[{time:40,distance:20},{time:60,distance:30}]}};
+ const s=normalizeConcept2Strokes(split,rows);
+ assert.deepEqual(s.points.map(x=>x.interval_id),[0,0,1,1,1]);assert.equal(s.points[2].distance_per_stroke_m,null);
+ const d=rowingDebrief(s);assert.equal(d.summary.rest_duration_s,null);assert.equal(d.intervals[1].metrics.sample_count,3);
+ assert.equal(normalizeConcept2Strokes({...split,rest_time:10},rows).alignment_qualified,false);
+ const fragment=normalizeConcept2Strokes({...result,time:12000,distance:6000,stroke_count:null},Array.from({length:40},(_,i)=>({t:11220+i*20,d:56100+i*100,p:1000,spm:30,hr:140})));
+ assert.equal(rowingDebrief(fragment).quality.status,'partial');assert.equal(rowingDebrief(fragment).drift.status,'unavailable');
+ const missing=normalizeConcept2Strokes({...result,stroke_count:6},rows);
+ assert.ok(missing.points.every(x=>x.distance_per_stroke_m===null));assert.notEqual(missing.revision,normalizeConcept2Strokes(result,rows).revision);
+ assert.notEqual(normalizeConcept2Strokes({...result,drag_factor:110},rows).revision,normalizeConcept2Strokes({...result,drag_factor:111},rows).revision);
 });

@@ -1,0 +1,27 @@
+name: Rowing pinned draft qualification
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  pinned:
+    if: github.head_ref == 'feat/rowing-intelligence-r0-r1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pinned RP3 #76 and G0 #79 interface qualification (synthetic only)
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/rowing-pinned"
+          mkdir -p "$root/src/domain" "$root/mcp" "$root/site/app"
+          git fetch --no-tags --depth=1 origin 97f26475ab6379cd0dfd4940abc277b6ec0f1d60 c352c0dddf0bc2c7ab1c88f5d0d90b60a8d49062
+          git show 97f26475ab6379cd0dfd4940abc277b6ec0f1d60:src/domain/rp3-paired-summary.mjs > "$root/src/domain/rp3-paired-summary.mjs"
+          git show 97f26475ab6379cd0dfd4940abc277b6ec0f1d60:src/domain/rp3-transport-qualification.mjs > "$root/src/domain/rp3-transport-qualification.mjs"
+          git show c352c0dddf0bc2c7ab1c88f5d0d90b60a8d49062:mcp/training-volume.mjs > "$root/mcp/training-volume.mjs"
+          cp mcp/analytics.mjs "$root/mcp/analytics.mjs"
+          cp site/app/wellness-series.js "$root/site/app/wellness-series.js"
+          printf '{"type":"module"}\n' > "$root/package.json"
+          ROWING_PINNED_ROOT="$root" node --test tests/rowing-pinned.qualification.mjs

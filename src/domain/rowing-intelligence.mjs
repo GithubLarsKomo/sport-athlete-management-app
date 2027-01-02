@@ -29,9 +29,9 @@ function c2Segments(result){
  if(!positive(t)||!positive(d))return {segments:[],qualified:false,isInterval};
  if(!isInterval&&(!Array.isArray(items)||!items.length))return {segments:[segment(0,'work',t,d,rest,n(result.rest_distance))],qualified:rest===null||rest===0,isInterval};
  if(!Array.isArray(items)||!items.length||items.length>1000)return {segments:[],qualified:false,isInterval};
- const segments=items.map((x,i)=>segment(i,'work',tenths(x?.time),n(x?.distance),isInterval?tenths(x?.rest_time):0,isInterval?n(x?.rest_distance):0));
+ const segments=items.map((x,i)=>segment(i,'work',tenths(x?.time),n(x?.distance),isInterval?tenths(x?.rest_time):rest===0?0:null,isInterval?n(x?.rest_distance):rest===0&&result.rest_distance===0?0:null));
  const sum=k=>segments.reduce((s,x)=>s+(x[k]??0),0);
- const qualified=segments.every(x=>positive(x.duration_s)&&positive(x.distance_m)&&(!isInterval||finite(x.rest_duration_s)))&&close(sum('duration_s'),t,.11)&&close(sum('distance_m'),d,1)&&(!isInterval||(finite(rest)&&close(sum('rest_duration_s'),rest,.11)));
+ const qualified=segments.every(x=>positive(x.duration_s)&&positive(x.distance_m)&&(!isInterval||finite(x.rest_duration_s)))&&close(sum('duration_s'),t,.11)&&close(sum('distance_m'),d,1)&&(isInterval?(finite(rest)&&close(sum('rest_duration_s'),rest,.11)):(rest===null||rest===0));
  return {segments,qualified,isInterval};
 }
 export function normalizeConcept2Strokes(result,rows,{received=rows?.length,truncated=false}={}){
@@ -77,16 +77,30 @@ export function normalizeConcept2Strokes(result,rows,{received=rows?.length,trun
      if(!first||!last||!finite(first.elapsed_s)||!finite(first.distance_m)||first.elapsed_s>10||first.distance_m>30||!close(last.elapsed_s,s.duration_s,5)||!close(last.distance_m,s.distance_m,25)||g.some(x=>x.elapsed_s===null||x.distance_m===null||x.elapsed_s>s.duration_s+.2||x.distance_m>s.distance_m+2))aligned=false;
    }
  }else{
-   const last=points.at(-1);
-   aligned=aligned&&groups===0&&!!last&&close(last.elapsed_s,tenths(result.time),5)&&close(last.distance_m,n(result.distance),25)&&points.every(x=>x.elapsed_s!==null&&x.distance_m!==null&&x.elapsed_s<=tenths(result.time)+.2&&x.distance_m<=result.distance+2);
+   const last=points.at(-1),first=points[0];
+   aligned=aligned&&groups===0&&!!first&&finite(first.elapsed_s)&&finite(first.distance_m)&&first.elapsed_s<=10&&first.distance_m<=30&&!!last&&close(last.elapsed_s,tenths(result.time),5)&&close(last.distance_m,n(result.distance),25)&&points.every(x=>x.elapsed_s!==null&&x.distance_m!==null&&x.elapsed_s<=tenths(result.time)+.2&&x.distance_m<=result.distance+2);
  }
  if(!aligned&&points.length)flags.add('sample_segment_alignment_unqualified');
  if(Object.values(fieldCoverage).some(c=>c.invalid))flags.add('invalid_optional_metric');
- if(aligned){for(const x of points){x.phase='work';}}
- else for(const x of points)x.distance_per_stroke_m=null;
  const strokes=points.filter(x=>x.kind==='stroke');
  if(int(result.stroke_count)&&result.stroke_count!==strokes.length)flags.add('stroke_count_disagreement');
- return {schema_version:ROWING_SCHEMA,provider:'concept2',method:'c2_logbook_strokes_v1',machine:result.type,protocol:typeof result.workout_type==='string'?result.workout_type:null,drag_factor:n(result.drag_factor),kind:'stroke',classification:'provider_reported',points,segments:metadata.segments,segments_qualified:metadata.qualified,alignment_qualified:aligned,received,truncated,field_coverage:fieldCoverage,flags:[...flags],revision:digest([result.type,result.workout_type,result.time,result.distance,result.rest_time,result.workout?.intervals,result.workout?.splits,points,received,truncated])};
+ if(aligned){
+   for(const x of points)x.phase='work';
+   if(!metadata.isInterval&&metadata.segments.length>1){
+     let time=0,distance=0;const boundaries=metadata.segments.map(s=>({id:s.id,time:time+=s.duration_s,distance:distance+=s.distance_m}));
+     for(const x of points){
+       const byTime=boundaries.find(b=>x.elapsed_s<=b.time+1e-8),byDistance=boundaries.find(b=>x.distance_m<=b.distance+1e-8);
+       x.interval_id=byTime&&byDistance&&byTime.id===byDistance.id?byTime.id:null;
+       if(x.interval_id===null)flags.add('split_boundary_ambiguous');
+     }
+     for(let i=1;i<points.length;i++)if(points[i].interval_id===null||points[i-1].interval_id!==points[i].interval_id)points[i].distance_per_stroke_m=null;
+   }
+ }else for(const x of points){x.interval_id=null;x.distance_per_stroke_m=null;}
+ // Provider count disagreement cannot locate the missing stroke; no delta
+ // can be asserted as a single-stroke measurement in this case.
+ if(flags.has('stroke_count_disagreement'))for(const x of points)x.distance_per_stroke_m=null;
+ const series={schema_version:ROWING_SCHEMA,provider:'concept2',method:'c2_logbook_strokes_v1',machine:result.type,protocol:typeof result.workout_type==='string'?result.workout_type:null,drag_factor:n(result.drag_factor),kind:'stroke',classification:'provider_reported',points,segments:metadata.segments,segments_qualified:metadata.qualified,alignment_qualified:aligned,received,truncated,field_coverage:fieldCoverage,flags:[...flags],reported_stroke_count:int(result.stroke_count)?result.stroke_count:null};
+ return {...series,revision:digest(series)};
 }
 // The legacy file importer does not certify CSV rows as strokes, or native JSON
 // distance semantics. Retain safe SI-named fields only; no adjacent-stroke math.
@@ -125,12 +139,13 @@ export function rowingDebrief(series,{detail=false}={}){
    const comparable=k=>x[k].count===a.length&&y[k].count===b.length&&positive(x[k].mean)&&positive(y[k].mean)&&x[k].sd/x[k].mean<=.05&&y[k].sd/y[k].mean<=.05&&Math.abs(x[k].mean-y[k].mean)/x[k].mean<=.05;
    if(comparable('pace_s_500')&&comparable('rate_spm')&&x.hr_bpm.count===a.length&&y.hr_bpm.count===b.length)drift={status:'descriptive',basis:'stroke_sample_halves_similar_rate_and_pace',first_mean_hr:x.hr_bpm.mean,last_mean_hr:y.hr_bpm.mean,delta_hr_bpm:y.hr_bpm.mean-x.hr_bpm.mean,counts:[a.length,b.length]};
  }
- return {schema_version:ROWING_SCHEMA,provider:series.provider,method:series.method,machine:series.machine,protocol:series.protocol,drag_factor:series.drag_factor,source_revision:series.revision,kind:series.kind,quality:{status:!points.length?'unavailable':series.flags.length||!series.alignment_qualified?'partial':'qualified',received:series.received,retained:series.points.length,truncated:series.truncated,flags:series.flags,classification:series.classification,field_coverage:series.field_coverage??null},summary:{work_duration_s:t,work_distance_m:d,work_pace_s_500:pace(t,d),rest_duration_s:series.segments_qualified?(series.method==='rp3_paired_offline_v1'?series.segments.filter(x=>x.kind==='rest').reduce((a,x)=>a+x.duration_s,0):work.every(x=>finite(x.rest_duration_s))?sum('rest_duration_s'):null):null,metrics,work_sample_count:workPoints.length,power_class:series.provider==='concept2'?'provider_derived_c2_pace':series.method==='rp3_paired_offline_v1'?'provider_reported_units_not_released':'provider_reported'},intervals:series.segments_qualified?series.segments.slice(0,100).map(s=>({...s,pace_s_500:pace(s.duration_s,s.distance_m),...(series.alignment_qualified&&work.length===1&&s.kind==='work'?{metrics}:series.alignment_qualified&&series.method==='c2_logbook_strokes_v1'&&work.length>1&&series.points.some(x=>x.interval_id>0)?{metrics:summarizePoints(workPoints.filter(x=>x.interval_id===s.id))}:{})})):[],intervals_truncated:series.segments_qualified&&series.segments.length>100,drift,comparison:{status:'unavailable',cohort_size:0,reason:'qualified_same_athlete_device_protocol_history_not_supplied'},observations:[...(series.flags.length?['sample_quality_limited']:[]),...(metrics.hr_bpm.count===0?['heart_rate_unavailable']:[])],next_action:null,limitations:[...noRaw,'coaching_requires_existing_skillz_reasoning'],...(detail?{trend:trends(series.points),trend_basis:'bounded_index_subsample_not_interpolation'}:{})};
+ return {schema_version:ROWING_SCHEMA,provider:series.provider,method:series.method,machine:series.machine,protocol:series.protocol,drag_factor:series.drag_factor,source_revision:series.revision,kind:series.kind,quality:{status:!points.length?'unavailable':series.flags.length||!series.alignment_qualified?'partial':'qualified',received:series.received,retained:series.points.length,truncated:series.truncated,flags:series.flags,classification:series.classification,field_coverage:series.field_coverage??null},summary:{work_duration_s:t,work_distance_m:d,work_pace_s_500:pace(t,d),rest_duration_s:series.segments_qualified?(series.method==='rp3_paired_offline_v1'?series.segments.filter(x=>x.kind==='rest').reduce((a,x)=>a+x.duration_s,0):work.every(x=>finite(x.rest_duration_s))?sum('rest_duration_s'):null):null,metrics,work_sample_count:workPoints.length,power_class:series.provider==='concept2'?'provider_derived_c2_pace':series.method==='rp3_paired_offline_v1'?'provider_reported_units_not_released':'provider_reported'},intervals:series.segments_qualified?series.segments.slice(0,100).map(s=>({...s,pace_s_500:pace(s.duration_s,s.distance_m),...(series.alignment_qualified&&work.length===1&&s.kind==='work'?{metrics}:series.alignment_qualified&&series.method==='c2_logbook_strokes_v1'&&work.length>1&&!series.flags.includes('split_boundary_ambiguous')?{metrics:summarizePoints(workPoints.filter(x=>x.interval_id===s.id))}:{})})):[],intervals_truncated:series.segments_qualified&&series.segments.length>100,drift,comparison:{status:'unavailable',cohort_size:0,reason:'qualified_same_athlete_device_protocol_history_not_supplied'},observations:[...(series.flags.length?['sample_quality_limited']:[]),...(metrics.hr_bpm.count===0?['heart_rate_unavailable']:[])],next_action:null,limitations:[...noRaw,'coaching_requires_existing_skillz_reasoning'],...(detail?{trend:trends(series.points),trend_basis:'bounded_index_subsample_not_interpolation'}:{})};
 }
 // Read-only per-activity enrichment. Existing source summary and UTC evidence
 // must match the provider detail before the large stroke request is made.
 export async function enrichConcept2Source({source,config,athleteId,fetchStrokes=fetchConcept2Strokes,detail=false}){
  if(config?.athleteId!==athleteId||!config.accessToken||!config.expectedUserId)throw Object.assign(Error('concept2_stroke_binding_required'),{statusCode:403});
+ if(source?.provider!=='concept2'||!/^[1-9]\d*$/.test(String(source.provider_user_id??''))||String(source.provider_user_id)!==String(config.expectedUserId))throw Object.assign(Error('concept2_stored_owner_unqualified'),{statusCode:409});
  const response=await fetchStrokes({...config,resultId:source.external_activity_id,validateResult:result=>{
    try{
      const incoming=normalizeConcept2Result(result);
@@ -140,7 +155,7 @@ export async function enrichConcept2Source({source,config,athleteId,fetchStrokes
    }catch{return false;}
  }});
  const series=normalizeConcept2Strokes(response.result,response.rows,{received:response.received,truncated:response.truncated});
- if(response.status!=='data')series.flags.push(response.reason);
+ if(response.status!=='data'){series.flags.push(response.reason);const {revision,...evidence}=series;series.revision=digest(evidence);}
  return {...rowingDebrief(series,{detail}),source_id:source.id,source_raw_sha256:source.raw_sha256,provider_payload_digest:digest(response.rows),enrichment_status:response.status,storage:'read_only_no_persistence'};
 }
 export function localRowingDebrief(source,{detail=false}={}){
