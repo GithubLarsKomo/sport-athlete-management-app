@@ -78,3 +78,32 @@ export async function fetchConcept2Results({baseUrl='https://log.concept2.com',a
   if(next)throw apiError('concept2_pagination_limit');
   return results;
 }
+
+// Explicit single-result enrichment only. Reuses the existing HTTPS/redirect,
+// token, timeout and aggregate response-byte boundary; never changes sync cursor.
+export async function fetchConcept2Strokes({baseUrl='https://log.concept2.com',accessToken,expectedUserId,resultId,validateResult,timeoutMs=10000,fetchImpl=fetch}){
+  if(!accessToken||!positiveId(expectedUserId)||!positiveId(resultId)||typeof validateResult!=='function')throw apiError('concept2_stroke_binding_required',403);
+  const root=rootUrl(baseUrl),budget={used:0};
+  async function get(path){
+    const u=new URL(path,root);
+    for(let attempt=0;;attempt++){
+      try{return await requestJson(u,{accessToken,timeoutMs,fetchImpl,budget});}
+      catch(e){
+        // Retry at most once only for a transient upstream 5xx. No auth/429 retry.
+        if(attempt||!/^concept2_http_50[0234]$/.test(e.message))throw e;
+      }
+    }
+  }
+  const profile=await get('/api/users/me');
+  if(String(profile?.data?.id)!==String(expectedUserId))throw apiError('concept2_owner_mismatch',403);
+  const path='/api/users/me/results/'+String(resultId);
+  const result=(await get(path))?.data;
+  if(String(result?.id)!==String(resultId)||String(result?.user_id)!==String(expectedUserId))throw apiError('concept2_result_binding_mismatch',409);
+  if(!['rower','dynamic','slides'].includes(result.type))throw apiError('concept2_unsupported_stroke_machine',422);
+  if(!validateResult(result))throw apiError('concept2_source_changed',409);
+  let body;
+  try{body=await get(path+'/strokes');}catch(e){if(e.message==='concept2_http_404')return {status:'unavailable',reason:'provider_no_strokes',result,rows:[],received:0,truncated:false};throw e;}
+  if(!Array.isArray(body?.data))throw apiError('concept2_invalid_stroke_response');
+  const received=body.data.length;
+  return {status:received?'data':'unavailable',reason:received?null:'provider_empty_strokes',result,rows:body.data.slice(0,20000),received,truncated:received>20000};
+}

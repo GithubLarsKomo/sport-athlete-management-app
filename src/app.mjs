@@ -13,6 +13,7 @@ import { buildAthleteSnapshot } from './domain/athlete-snapshot.mjs';
 import { produceSpecialistArtifacts } from './domain/specialist-producer.mjs';
 import { normalizeAnySpecialistArtifact, specialistDescriptor, specialistTypesForLayer } from './domain/specialist-registry.mjs';
 import { normalizeConcept2Result, normalizeFileImport } from './domain/activity-import.mjs';
+import { enrichConcept2Source,localRowingDebrief,validRowingActivityId } from './domain/rowing-intelligence.mjs';
 import { validateCustomProtocol, validatePerformanceTestPlan, validatePerformanceTestResult } from './domain/performance-tests.mjs';
 import { buildAdaptationHandoff, proposalToAdaptationDecision, validateAdaptationProposal } from './domain/adaptation-handoff.mjs';
 import { buildAthleteDataExport } from './domain/data-export.mjs';
@@ -362,6 +363,26 @@ export function createApplication({ config, repository }) {
         const from = url.searchParams.get('from');
         const to = url.searchParams.get('to');
         return sendJson(res, 200, { activities: await repository.listJournal(athleteId, { from, to, limit: url.searchParams.get('limit') }) });
+      }
+      if(req.method==='GET'&&url.pathname==='/api/v1/journal/rowing-coverage'){
+        if(principal.role!=='athlete')return sendJson(res,403,{error:'rowing_owner_required'});
+        if(url.search)return sendJson(res,400,{error:'rowing_invalid_query'});
+        return sendJson(res,200,{schema_version:1,basis:'up_to_400_recent_stored_sources_not_live_provider_coverage',rows:await repository.getRowingCoverage(athleteId)},{'Cache-Control':'private, no-store'});
+      }
+      const rowingMatch=url.pathname.match(/^\/api\/v1\/journal\/([^/]+)\/rowing(?:\/(concept2-refresh))?$/);
+      if(rowingMatch&&((req.method==='GET'&&!rowingMatch[2])||(req.method==='POST'&&rowingMatch[2]))){
+        if(!validRowingActivityId(rowingMatch[1])||[...url.searchParams.keys()].some(k=>k!=='detail'||url.searchParams.getAll(k).length!==1)||!['0','1',null].includes(url.searchParams.get('detail')))return sendJson(res,400,{error:'rowing_invalid_query'});
+        if(rowingMatch[2]&&(principal.role!=='athlete'||!concept2Linked(config,athleteId)||!config.concept2.expectedUserId||!config.concept2.strokeReadEnabled))return sendJson(res,403,{error:'concept2_stroke_read_not_enabled_or_bound'});
+        const evidence=await repository.getRowingEvidence(athleteId,rowingMatch[1]);
+        if(!evidence)return sendJson(res,404,{error:'activity_not_found'});
+        if(evidence.activity_type!=='indoor_rowing'||evidence.match_state==='review'||evidence.truncated)return sendJson(res,409,{error:'rowing_source_review_required'});
+        const detail=url.searchParams.get('detail')==='1';
+        if(rowingMatch[2]){
+          const sources=evidence.sources.filter(s=>s.provider==='concept2');
+          if(sources.length!==1)return sendJson(res,409,{error:'concept2_source_ambiguous_or_missing'});
+          return sendJson(res,200,{schema_version:1,activity_id:evidence.id,reports:[await enrichConcept2Source({source:sources[0],config:config.concept2,athleteId,detail})]},{'Cache-Control':'private, no-store'});
+        }
+        return sendJson(res,200,{schema_version:1,activity_id:evidence.id,source_conflict:evidence.sources.length>1,reports:evidence.sources.map(s=>localRowingDebrief(s,{detail}))},{'Cache-Control':'private, no-store'});
       }
       const coachNoteMatch = url.pathname.match(/^\/api\/v1\/completed-sessions\/([^/]+)\/coach-note$/);
       if (req.method === 'PUT' && coachNoteMatch) {
