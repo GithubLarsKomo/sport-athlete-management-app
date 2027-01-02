@@ -2,7 +2,7 @@
 // Pipe the rendered script to psql as the existing database administrator.
 import {loadMigrations} from '../src/persistence/migration-source.mjs';
 const all=await loadMigrations();
-if(all.length!==15||all[14].name!=='015_journal_period_reviews.sql')throw Error('WELLNESS_MIGRATION_HISTORY_REVIEW_REQUIRED');
+if(all.length!==16||all[14].name!=='015_journal_period_reviews.sql'||all[15].name!=='016_autonomic_recovery_sessions.sql')throw Error('WELLNESS_MIGRATION_HISTORY_REVIEW_REQUIRED');
 const files=all.slice(0,14);
 if(files.length!==14||files[12].name!=='013_native_jsonb_shapes.sql'||files[13].name!=='014_garmin_wellness.sql')throw Error('WELLNESS_MIGRATION_REVISION');
 const m=files[13],quote=s=>"'"+s.replaceAll("'","''")+"'";

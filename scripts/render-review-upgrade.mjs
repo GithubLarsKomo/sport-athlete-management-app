@@ -1,6 +1,8 @@
 // Offline, exact 014 -> 015 migration renderer. No database or credentials.
 import {loadMigrations} from '../src/persistence/migration-source.mjs';
-const files=await loadMigrations();
+const all=await loadMigrations();
+if(all.length!==16||all[15].name!=='016_autonomic_recovery_sessions.sql')throw Error('REVIEW_MIGRATION_HISTORY');
+const files=all.slice(0,15);
 if(files.length!==15||files[13].name!=='014_garmin_wellness.sql'||files[14].name!=='015_journal_period_reviews.sql')throw Error('REVIEW_MIGRATION_REVISION');
 const m=files[14],quote=s=>"'"+s.replaceAll("'","''")+"'";
 if(m.statements.length!==2||!/^CREATE TABLE public\.journal_period_reviews\s*\(/.test(m.statements[0])||!/^CREATE INDEX journal_period_reviews_athlete_date ON public\.journal_period_reviews\s*\(/.test(m.statements[1]))throw Error('REVIEW_MIGRATION_STATEMENTS');

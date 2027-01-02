@@ -264,10 +264,10 @@ function findDeepObject(root) {
 export function normalizeRp3Json(value, filename = 'rp3.json') {
   const root = typeof value === 'string' ? JSON.parse(value) : value;
   if (!root || typeof root !== 'object') throw Object.assign(new Error('invalid_rp3_json'), { statusCode: 400 });
-  // Portal stroke exports contain observations, not authoritative work/rest totals.
-  // Do not let the generic deep-object heuristic promote a stroke into an activity.
-  if (Object.hasOwn(root, 'workout_intervals') && (Object.hasOwn(root, 'total_number_strokes') || Object.hasOwn(root, 'upload_status'))) {
-    throw Object.assign(new Error('rp3_portal_stroke_summary_required'), { statusCode: 400 });
+  // A paired evidence envelope is not an authorized canonical import; the
+  // native offline qualifier is deliberately separate from this legacy route.
+  if (root.schema==='rp3-private-paired-evidence-v1'||Object.hasOwn(root,'workout_part_results')||(Object.hasOwn(root,'workout_intervals')&&(Object.hasOwn(root,'total_number_strokes')||Object.hasOwn(root,'upload_status')))) {
+    throw Object.assign(new Error('rp3_portal_stroke_summary_required'),{statusCode:400});
   }
   const flat = findDeepObject(root);
   const startedAt = iso(pick(flat, ['startedAt', 'startTime', 'dateTime', 'timestamp', 'date']));

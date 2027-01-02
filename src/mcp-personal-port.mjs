@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { SCOPES,REVIEW_TOOLS,toolsForMode,PORT_MODES,outputSchema,localDate } from '../mcp/catalog.mjs';
+import { SCOPES,REVIEW_TOOLS,RECOVERY_TOOLS,toolsForMode,PORT_MODES,outputSchema,localDate } from '../mcp/catalog.mjs';
 import {listPeriodReviews,savePeriodReview,ReviewError} from './persistence/journal-review-repository.mjs';
+import {summarizeRecoveryBerlin} from './persistence/recovery-repository.mjs';
 import { createReadPort,Denial } from '../mcp/read-port.mjs';
 import { validatePersonalPolicy } from '../mcp/personal-policy.mjs';
 import { createPersonalRepository,lookupPersonalOwner } from './persistence/mcp-personal-repository.mjs';
@@ -31,6 +32,19 @@ export function createPersonalAppPort({db,ownerSubject,readPolicy,state,clock=()
    if(!parsed.success)deny('INVALID_ARGUMENTS');
    args=parsed.data;
    const p=active(),hash=digest(p);
+   if(Object.hasOwn(RECOVERY_TOOLS,name)){
+    if(p.recovery_access!=='read')deny('INSUFFICIENT_SCOPE');
+    const now=clock(),today=localDate(now);
+    if(args.through>today)deny('INVALID_ARGUMENTS');
+    const check=()=>{if(digest(active())!==hash)deny('DISABLED')};
+    const data=await transaction(async tx=>{
+     if(!await lookupPersonalOwner(tx,ownerSubject,p.athlete_id))deny('FORBIDDEN');
+     return summarizeRecoveryBerlin(tx,p.athlete_id,args);
+    });
+    check();if(!await transaction(tx=>lookupPersonalOwner(tx,ownerSubject,p.athlete_id)))deny('FORBIDDEN');check();
+    const profile=PORT_MODES[mode];
+    return outputSchema(name,{mode}).parse({schema_version:1,as_of:now.toISOString(),range:{from:args.from,through:args.through},data,coverage:{status:data.session_count===0?'empty':args.through===today?'partial':'data',truncated:false},provenance:{mode:profile.mode,source:profile.source,source_as_of:null},limitations:[profile.limitation,'source_policy_applied','descriptive_only','recorded_sessions_only','no_source_checkpoint']});
+   }
    if(Object.hasOwn(REVIEW_TOOLS,name)){
     const writing=name==='sport_save_review';
     const check=()=>{

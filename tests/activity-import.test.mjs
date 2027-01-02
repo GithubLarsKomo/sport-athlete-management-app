@@ -119,3 +119,7 @@ test('legacy RP3 summary JSON remains supported', async () => {
   assert.equal(summary.durationS,600);
   assert.equal(summary.distanceM,2400);
 });
+
+test('RP3 paired and detail-only evidence must not enter legacy canonical import',async()=>{
+ for(const root of [{schema:'rp3-private-paired-evidence-v1',detail:{id:1,startedAt:'2026-01-01T10:00:00Z',durationS:600,distanceM:2400}},{id:1,workout_part_results:[],startedAt:'2026-01-01T10:00:00Z',durationS:600,distanceM:2400}])await assert.rejects(normalizeFileImport({provider:'rp3',format:'json',filename:'evidence.json',content:JSON.stringify(root)}),{message:'rp3_portal_stroke_summary_required',statusCode:400});
+});

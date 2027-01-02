@@ -96,6 +96,7 @@ export function buildAthleteDataExport({ athleteId, exportId, generatedAt = new 
         garmin_wellness_sync: count(journal.garmin_wellness_sync),
         journal_entries: count(journal.entries),
         period_reviews:count(journal.period_reviews),
+        autonomic_recovery_sessions:count(journal.autonomic_recovery_sessions),
         coach_notes: count(journal.coach_notes),
         checkins: count(data.checkins),
         test_protocols: count(testing.protocols),

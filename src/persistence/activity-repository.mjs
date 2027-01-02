@@ -208,14 +208,17 @@ export function createActivityRepository(db) {
         if (owner.length !== 1) throw Object.assign(new Error('athlete_not_active'), { statusCode: 404 });
         let existing = [];
         if (incoming.externalActivityId) {
-          existing = await conn.query(`SELECT s.activity_id FROM activity_sources s
+          existing = await conn.query(`SELECT s.activity_id,s.raw_sha256 FROM activity_sources s
             WHERE s.athlete_id=? AND s.provider=? AND s.external_activity_id=? LIMIT 1`, [athleteId, incoming.provider, incoming.externalActivityId]);
         }
         if (!existing[0]) {
-          existing = await conn.query(`SELECT s.activity_id FROM activity_sources s
+          existing = await conn.query(`SELECT s.activity_id,s.raw_sha256 FROM activity_sources s
             WHERE s.athlete_id=? AND s.provider=? AND s.raw_sha256=? LIMIT 1`, [athleteId, incoming.provider, incoming.rawSha256]);
         }
         if (existing[0]) {
+          // A paired portal identity must never silently acknowledge changed
+          // evidence as exact replay; do not overwrite the original raw hash.
+          if(incoming.provider==='rp3'&&incoming.summary?.source_format==='rp3_portal_paired_v1'&&String(existing[0].raw_sha256).trim()!==incoming.rawSha256)throw Object.assign(Error('rp3_source_revision_conflict'),{statusCode:409});
           await attachExistingCompletion(conn, athleteId, existing[0].activity_id);
           const activity = await this.getJournalActivity(athleteId, existing[0].activity_id, conn);
           return { activity, disposition: 'exact_duplicate' };
@@ -223,7 +226,8 @@ export function createActivityRepository(db) {
 
         const candidates = await conn.query(`SELECT id, activity_type, started_at, ended_at, duration_s, distance_m, canonical_source,
           EXISTS (SELECT 1 FROM activity_sources s WHERE s.activity_id=activities.id AND s.provider='garmin') AS has_garmin_source,
-          EXISTS (SELECT 1 FROM activity_sources s WHERE s.activity_id=activities.id AND s.provider='concept2') AS has_concept2_source
+          EXISTS (SELECT 1 FROM activity_sources s WHERE s.activity_id=activities.id AND s.provider='concept2') AS has_concept2_source,
+          EXISTS (SELECT 1 FROM activity_sources s WHERE s.activity_id=activities.id AND s.provider='rp3') AS has_rp3_source
           FROM activities WHERE athlete_id=?
           AND started_at BETWEEN (?::timestamptz - INTERVAL '15 minutes') AND (?::timestamptz + INTERVAL '15 minutes')
           ORDER BY ABS(EXTRACT(EPOCH FROM (started_at - ?::timestamptz))) ASC LIMIT 12`,
@@ -239,6 +243,12 @@ export function createActivityRepository(db) {
         if (incoming.garminCloudId && best?.match.classification === 'auto_merge' && (plausible > 1 || best.candidate.has_garmin_source)) best.match.classification = 'review';
         // Distinct Logbook IDs must not collapse into one source or an ambiguous session.
         if (incoming.provider === 'concept2' && best?.match.classification === 'auto_merge' && (plausible > 1 || candidates.length === 12 || best.candidate.has_concept2_source)) best.match.classification = 'review';
+        // Native erg identities are distinct. A paired RP3 workout may
+        // complement one Garmin activity, but never silently combine with
+        // another RP3 or Concept2 workout, or choose among ambiguous matches.
+        if(incoming.provider==='rp3'&&incoming.summary?.source_format==='rp3_portal_paired_v1'&&best?.match.classification==='auto_merge'&&(plausible>1||candidates.length===12||best.candidate.has_rp3_source||best.candidate.has_concept2_source||!best.candidate.has_garmin_source))best.match.classification='review';
+        // Symmetric guard for later Garmin/C2 arrivals into an RP3 session.
+        if(best?.match.classification==='auto_merge'&&best.candidate.has_rp3_source&&(incoming.provider==='concept2'||incoming.provider==='rp3'||(incoming.provider==='garmin'&&(plausible>1||candidates.length===12||best.candidate.has_garmin_source))))best.match.classification='review';
         let activityId;
         let disposition;
         if (best?.match.classification === 'auto_merge') {

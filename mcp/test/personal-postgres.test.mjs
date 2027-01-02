@@ -33,6 +33,8 @@ test('personal policy requires exact owner, explicit scoped release and reviewed
  assert.throws(()=>validatePersonalPolicy({...policy(),activity_providers:['unknown']}),e=>e.code==='DISABLED');
  assert.throws(()=>validatePersonalPolicy({...policy(),unexpected:true}),e=>e.code==='DISABLED');
  assert.equal(validatePersonalPolicy(policy()).owner_subject,owner);
+ assert.equal(validatePersonalPolicy(policy()).recovery_access,'none');
+ assert.throws(()=>validatePersonalPolicy({...policy(),recovery_access:'write'}),e=>e.code==='DISABLED');
 });
 test('production runtime is disabled by default and rejects preview/incorrect deployment before socket creation',async()=>{
  assert.equal(await startPersonalRuntime({config:{},db:null,env:{}}),null);
@@ -218,6 +220,26 @@ test('full migrated PostgreSQL: actual twelve source reads through private socke
   await rejectCode(()=>local.call('sport_get_specialist_artifacts',{layer:'P2',type:'endurance_plan'}),'ARTIFACT_CLASS_DISABLED');
   assert.deepEqual(await q("SELECT (SELECT count(*) FROM athletes) AS athletes,(SELECT count(*) FROM planned_sessions) AS plans,(SELECT count(*) FROM activities) AS activities,(SELECT count(*) FROM audit_log) AS audit,(SELECT count(*) FROM goals) AS goals"),baseline);
   const original=structuredClone(currentPolicy);
+  // Actual isolated DB -> private socket -> SDK, no real data.
+  const recoveryRange={from:day,through:today};
+  await rejectCode(()=>local.call('sport_get_autonomic_recovery',recoveryRange),'INSUFFICIENT_SCOPE');
+  const recoveryOriginal=structuredClone(currentPolicy);
+  currentPolicy={...recoveryOriginal,recovery_access:'read'};
+  const emptyRecovery=await local.call('sport_get_autonomic_recovery',recoveryRange);
+  assert.equal(emptyRecovery.coverage.status,'empty');
+  // Berlin midnight on 22 Dec, even though capture timezone still has 21 Dec.
+  for(const [a,id,seconds] of [[athlete,'12345678-1234-4234-8234-123456789abc',180],[other,'22345678-1234-4234-8234-123456789abc',600]])
+   await q("INSERT INTO autonomic_recovery_sessions(athlete_id,session_uuid,schema_version,started_at,local_date,timezone,active_seconds,breaths_per_minute,inhale_fraction,ritual,mode,content_hash) VALUES (?,?,1,?::timestamptz,?::date,'America/New_York',?,6,0.4,'evening','breathing',?)",[a,id,day+'T23:30:00Z',day,seconds,'f'.repeat(64)]);
+  const recovery=await client.callTool({name:'sport_get_autonomic_recovery',arguments:recoveryRange});
+  assert.notEqual(recovery.isError,true,JSON.stringify(recovery.content));
+  assert.deepEqual(recovery.structuredContent.data,{source:'autonomic_balance',session_count:1,active_seconds:180,evening_count:1,days:[{local_date:today,session_count:1,active_seconds:180,evening_count:1}]});
+  assert.equal(recovery.structuredContent.coverage.status,'partial');
+  assert.equal((await local.call('sport_get_autonomic_recovery',{from:day,through:day})).coverage.status,'empty');
+  await rejectCode(()=>local.call('sport_get_autonomic_recovery',{from:day,through:'2026-12-23'}),'INVALID_ARGUMENTS');
+  await rejectCode(()=>local.call('sport_get_autonomic_recovery',{...recoveryRange,athlete_id:other}),'INVALID_ARGUMENTS');
+  currentPolicy=recoveryOriginal;
+  await rejectCode(()=>local.call('sport_get_autonomic_recovery',recoveryRange),'INSUFFICIENT_SCOPE');
+  console.log('PERSONAL_PG_AUTONOMIC_RECOVERY=PASS');
   const reviewRange={from:day,through:today,limit:10};
   const input={kind:'weekly',period_from:day,recommendation_from:day,recommendation_through:'2026-12-27',analysis:'Invented review',recommendation:'Invented recommendation',evidence_summary:'Synthetic evidence',uncertainties:'Fixture only',data_coverage:'partial',source_as_of:null,expected_revision:0,request_id:'11111111-1111-4111-8111-111111111111'};
   await rejectCode(()=>local.call('sport_get_reviews',reviewRange),'INSUFFICIENT_SCOPE');

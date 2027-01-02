@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {loadConfig} from '../src/config.mjs';
+import {createDatabase} from '../src/persistence/db.mjs';
+import {createRepository} from '../src/persistence/repository.mjs';
+import {createActivityRepository} from '../src/persistence/activity-repository.mjs';
+import {buildRp3PairedImportCandidate} from '../src/domain/rp3-paired-import-candidate.mjs';
+import {pairedFixture} from './fixtures/rp3-paired-synthetic.mjs';
+const db=createDatabase(loadConfig()),repo=Object.assign(createRepository(db),createActivityRepository(db));
+test.after(()=>db.close());
+test('synthetic RP3 candidate uses existing source/dedupe/review transaction without raw overwrite or finalization',async()=>{
+ const owner='rp3-it-'+randomUUID(),other='rp3-it-'+randomUUID();
+ for(const athleteId of [owner,other])await repo.ensureAthlete({subject:athleteId,athleteId,email:null,displayName:'Synthetic fixture'});
+ const b=pairedFixture(),n=(await buildRp3PairedImportCandidate(b,1)).incoming;
+ // Tests explicitly exercise ingestion in the disposable CI database only.
+ const garmin={...n,provider:'garmin',externalActivityId:'synthetic-garmin',rawSha256:'a'.repeat(64),summary:{duration_s:4,distance_m:10,avg_hr_bpm:130},samples:[],intervals:[],rawPayload:{}};
+ const first=await repo.ingestActivity(owner,garmin,owner),imported=await repo.ingestActivity(owner,n,owner);
+ assert.equal(imported.disposition,'auto_merged');assert.equal(imported.activity.id,first.activity.id);assert.equal(imported.activity.canonical_source,'rp3');assert.equal(imported.activity.sources.length,2);assert.equal(imported.activity.completed_session_id,null);
+ const replay=await repo.ingestActivity(owner,n,owner);assert.equal(replay.disposition,'exact_duplicate');assert.equal(replay.activity.id,first.activity.id);assert.equal(replay.activity.sources.length,2);
+ const changed=pairedFixture();changed.detail.workout_part_results[0].traveled_distance_millimeters=10001;
+ const revision=(await buildRp3PairedImportCandidate(changed,1)).incoming;
+ await assert.rejects(repo.ingestActivity(owner,revision,owner),/rp3_source_revision_conflict/);
+ const [stored]=await db.query("SELECT raw_sha256,raw_payload_json FROM activity_sources WHERE athlete_id=? AND provider='rp3' AND external_activity_id=?",[owner,n.externalActivityId]);
+ assert.equal(String(stored.raw_sha256).trim(),n.rawSha256);assert.deepEqual(stored.raw_payload_json,n.rawPayload);
+ const second=pairedFixture();second.detail.id=3;second.strokes.id=3;
+ const distinct=await repo.ingestActivity(owner,(await buildRp3PairedImportCandidate(second,1)).incoming,owner);assert.equal(distinct.disposition,'review');assert.notEqual(distinct.activity.id,first.activity.id);
+ const c2={...garmin,provider:'concept2',externalActivityId:'synthetic-c2',rawSha256:'b'.repeat(64)};
+ const separate=await repo.ingestActivity(owner,c2,owner);assert.equal(separate.disposition,'review');assert.notEqual(separate.activity.id,first.activity.id);
+ assert.equal(await repo.getJournalActivity(other,first.activity.id),null);
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM activity_import_cursors WHERE athlete_id=? AND provider='rp3'",[owner]))[0].n,0);
+});
