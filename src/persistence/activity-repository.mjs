@@ -280,20 +280,24 @@ export function createActivityRepository(db) {
       const [activity]=await db.query('SELECT id, activity_type, match_state FROM activities WHERE athlete_id=? AND id=? LIMIT 1',[athleteId,activityId]);
       if(!activity)return null;
       const rows=await db.query(`SELECT id, provider, external_activity_id, source_started_at, source_ended_at, raw_sha256, summary_json,
-        CASE WHEN jsonb_typeof(samples_json)='array' THEN CASE WHEN jsonb_array_length(samples_json)<=20000 THEN samples_json ELSE '[]'::jsonb END ELSE '[]'::jsonb END AS bounded_samples,
-        CASE WHEN jsonb_typeof(samples_json)='array' THEN jsonb_array_length(samples_json)>20000 ELSE TRUE END AS samples_truncated
+        CASE WHEN jsonb_typeof(samples_json)='array' THEN CASE WHEN jsonb_array_length(samples_json)<=20000 AND octet_length(samples_json::text)<=2097152 THEN samples_json ELSE '[]'::jsonb END ELSE '[]'::jsonb END AS bounded_samples,
+        CASE WHEN jsonb_typeof(samples_json)='array' THEN jsonb_array_length(samples_json)>20000 OR octet_length(samples_json::text)>2097152 ELSE TRUE END AS samples_truncated
         FROM activity_sources WHERE athlete_id=? AND activity_id=? AND provider IN ('concept2','rp3') ORDER BY id LIMIT 9`,[athleteId,activityId]);
       return {...activity,truncated:rows.length>8,sources:rows.slice(0,8).map(x=>({id:x.id,provider:x.provider,external_activity_id:x.external_activity_id,source_started_at:x.source_started_at,source_ended_at:x.source_ended_at,raw_sha256:String(x.raw_sha256).trim(),summary:parseJson(x.summary_json)||{},samples:parseJson(x.bounded_samples)||[],samples_truncated:x.samples_truncated}))};
     },
     async getRowingCoverage(athleteId) {
       // Count only a bounded recent source window; no provider payload returned.
       return db.query(`WITH recent AS (
-        SELECT provider, summary_json, samples_json FROM activity_sources
+        SELECT provider, summary_json, samples_json, imported_at,id FROM activity_sources
         WHERE athlete_id=? AND provider IN ('concept2','rp3') ORDER BY imported_at DESC,id LIMIT 401
-      ), counted AS (SELECT * FROM recent LIMIT 400)
+      ), counted AS (SELECT * FROM recent ORDER BY imported_at DESC,id LIMIT 400)
       SELECT provider, COALESCE(summary_json->>'source_format','unknown') AS format,
         COUNT(*)::int AS sources,
         SUM(CASE WHEN jsonb_typeof(samples_json)='array' THEN CASE WHEN jsonb_array_length(samples_json)>0 THEN 1 ELSE 0 END ELSE 0 END)::int AS with_stored_samples,
+        COUNT(*) FILTER (WHERE jsonb_path_exists(samples_json,'$[*].power_w ? (@.type() == "number")'))::int AS with_power,
+        COUNT(*) FILTER (WHERE jsonb_path_exists(samples_json,'$[*].stroke_rate_spm ? (@.type() == "number")'))::int AS with_rate,
+        COUNT(*) FILTER (WHERE jsonb_path_exists(samples_json,'$[*].heart_rate_bpm ? (@.type() == "number")'))::int AS with_hr,
+        COUNT(*) FILTER (WHERE jsonb_path_exists(samples_json,'$[*].drive_time_s ? (@.type() == "number")'))::int AS with_drive_time,
         (SELECT COUNT(*)>400 FROM recent) AS truncated
       FROM counted GROUP BY provider,COALESCE(summary_json->>'source_format','unknown') ORDER BY provider,format`,[athleteId]);
     },

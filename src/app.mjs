@@ -382,7 +382,7 @@ export function createApplication({ config, repository }) {
           if(sources.length!==1)return sendJson(res,409,{error:'concept2_source_ambiguous_or_missing'});
           return sendJson(res,200,{schema_version:1,activity_id:evidence.id,reports:[await enrichConcept2Source({source:sources[0],config:config.concept2,athleteId,detail})]},{'Cache-Control':'private, no-store'});
         }
-        return sendJson(res,200,{schema_version:1,activity_id:evidence.id,source_conflict:evidence.sources.length>1,reports:evidence.sources.map(s=>localRowingDebrief(s,{detail}))},{'Cache-Control':'private, no-store'});
+        return sendJson(res,200,{schema_version:1,activity_id:evidence.id,multiple_sources:evidence.sources.length>1,reports:evidence.sources.map(s=>localRowingDebrief(s,{detail}))},{'Cache-Control':'private, no-store'});
       }
       const coachNoteMatch = url.pathname.match(/^\/api\/v1\/completed-sessions\/([^/]+)\/coach-note$/);
       if (req.method === 'PUT' && coachNoteMatch) {

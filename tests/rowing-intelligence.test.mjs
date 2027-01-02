@@ -58,3 +58,14 @@ test('reuse RP3 legacy CSV and JSON without declaring trackpoints strokes or inf
  const json=normalizeRp3Json({id:'s',strokes:[{elapsed_s:1,distance_m:4,power_w:80},{elapsed_s:2,distance_m:5,power_w:90}]});
  for(const incoming of [csv,json]){const s=normalizeRp3Stored({summary:incoming.summary,samples:incoming.samples,raw_sha256:incoming.rawSha256});const d=rowingDebrief(s);assert.equal(d.quality.status,'partial');assert.equal(d.kind,'trackpoint');assert.equal(d.summary.metrics.distance_per_stroke_m.count,0);assert.equal(d.summary.work_pace_s_500,null);assert.equal(d.summary.power_class,'provider_reported');assert.equal(d.drift.status,'unavailable');}
 });
+
+test('compatible references require same owner/device/method/protocol and reject duplicate history',async()=>{
+ const {compareRowingReference}=await import('../src/domain/rowing-intelligence.mjs');
+ const report=rowingDebrief(normalizeConcept2Strokes({...result,drag_factor:110},rows));
+ const target={activity_id:'now',athlete_key:'owner',device_key:'known-device',protocol_key:'same-protocol',report};
+ const valid={...target,activity_id:'prior'};
+ const bad=[{...valid,activity_id:'foreign',athlete_key:'other'},{...valid,activity_id:'different',device_key:'other'},{...valid,activity_id:'different-method',report:{...report,method:'rp3'}}];
+ const d=compareRowingReference(target,[valid,...bad]);assert.equal(d.cohort_size,1);assert.equal(d.reference.work_pace_s_500.mean,100);
+ assert.equal(compareRowingReference({...target,device_key:null},[valid]).status,'unavailable');
+ assert.equal(compareRowingReference(target,[valid,valid]).reason,'duplicate_reference_activity');
+});

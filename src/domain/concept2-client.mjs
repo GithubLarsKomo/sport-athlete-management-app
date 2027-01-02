@@ -84,6 +84,7 @@ export async function fetchConcept2Results({baseUrl='https://log.concept2.com',a
 export async function fetchConcept2Strokes({baseUrl='https://log.concept2.com',accessToken,expectedUserId,resultId,validateResult,timeoutMs=10000,fetchImpl=fetch}){
   if(!accessToken||!positiveId(expectedUserId)||!positiveId(resultId)||typeof validateResult!=='function')throw apiError('concept2_stroke_binding_required',403);
   const root=rootUrl(baseUrl),budget={used:0};
+  if(!['https://log.concept2.com','https://log-dev.concept2.com'].includes(root.origin))throw apiError('concept2_stroke_origin_not_approved',403);
   async function get(path){
     const u=new URL(path,root);
     for(let attempt=0;;attempt++){

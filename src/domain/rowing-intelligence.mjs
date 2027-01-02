@@ -11,7 +11,7 @@ const tenths=x=>int(x)?x/10:null;
 const validId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(x);
 const digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
-const stat=a=>{const mean=avg(a);return {count:a.length,mean,sd:mean===null?null:Math.sqrt(avg(a.map(x=>(x-mean)**2)))};};
+const stat=a=>{const mean=avg(a),sd=mean===null?null:Math.sqrt(avg(a.map(x=>(x-mean)**2)));return {count:a.length,mean,sd,cv:positive(mean)?sd/mean:null};};
 const close=(a,b,t)=>finite(a)&&finite(b)&&Math.abs(a-b)<=t;
 const pace=(t,d)=>positive(t)&&positive(d)?500*t/d:null;
 const watts=s=>positive(s)?2.8/(s/500)**3:null;
@@ -38,14 +38,15 @@ export function normalizeConcept2Strokes(result,rows,{received=rows?.length,trun
  if(!['rower','dynamic','slides'].includes(result?.type))throw Error('unsupported_machine');
  if(!Array.isArray(rows)||!int(received)||received<rows.length)throw Error('invalid_strokes');
  truncated=truncated||rows.length>MAX_STROKES||received>MAX_STROKES;
- const metadata=c2Segments(result),flags=new Set();
+ const metadata=c2Segments(result),flags=new Set(),fieldCoverage=Object.fromEntries(['t','d','p','spm','hr'].map(k=>[k,{present:0,missing:0,zero:0,invalid:0}]));
  if(!metadata.qualified)flags.add('interval_metadata_unqualified');
  if(truncated)flags.add('truncated');
  let groups=0,previous=null;
  const points=rows.slice(0,MAX_STROKES).map((raw,index)=>{
    const x=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
    const t=tenths(x.t),d=tenths(x.d),q=tenths(x.p),rate=int(x.spm)?metric(x.spm,255):null,hr=int(x.hr)&&x.hr>0?metric(x.hr,255):null;
-   const bad=['t','d','p','spm','hr'].some(k=>x[k]!=null&&!int(x[k]));
+   for(const [k,c] of Object.entries(fieldCoverage)){const v=x[k];if(v==null)c.missing++;else if(!int(v)||((k==='hr'||k==='spm')&&v>255))c.invalid++;else if(v===0)c.zero++;else c.present++;}
+   const bad=['t','d','p','spm','hr'].some(k=>x[k]!=null&&(!int(x[k])||((k==='hr'||k==='spm')&&x[k]>255)));
    if(bad||t===null||d===null||!raw||typeof raw!=='object'||Array.isArray(raw))flags.add('invalid_or_missing_sample');
    let reset=false;
    if(previous){
@@ -80,11 +81,12 @@ export function normalizeConcept2Strokes(result,rows,{received=rows?.length,trun
    aligned=aligned&&groups===0&&!!last&&close(last.elapsed_s,tenths(result.time),5)&&close(last.distance_m,n(result.distance),25)&&points.every(x=>x.elapsed_s!==null&&x.distance_m!==null&&x.elapsed_s<=tenths(result.time)+.2&&x.distance_m<=result.distance+2);
  }
  if(!aligned&&points.length)flags.add('sample_segment_alignment_unqualified');
+ if(Object.values(fieldCoverage).some(c=>c.invalid))flags.add('invalid_optional_metric');
  if(aligned){for(const x of points){x.phase='work';}}
  else for(const x of points)x.distance_per_stroke_m=null;
  const strokes=points.filter(x=>x.kind==='stroke');
  if(int(result.stroke_count)&&result.stroke_count!==strokes.length)flags.add('stroke_count_disagreement');
- return {schema_version:ROWING_SCHEMA,provider:'concept2',method:'c2_logbook_strokes_v1',machine:result.type,protocol:typeof result.workout_type==='string'?result.workout_type:null,drag_factor:n(result.drag_factor),kind:'stroke',classification:'provider_reported',points,segments:metadata.segments,segments_qualified:metadata.qualified,alignment_qualified:aligned,received,truncated,flags:[...flags],revision:digest([result.type,result.workout_type,result.time,result.distance,result.rest_time,result.workout?.intervals,result.workout?.splits,points,received,truncated])};
+ return {schema_version:ROWING_SCHEMA,provider:'concept2',method:'c2_logbook_strokes_v1',machine:result.type,protocol:typeof result.workout_type==='string'?result.workout_type:null,drag_factor:n(result.drag_factor),kind:'stroke',classification:'provider_reported',points,segments:metadata.segments,segments_qualified:metadata.qualified,alignment_qualified:aligned,received,truncated,field_coverage:fieldCoverage,flags:[...flags],revision:digest([result.type,result.workout_type,result.time,result.distance,result.rest_time,result.workout?.intervals,result.workout?.splits,points,received,truncated])};
 }
 // The legacy file importer does not certify CSV rows as strokes, or native JSON
 // distance semantics. Retain safe SI-named fields only; no adjacent-stroke math.
@@ -123,7 +125,7 @@ export function rowingDebrief(series,{detail=false}={}){
    const comparable=k=>x[k].count===a.length&&y[k].count===b.length&&positive(x[k].mean)&&positive(y[k].mean)&&x[k].sd/x[k].mean<=.05&&y[k].sd/y[k].mean<=.05&&Math.abs(x[k].mean-y[k].mean)/x[k].mean<=.05;
    if(comparable('pace_s_500')&&comparable('rate_spm')&&x.hr_bpm.count===a.length&&y.hr_bpm.count===b.length)drift={status:'descriptive',basis:'stroke_sample_halves_similar_rate_and_pace',first_mean_hr:x.hr_bpm.mean,last_mean_hr:y.hr_bpm.mean,delta_hr_bpm:y.hr_bpm.mean-x.hr_bpm.mean,counts:[a.length,b.length]};
  }
- return {schema_version:ROWING_SCHEMA,provider:series.provider,method:series.method,machine:series.machine,protocol:series.protocol,drag_factor:series.drag_factor,source_revision:series.revision,kind:series.kind,quality:{status:!points.length?'unavailable':series.flags.length||!series.alignment_qualified?'partial':'qualified',received:series.received,retained:series.points.length,truncated:series.truncated,flags:series.flags,classification:series.classification},summary:{work_duration_s:t,work_distance_m:d,work_pace_s_500:pace(t,d),rest_duration_s:series.segments_qualified&&work.every(x=>finite(x.rest_duration_s))?sum('rest_duration_s'):null,metrics,work_sample_count:workPoints.length,power_class:series.provider==='concept2'?'provider_derived_c2_pace':'provider_reported'},intervals:series.segments_qualified?work.slice(0,100).map(s=>({...s,pace_s_500:pace(s.duration_s,s.distance_m),...(series.alignment_qualified&&work.length===1?{metrics}:series.alignment_qualified&&series.method==='c2_logbook_strokes_v1'&&work.length>1&&series.points.some(x=>x.interval_id>0)?{metrics:summarizePoints(workPoints.filter(x=>x.interval_id===s.id))}:{})})):[],intervals_truncated:series.segments_qualified&&work.length>100,drift,comparison:{status:'unavailable',cohort_size:0,reason:'qualified_same_athlete_device_protocol_history_not_supplied'},observations:[...(series.flags.length?['sample_quality_limited']:[]),...(metrics.hr_bpm.count===0?['heart_rate_unavailable']:[])],next_action:null,limitations:[...noRaw,'coaching_requires_existing_skillz_reasoning'],...(detail?{trend:trends(series.points),trend_basis:'bounded_index_subsample_not_interpolation'}:{})};
+ return {schema_version:ROWING_SCHEMA,provider:series.provider,method:series.method,machine:series.machine,protocol:series.protocol,drag_factor:series.drag_factor,source_revision:series.revision,kind:series.kind,quality:{status:!points.length?'unavailable':series.flags.length||!series.alignment_qualified?'partial':'qualified',received:series.received,retained:series.points.length,truncated:series.truncated,flags:series.flags,classification:series.classification,field_coverage:series.field_coverage??null},summary:{work_duration_s:t,work_distance_m:d,work_pace_s_500:pace(t,d),rest_duration_s:series.segments_qualified?(series.method==='rp3_paired_offline_v1'?series.segments.filter(x=>x.kind==='rest').reduce((a,x)=>a+x.duration_s,0):work.every(x=>finite(x.rest_duration_s))?sum('rest_duration_s'):null):null,metrics,work_sample_count:workPoints.length,power_class:series.provider==='concept2'?'provider_derived_c2_pace':series.method==='rp3_paired_offline_v1'?'provider_reported_units_not_released':'provider_reported'},intervals:series.segments_qualified?series.segments.slice(0,100).map(s=>({...s,pace_s_500:pace(s.duration_s,s.distance_m),...(series.alignment_qualified&&work.length===1&&s.kind==='work'?{metrics}:series.alignment_qualified&&series.method==='c2_logbook_strokes_v1'&&work.length>1&&series.points.some(x=>x.interval_id>0)?{metrics:summarizePoints(workPoints.filter(x=>x.interval_id===s.id))}:{})})):[],intervals_truncated:series.segments_qualified&&series.segments.length>100,drift,comparison:{status:'unavailable',cohort_size:0,reason:'qualified_same_athlete_device_protocol_history_not_supplied'},observations:[...(series.flags.length?['sample_quality_limited']:[]),...(metrics.hr_bpm.count===0?['heart_rate_unavailable']:[])],next_action:null,limitations:[...noRaw,'coaching_requires_existing_skillz_reasoning'],...(detail?{trend:trends(series.points),trend_basis:'bounded_index_subsample_not_interpolation'}:{})};
 }
 // Read-only per-activity enrichment. Existing source summary and UTC evidence
 // must match the provider detail before the large stroke request is made.
@@ -132,15 +134,72 @@ export async function enrichConcept2Source({source,config,athleteId,fetchStrokes
  const response=await fetchStrokes({...config,resultId:source.external_activity_id,validateResult:result=>{
    try{
      const incoming=normalizeConcept2Result(result);
-     return incoming.activityType==='indoor_rowing'&&incoming.externalActivityId===String(source.external_activity_id)&&incoming.startedAt===new Date(source.source_started_at).toISOString()&&incoming.endedAt===new Date(source.source_ended_at).toISOString()&&finite(incoming.distanceM)&&incoming.distanceM===numeric(source.summary?.distance_m)&&incoming.durationS===numeric(source.summary?.duration_s);
+     const summary=source.summary||{};
+     const stable=['duration_s','distance_m','rest_duration_s','rest_distance_m','drag_factor','stroke_count','workout_type'].every(k=>summary[k]==null||numeric(summary[k])===numeric(incoming.summary[k]));
+     return incoming.activityType==='indoor_rowing'&&incoming.externalActivityId===String(source.external_activity_id)&&incoming.startedAt===new Date(source.source_started_at).toISOString()&&incoming.endedAt===new Date(source.source_ended_at).toISOString()&&finite(incoming.distanceM)&&incoming.distanceM===numeric(summary.distance_m)&&incoming.durationS===numeric(summary.duration_s)&&stable;
    }catch{return false;}
  }});
  const series=normalizeConcept2Strokes(response.result,response.rows,{received:response.received,truncated:response.truncated});
  if(response.status!=='data')series.flags.push(response.reason);
- return {...rowingDebrief(series,{detail}),source_id:source.id,source_raw_sha256:source.raw_sha256,enrichment_status:response.status,storage:'read_only_no_persistence'};
+ return {...rowingDebrief(series,{detail}),source_id:source.id,source_raw_sha256:source.raw_sha256,provider_payload_digest:digest(response.rows),enrichment_status:response.status,storage:'read_only_no_persistence'};
 }
 export function localRowingDebrief(source,{detail=false}={}){
  if(source.provider==='rp3')return {...rowingDebrief(normalizeRp3Stored(source),{detail}),source_id:source.id,source_raw_sha256:source.raw_sha256};
  return {schema_version:ROWING_SCHEMA,provider:source.provider,source_id:source.id,source_raw_sha256:source.raw_sha256,quality:{status:'unavailable',flags:['concept2_explicit_enrichment_required']},next_action:null};
 }
 export function validRowingActivityId(x){return validId(x);}
+
+/**
+ * Isolated offline adapter to the exact #76 qualification contract.
+ * Do not activate in the application until the canonical mapper is merged,
+ * its revision reviewed and actual provider authorization accepted.
+ * Native pulse/power/force field unit semantics are deliberately not promoted
+ * by an offline qualification result. No curve or raw bundle leaves here.
+ */
+export async function normalizeRp3PairedOffline(bundle,ownerId,adapter){
+ if(typeof adapter?.qualifyRp3PairedBundle!=='function'||typeof adapter?.normalizeRp3PairedSummary!=='function')throw Error('RP3_PINNED_MAPPER_REQUIRED');
+ if(!bundle||Buffer.byteLength(JSON.stringify(bundle))>12*1024*1024)throw Error('RP3_BUNDLE_LIMIT');
+ const q=await adapter.qualifyRp3PairedBundle(bundle,ownerId);
+ if(q?.status!=='QUALIFIED_CANDIDATE'||q.provider_authorization_verified!==false||q.canonical_workout_ready!==false||q.cursor_advanced!==false)throw Error('RP3_UNQUALIFIED');
+ const summary=adapter.normalizeRp3PairedSummary(bundle,ownerId);
+ const points=[],segments=[];let offset=0,aligned=true;
+ for(const i of summary.intervals){
+   const raw=bundle.strokes.workout_intervals[i.number],strokes=raw.strokes;
+   segments.push(segment(i.number,i.kind,i.duration_s,i.distance_m));
+   let previous=null;
+   for(const s of strokes){
+     const x={index:s.stroke_number-1,interval_id:i.number,kind:'stroke',phase:i.kind,elapsed_s:s.time-offset,distance_m:s.distance,pace_s_500:null,rate_spm:null,hr_bpm:null,power_w:null,power_class:null,distance_per_stroke_m:null,reset:previous===null};
+     // The canonical qualifier verified distance increment = distance_per_stroke/100.
+     if(previous&&s.stroke_number===previous.stroke_number+1&&s.stroke_number_in_interval===previous.stroke_number_in_interval+1&&s.time>previous.time&&s.distance>previous.distance&&close(s.distance-previous.distance,s.distance_per_stroke/100,1e-6))x.distance_per_stroke_m=s.distance-previous.distance;
+     points.push(x);previous=s;
+   }
+   if(i.kind==='work'&&(!previous||!close(previous.distance,i.distance_m,1)||!close(previous.time-offset,i.duration_s,5)))aligned=false;
+   offset+=i.duration_s;
+ }
+ if(points.length!==q.strokes||points.length>MAX_STROKES)throw Error('RP3_STROKE_COUNT');
+ return {schema_version:ROWING_SCHEMA,provider:'rp3',method:'rp3_paired_offline_v1',machine:null,protocol:'timed_work_stroke_free_rest',drag_factor:null,kind:'stroke',classification:'offline_paired_candidate_not_provider_authorized',points,segments,segments_qualified:true,alignment_qualified:aligned,received:points.length,truncated:false,flags:['rp3_live_authorization_hold','rp3_native_metric_units_not_released',...(!aligned?['sample_segment_alignment_unqualified']:[])],revision:digest([summary.intervals,points])};
+}
+// Comparison consumes only already authorized, qualified reference reports;
+// identity/device keys are supplied by the existing journal/read-port owner,
+// never a client-provided claim. No source-policy bypass or new DB query here.
+export function compareRowingReference(target,history){
+ if(!Array.isArray(history)||history.length>100)throw Error('rowing_reference_limit');
+ const absent=(reason,examined=history.length)=>({status:'unavailable',cohort_size:0,examined,reason});
+ const ok=x=>x?.report?.quality?.status==='qualified'&&typeof x.athlete_key==='string'&&x.athlete_key.length>0&&typeof x.activity_id==='string'&&typeof x.device_key==='string'&&x.device_key.length>0&&typeof x.protocol_key==='string'&&x.protocol_key.length>0&&positive(x.report.summary?.work_pace_s_500)&&positive(x.report.summary?.work_duration_s)&&positive(x.report.summary?.work_distance_m)&&positive(x.report.summary?.metrics?.rate_spm?.mean);
+ if(!ok(target))return absent('target_identity_device_protocol_or_coverage_missing');
+ const t=target.report,m=t.summary;
+ const relative=(a,b,tolerance)=>positive(a)&&positive(b)&&Math.abs(a-b)/a<=tolerance;
+ const selected=[],seen=new Set();
+ for(const x of history){
+   if(!ok(x)||x.activity_id===target.activity_id||x.athlete_key!==target.athlete_key||x.device_key!==target.device_key||x.protocol_key!==target.protocol_key||x.report.provider!==t.provider||x.report.method!==t.method||x.report.machine!==t.machine||x.report.protocol!==t.protocol)continue;
+   if(seen.has(x.activity_id))return absent('duplicate_reference_activity');
+   seen.add(x.activity_id);
+   const v=x.report.summary;
+   if(!relative(m.work_duration_s,v.work_duration_s,.1)||!relative(m.work_pace_s_500,v.work_pace_s_500,.05)||Math.abs(m.metrics.rate_spm.mean-v.metrics.rate_spm.mean)>2||!relative(m.work_distance_m,v.work_distance_m,.1))continue;
+   if(t.drag_factor!==null||x.report.drag_factor!==null){if(!positive(t.drag_factor)||!positive(x.report.drag_factor)||Math.abs(t.drag_factor-x.report.drag_factor)>5)continue;}
+   selected.push(x.report);
+ }
+ if(!selected.length)return absent('no_compatible_reference');
+ const fields=['work_pace_s_500','work_duration_s','work_distance_m'];
+ return {status:'descriptive',cohort_size:selected.length,examined:history.length,basis:'same_athlete_device_method_protocol_within_duration_distance_10pct_pace_5pct_rate_2spm_drag_5',reference:Object.fromEntries(fields.map(k=>[k,stat(selected.map(x=>x.summary[k]))])),limitations:['descriptive_cohort_not_training_effect','coverage_limited_to_supplied_authorized_reports']};
+}
