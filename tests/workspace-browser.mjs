@@ -111,14 +111,14 @@ try{
   assert.equal(await page.locator('#todayReviewContent img').count(),0);
   assert.equal(await page.evaluate(()=>window.reviewInjected),undefined);
   await page.screenshot({path:join(output,'workspace-today-first-fold-'+viewport.width+'.png')});
+  const nav=page.locator(viewport.width<=760?'.mobile-nav':'.workspace-nav');
   await page.locator('[data-review-jump]').click();await page.locator('#view-journal').waitFor();
-  assert.equal(await page.locator('#journalReviewPanel h3').evaluate(e=>e===document.activeElement),true);
+  await page.waitForFunction(()=>document.querySelector('#journalReviewPanel h3')===document.activeElement);
   await nav.locator('[data-route=today]').click();await page.locator('#view-today').waitFor();
   assert.equal(await page.locator('#todayRecoveryMetrics .today-trend').count(),3);
-  assert.match(await page.locator('#todayWeekReviewStatus').innerText(),/Wochenreview/);
+  await page.waitForFunction(()=>document.querySelector('#todayWeekReviewStatus')?.textContent.includes('Wochenreview'));
   await page.locator('#todayReviewContent .insight-preview').waitFor();
   await page.locator('#todayCheckin summary').click();
-  const nav=page.locator(viewport.width<=760?'.mobile-nav':'.workspace-nav');
   async function go(id){
    if(['diagnostics','adaptation'].includes(id)&&viewport.width<=760){
     await nav.locator('[data-route=settings]').click();await page.locator('#view-settings').locator('a[href="#'+id+'"]').click();
