@@ -36,3 +36,11 @@ for(const [name,mutate,error] of [
  ['stroke total mismatch',b=>b.strokes.total_number_strokes=2,'RP3_RESULT_TOTALS']
 ])test(name,()=>{const b=fixture();mutate(b);assert.throws(()=>normalize(b,1),{message:error})});
 test('invalid curve still rejected by existing full stroke gate',async()=>{const b=fixture();b.strokes.workout_intervals[0].strokes[0].curve_data='0,10,0';await assert.rejects(qualify(b,1),/RP3_CURVE_CONSISTENCY/)});
+
+test('zero terminal result cannot hide a missing planned work part',async()=>{
+ const b=fixture();b.detail.training_plan.intervals[0].parts.push({__typename:'DurationPart'});
+ assert.throws(()=>normalize(b,1),/RP3_WORK_REST_PROFILE/);
+ await assert.rejects(qualify(b,1),/RP3_WORK_REST_PROFILE/);
+ const rest=fixture();rest.detail.training_plan.intervals[0].parts.push({__typename:'RestPart'});
+ assert.equal(normalize(rest,1).intervals.at(-1).kind,'terminal');
+});

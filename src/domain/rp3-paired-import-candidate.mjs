@@ -24,7 +24,7 @@ export async function buildRp3PairedImportCandidate(bundle,expectedOwnerId){
  const samples=[];
  for(const interval of evidence.strokes.workout_intervals)for(const stroke of interval.strokes){
    // No unvalidated force, power, pulse or stroke-length units projected.
-   samples.push({kind:'stroke',index:stroke.stroke_number-1,interval_id:interval.workout_interval_number,stroke_number_in_interval:stroke.stroke_number_in_interval,elapsed_s:stroke.time,interval_distance_m:stroke.distance,distance_per_stroke_m:stroke.distance_per_stroke/100});
+   samples.push({kind:'stroke',index:stroke.stroke_number-1,interval_id:interval.id,interval_number:interval.workout_interval_number,stroke_number_in_interval:stroke.stroke_number_in_interval,elapsed_s:stroke.time,interval_distance_m:stroke.distance,distance_per_stroke_m:stroke.distance_per_stroke/100});
  }
  const incoming={provider:'rp3',externalActivityId:String(detail.id),activityType:'indoor_rowing',startedAt,endedAt,durationS:detail.work_duration_s,distanceM:detail.work_distance_m,rawSha256:hash(evidence),summary:{
   source_format:'rp3_portal_paired_v1',parser_version:1,duration_s:detail.work_duration_s,distance_m:detail.work_distance_m,rest_duration_s:detail.rest_duration_s,rest_distance_m:detail.rest_distance_m,elapsed_s:detail.elapsed_s,stroke_count:qualified.strokes,

@@ -35,7 +35,10 @@ export function normalizeRp3PairedSummary(bundle,expectedOwnerId){
   const kinds=planKinds(d.training_plan);
   if(zero(parts.at(-1))){
     if(kinds.length===parts.length-1)kinds.push('terminal');
-    else if(kinds.length===parts.length)kinds[kinds.length-1]='terminal';
+    else if(kinds.length===parts.length){
+      if(kinds.at(-1)!=='rest')fail('RP3_WORK_REST_PROFILE');
+      kinds[kinds.length-1]='terminal';
+    }
   }
   if(kinds.length!==parts.length)fail('RP3_PLAN_ALIGNMENT');
   const totals={work_duration_s:0,work_distance_m:0,rest_duration_s:0,rest_distance_m:0,elapsed_s:0};

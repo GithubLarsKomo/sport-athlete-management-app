@@ -12,7 +12,7 @@ test('native offline projection preserves work/rest, exact stroke identity, raw 
  const b=pairedFixture(),c=await buildRp3PairedImportCandidate(b,1),n=c.incoming;
  assert.equal(c.canonical_import_allowed,false);assert.equal(c.provider_authorization_verified,false);
  assert.equal(n.durationS,4);assert.equal(n.distanceM,10);assert.equal(Date.parse(n.endedAt)-Date.parse(n.startedAt),6000);
- assert.deepEqual(n.samples.map(s=>s.interval_distance_m),[5,10]);assert.equal(n.samples[1].distance_per_stroke_m,5);
+ assert.deepEqual(n.samples.map(s=>s.interval_distance_m),[5,10]);assert.deepEqual(n.samples.map(s=>s.interval_id),[4,4]);assert.deepEqual(n.samples.map(s=>s.interval_number),[0,0]);assert.ok(n.samples.every(s=>n.intervals.some(i=>i.id===s.interval_id&&i.number===s.interval_number)));assert.equal(n.samples[1].distance_per_stroke_m,5);
  assert.equal(Object.hasOwn(n.samples[0],'power_w'),false);assert.equal(Object.hasOwn(n.samples[0],'curve_data'),false);
  assert.deepEqual(n.rawPayload,b);assert.equal(n.rawSha256,(await buildRp3PairedImportCandidate({strokes:b.strokes,...b},1)).incoming.rawSha256);
  assert.equal(compareRp3PrivateOracle(c,privateOracle(b)).status,'PASS_PRIVATE_FORMAT');
