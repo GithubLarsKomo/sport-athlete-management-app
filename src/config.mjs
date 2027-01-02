@@ -99,7 +99,8 @@ export function loadConfig() {
       accessToken: env('CONCEPT2_ACCESS_TOKEN', ''),
       expectedUserId: env('CONCEPT2_USER_ID', '') || null,
       athleteId: env('CONCEPT2_ATHLETE_ID', nodeEnv === 'production' ? '' : devUserId),
-      timeoutMs: Number(env('CONCEPT2_TIMEOUT_MS', '10000'))
+      timeoutMs: Number(env('CONCEPT2_TIMEOUT_MS', '10000')),
+      strokeReadEnabled: env('CONCEPT2_STROKE_READ_ENABLED','false')==='true'
     }
   };
 
