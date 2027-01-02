@@ -44,6 +44,7 @@ function qualifyPair(detail,bytes,owner,workout){
       const a=s.curve_data.split(',').map(Number);
       points+=a.length;
       if(a.length<2||a.length>4096||a.some(v=>!Number.isSafeInteger(v))||points>2000000||Math.abs(Math.max(...a)-s.peak_force)>=1.000001)fail('RP3_CURVE_CONSISTENCY');
+      if(s.distance>p.distance_m&&!near(s.distance,p.distance_m))fail('RP3_STROKE_DISTANCE_EXCEEDS_INTERVAL');
       distance=s.distance;energy=s.energy_sum;previousTime=s.time;count++;
       if(count>root.total_number_strokes)fail('RP3_STROKE_COUNT');
     }

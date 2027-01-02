@@ -31,3 +31,16 @@ test('operator runner emits booleans only and fails closed on bad oracle and sym
  await assert.rejects(exec(process.execPath,['scripts/rp3-paired-private-acceptance.mjs',file,oracle],opts),e=>e.stdout.includes('RP3_PAIRED_PRIVATE_ACCEPTANCE=HOLD'));
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('malformed oracle calendar dates cannot qualify by rolling into March',async()=>{
+ const b=pairedFixture(),at=Date.parse('2027-03-02T10:00:00Z')/1000;
+ b.detail.executed_at_iso8601=new Date(at*1000).toISOString();b.strokes.executed_at=at;
+ b.strokes.workout_intervals.forEach((v,i)=>{v.executed_at=at+[0,4,6][i];});
+ const c=await buildRp3PairedImportCandidate(b,1),o=privateOracle(b);
+ assert.equal(compareRp3PrivateOracle(c,o).status,'PASS_PRIVATE_FORMAT');
+ for(const bad of [{...o,started_at:'2027-02-30T10:00:00.000Z'},{...o,ended_at:'2027-02-30T10:00:06Z'}]){
+   assert.equal(compareRp3PrivateOracle(c,bad).status,'HOLD');
+ }
+ b.detail.workout_part_results[0].traveled_distance_millimeters=9999;
+ await assert.rejects(buildRp3PairedImportCandidate(b,1),/RP3_STROKE_DISTANCE_EXCEEDS_INTERVAL/);
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeRp3PairedSummary as normalize,qualifyRp3PairedBundle as qualify} from '../src/domain/rp3-paired-summary.mjs';
+import {normalizeRp3PairedSummary as normalize,qualifyRp3PairedBundle as qualify,strictRp3Timestamp} from '../src/domain/rp3-paired-summary.mjs';
 function fixture(){
  const at=1700000000;
  const stroke={workout_interval_id:4,stroke_number:1,stroke_number_in_interval:1,power:200,avg_power:100,avg_calculated_power:200,stroke_rate:30,time:1,stroke_length:100,distance:5,distance_per_stroke:500,estimated_500m_time:120,energy_per_stroke:200,energy_sum:200,peak_force:100.5,peak_force_pos:50,rel_peak_force_pos:0.5,drive_time:0.5,recover_time:1.5,pulse:120,curve_data:'0,100,0'};
@@ -43,4 +43,17 @@ test('zero terminal result cannot hide a missing planned work part',async()=>{
  await assert.rejects(qualify(b,1),/RP3_WORK_REST_PROFILE/);
  const rest=fixture();rest.detail.training_plan.intervals[0].parts.push({__typename:'RestPart'});
  assert.equal(normalize(rest,1).intervals.at(-1).kind,'terminal');
+});
+
+test('strict calendar validation preserves leap days and explicit offsets but rejects normalization',async()=>{
+ for(const bad of ['2027-02-29T10:00:00Z','2027-02-30T10:00:00.000Z','2027-04-31T10:00:00+01:00','1900-02-29T10:00:00Z','2027-03-01T24:00:00Z','2027-03-01T10:60:00Z','2027-03-01T10:00:60Z','2027-03-01T10:00:00+01:60','2027-03-01T10:00:00.0001Z'])assert.equal(strictRp3Timestamp(bad),null,bad);
+ assert.equal(strictRp3Timestamp('2000-02-29T11:00:00+01:00'),'2000-02-29T10:00:00.000Z');
+ assert.equal(strictRp3Timestamp('2028-02-29T10:00:00Z'),'2028-02-29T10:00:00.000Z');
+ const b=fixture(),at=Date.parse('2027-03-02T10:00:00Z')/1000;
+ b.detail.executed_at_iso8601='2027-02-30T10:00:00.000Z';b.strokes.executed_at=at;
+ b.strokes.workout_intervals.forEach((v,i)=>{v.executed_at=at+i*60;});
+ assert.throws(()=>normalize(b,1),/RP3_PAIRED_TIMESTAMP/);
+ await assert.rejects(qualify(b,1),/RP3_PAIRED_TIMESTAMP/);
+ b.detail.executed_at_iso8601='2027-03-02T11:00:00+01:00';
+ assert.equal((await qualify(b,1)).status,'QUALIFIED_CANDIDATE');
 });

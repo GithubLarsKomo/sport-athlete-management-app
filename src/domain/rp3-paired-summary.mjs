@@ -6,6 +6,19 @@ const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const id=v=>Number.isSafeInteger(v)&&v>0;
 const nn=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 const zero=p=>p.elapsed_time_millis===0&&p.traveled_distance_millimeters===0&&p.stroke_count===0;
+// Shared strict calendar validator. Date.parse alone silently rolls dates
+// such as February 30 forward. Accept explicit zone and millisecond precision.
+export function strictRp3Timestamp(value){
+  if(typeof value!=='string')return null;
+  const m=value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(?:Z|([+-])(\d{2}):(\d{2}))$/);
+  if(!m)return null;
+  const [year,month,day,hour,minute,second]=m.slice(1,7).map(Number);
+  const leap=year%4===0&&(year%100!==0||year%400===0);
+  const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+  if(year<1||month<1||month>12||day<1||day>days[month-1]||hour>23||minute>59||second>59||(m[7]&&(Number(m[8])>23||Number(m[9])>59)))return null;
+  const ms=Date.parse(value);
+  return Number.isFinite(ms)?new Date(ms).toISOString():null;
+}
 function planKinds(plan){
   if(!obj(plan)||!Array.isArray(plan.intervals)||plan.intervals.length>1000)fail('RP3_PLAN_REQUIRED');
   const kinds=[];
@@ -28,7 +41,8 @@ export function normalizeRp3PairedSummary(bundle,expectedOwnerId){
   const d=bundle.detail,r=bundle.strokes;
   if(!obj(d)||!obj(r)||!id(d.id)||d.id!==r.id||d.user_id!==expectedOwnerId||r.upload_status!=='finished'||!id(r.executed_at)||!id(r.total_number_strokes)||r.total_number_strokes>20000)fail('RP3_PAIRED_IDENTITY');
   const ts=d.executed_at??d.executed_at_iso8601;
-  const seconds=typeof ts==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(ts)?Date.parse(ts)/1000:ts;
+  const normalized=typeof ts==='string'?strictRp3Timestamp(ts):null;
+  const seconds=typeof ts==='string'?(normalized===null?null:Date.parse(normalized)/1000):ts;
   if(seconds!==r.executed_at||(d.total_number_strokes!=null&&d.total_number_strokes!==r.total_number_strokes))fail('RP3_PAIRED_TIMESTAMP');
   const parts=d.workout_part_results, intervals=r.workout_intervals;
   if(!Array.isArray(parts)||!Array.isArray(intervals)||!parts.length||parts.length>1000||parts.length!==intervals.length||parts.some(p=>!obj(p)||!nn(p.elapsed_time_millis)||!nn(p.traveled_distance_millimeters)||!Number.isSafeInteger(p.stroke_count)||p.stroke_count<0))fail('RP3_RESULT_FIELDS');

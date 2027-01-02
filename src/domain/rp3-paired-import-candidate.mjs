@@ -2,7 +2,7 @@
 // The ordinary file import rejects this evidence format. Synthetic integration
 // tests exercise the existing repository; real data remains owner-local.
 import {createHash} from 'node:crypto';
-import {normalizeRp3PairedSummary,qualifyRp3PairedBundle} from './rp3-paired-summary.mjs';
+import {normalizeRp3PairedSummary,qualifyRp3PairedBundle,strictRp3Timestamp} from './rp3-paired-summary.mjs';
 const fail=code=>{throw Error(code)};
 const stable=v=>Array.isArray(v)?'['+v.map(stable).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v);
 const hash=v=>createHash('sha256').update(stable(v)).digest('hex');
@@ -36,7 +36,7 @@ export function compareRp3PrivateOracle(candidate,oracle){
  const n=candidate?.incoming;
  if(!n||!oracle||typeof oracle!=='object'||Array.isArray(oracle))fail('RP3_ORACLE_REQUIRED');
  const eq=(a,b)=>typeof a==='number'&&Number.isFinite(a)&&typeof b==='number'&&Number.isFinite(b)&&Math.abs(a-b)<0.0005;
- const utc=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(s)&&Number.isFinite(Date.parse(s))?new Date(s).toISOString():null;
+ const utc=s=>typeof s==='string'&&s.endsWith('Z')?strictRp3Timestamp(s):null;
  const checks={start:utc(oracle.started_at)===n.startedAt,end:utc(oracle.ended_at)===n.endedAt,work_time:eq(oracle.work_duration_s,n.durationS),work_distance:eq(oracle.work_distance_m,n.distanceM),rest_time:eq(oracle.rest_duration_s,n.summary.rest_duration_s),rest_distance:eq(oracle.rest_distance_m,n.summary.rest_distance_m),intervals:oracle.interval_count===n.intervals.length,strokes:oracle.stroke_count===n.samples.length};
  return {status:Object.values(checks).every(Boolean)?'PASS_PRIVATE_FORMAT':'HOLD',checks,canonical_import_allowed:false,provider_authorization_verified:false};
 }

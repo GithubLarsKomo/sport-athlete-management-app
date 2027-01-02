@@ -35,3 +35,12 @@ for(const [name,mutate,error] of [
 test('page limit fails before details',async()=>{const f=fixture();f.page.nextCursor='next';await assert.rejects(qualify({transport:f.transport,expectedOwnerId:1,maxPages:1}),/RP3_PAGE_LIMIT/);assert.equal(f.downloads(),0)});
 test('no cursor inferred from missing field',async()=>{const f=fixture();delete f.page.nextCursor;await assert.rejects(run(f),/RP3_PAGE_SHAPE/)});
 test('missing transport fails closed',async()=>assert.rejects(qualify({expectedOwnerId:1}),/RP3_TRANSPORT/));
+
+test('cumulative stroke distance cannot exceed official work interval; residual distance is permitted',async()=>{
+ for(const distance of [5,5-0.0000005,6,300]){
+   const f=fixture();f.detail.work_distance_m=distance;f.detail.intervals[0].distance_m=distance;
+   assert.equal((await run(f)).status,'QUALIFIED_CANDIDATE');
+ }
+ const f=fixture();f.detail.work_distance_m=4.999;f.detail.intervals[0].distance_m=4.999;
+ await assert.rejects(run(f),/RP3_STROKE_DISTANCE_EXCEEDS_INTERVAL/);
+});
