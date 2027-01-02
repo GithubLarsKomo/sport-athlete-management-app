@@ -1,0 +1,8 @@
+// Deliberately artificial evidence, not an actual athlete or portal export.
+export function pairedFixture(){
+ const at=1798797600;
+ const stroke=(j)=>({workout_interval_id:4,stroke_number:j,stroke_number_in_interval:j,power:200,avg_power:100,avg_calculated_power:200,stroke_rate:30,time:j*2-1,stroke_length:100,distance:j*5,distance_per_stroke:500,estimated_500m_time:120,energy_per_stroke:200,energy_sum:j*200,peak_force:100.5,peak_force_pos:50,rel_peak_force_pos:.5,drive_time:.5,recover_time:1.5,pulse:120,curve_data:'0,100,0'});
+ const row=(elapsed_time_millis,traveled_distance_millimeters,stroke_count)=>({elapsed_time_millis,traveled_distance_millimeters,stroke_count});
+ return {schema:'rp3-private-paired-evidence-v1',canonical_import_allowed:false,account_binding:'observed_me_list_detail_match',detail:{id:2,user_id:1,executed_at_iso8601:new Date(at*1000).toISOString(),training_plan:{intervals:[{repetitions:1,parts:[{__typename:'DurationPart'},{__typename:'RestPart'}]}]},workout_part_results:[row(4000,10000,2),row(2000,0,0),row(0,0,0)]},strokes:{id:2,executed_at:at,upload_status:'finished',total_number_strokes:2,workout_intervals:[{id:4,workout_interval_number:0,executed_at:at,strokes:[stroke(1),stroke(2)]},{id:5,workout_interval_number:1,executed_at:at+4,strokes:[]},{id:6,workout_interval_number:2,executed_at:at+6,strokes:[]}]}};
+}
+export function privateOracle(bundle){const at=bundle.strokes.executed_at;return {started_at:new Date(at*1000).toISOString(),ended_at:new Date((at+6)*1000).toISOString(),work_duration_s:4,work_distance_m:10,rest_duration_s:2,rest_distance_m:0,interval_count:3,stroke_count:2};}

@@ -264,6 +264,12 @@ function findDeepObject(root) {
 export function normalizeRp3Json(value, filename = 'rp3.json') {
   const root = typeof value === 'string' ? JSON.parse(value) : value;
   if (!root || typeof root !== 'object') throw Object.assign(new Error('invalid_rp3_json'), { statusCode: 400 });
+  // A paired evidence envelope is not an authorized canonical import; the
+  // native offline qualifier is deliberately separate from this legacy route.
+  const containers=[root,root.workout,root.session,root.summary,root.result,root.data].filter(v=>v&&typeof v==='object'&&!Array.isArray(v));
+  if (containers.some(v=>v.schema==='rp3-private-paired-evidence-v1'||Object.hasOwn(v,'workout_part_results')||Object.hasOwn(v,'workout_intervals'))) {
+    throw Object.assign(new Error('rp3_portal_stroke_summary_required'),{statusCode:400});
+  }
   const flat = findDeepObject(root);
   const startedAt = iso(pick(flat, ['startedAt', 'startTime', 'dateTime', 'timestamp', 'date']));
   const durationS = firstNumber(pick(flat, ['durationS', 'durationSeconds', 'elapsedTime', 'totalTime', 'time']));
