@@ -125,7 +125,7 @@ export async function loadTodayRecovery(api){
       const states={within:'Im Referenzband',above:'Über Referenzband',below:'Unter Referenzband',missing:'Kein Tageswert',ambiguous:'Mehrdeutige Tageswerte',no_reference:'Referenz fehlt'};
       const note=el('small',states[c.state]||'Unbekannt');note.className='metric-state';
       const ref=el('small',c.reference?'28-Tage-Ref. '+value(c.reference.mean,c):'Keine Referenz');ref.className='metric-reference';
-      const change=el('small',c.delta===null?'Wochenvergleich fehlt':'Wochenmittel: '+(c.delta>0?'+':'')+value(c.delta,c));change.className='metric-reference';
+      const change=el('small',c.delta===null?'Wochenvergleich fehlt':'Änderung zur Vorwoche: '+(c.delta>0?'+':'')+value(c.delta,c));change.className='metric-reference';
       wrap.append(dt,dd,note,ref,compactTodayTrend(c),change);target.append(wrap);
     }
   }catch{target.replaceChildren();date.textContent='Erholungsdaten konnten nicht geladen werden.';if(sync)sync.textContent='Datenstand nicht verfügbar.';}
